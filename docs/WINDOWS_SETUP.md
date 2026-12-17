@@ -1,4 +1,29 @@
-# Windows setup (manual steps)
+# Windows setup
+
+## One-step install (recommended)
+
+Open **PowerShell** (Start menu → type `PowerShell` → Enter) and paste this one line:
+
+```powershell
+irm https://raw.githubusercontent.com/cybersecurindia/case-analyser-public/main/windows/install.ps1 | iex
+```
+
+It installs anything missing (Git, Python, Tesseract OCR, 7-Zip), downloads Case Analyser to `C:\CaseAnalyser`
+(an existing folder is kept as `C:\CaseAnalyser.old-<date>` and your `cases`/`demo_data` are moved over),
+installs the libraries and OCR language data, creates **Case Processor** and **Case Examiner** shortcuts on the
+desktop and in Start menu → Case Analyser, and turns on **automatic updates**. Run it again any time to repair.
+
+### Automatic updates
+A hidden task (*Case Analyser Auto-Update*) checks GitHub every 15 minutes and at sign-in. When there is a new
+version it installs it, installs any new libraries, runs the quick tests and shows a Windows notification
+("Case Analyser updated – …" or "tests FAILED"). If the laptop was off, it catches up right after sign-in.
+* Update immediately: Start menu → Case Analyser → **Update Case Analyser now**.
+* Logs: `%LOCALAPPDATA%\CaseAnalyser\update.log`, last result in `update-status.json`.
+* Turn off: Task Scheduler → *Case Analyser Auto-Update* → Disable.
+
+---
+
+# Manual setup
 
 `setup.bat` does all of this automatically. Use this page if winget is unavailable or something fails.
 

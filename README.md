@@ -8,10 +8,11 @@ category analysis, nested archives, entities, communications graph, timeline, ta
 
 ## Quick start
 
-**Windows 10/11:** double-click `setup.bat` once, then `start.bat` to run. The analyser opens at <http://127.0.0.1:8765>.
-`setup.bat` installs anything missing via winget — Python 3.12, Tesseract OCR (scanned PDFs), 7-Zip (RAR/CAB/ISO) —
-then the Python libraries (incl. libpff for PST/OST) and English + Hindi OCR language data, and prints a capability check.
-See [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md) for the manual steps.
+**Windows 10/11 — one line in PowerShell** (installs everything, creates Case Processor / Case Examiner shortcuts, enables automatic updates):
+```powershell
+irm https://raw.githubusercontent.com/cybersecurindia/case-analyser-public/main/windows/install.ps1 | iex
+```
+Details and manual steps: [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md).
 
 **Linux/macOS:**
 ```bash
