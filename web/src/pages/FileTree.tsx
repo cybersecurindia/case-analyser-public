@@ -1,19 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, FolderOpen, HardDrive, Lock, TriangleAlert, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, HardDrive, Lock, TriangleAlert, Boxes, Filter, ListTree, Copy, Save } from 'lucide-react';
 import { api } from '../api/client';
 import type { ItemSummary, SortField, TreeNode } from '../api/types';
 import { fmtNum } from '../lib/format';
-import { qk, useCaseId, useLocalStorage } from '../lib/hooks';
+import { qk, useCaseId } from '../lib/hooks';
+import { displayPath } from '../lib/format';
+import { saveNativeAs } from '../lib/files';
 import { analyseHref } from '../lib/searchState';
 import { CategoryIcon } from '../components/CategoryIcon';
 import ResultsTable, { columnsFor } from '../components/ResultsTable';
 import DetailPane from '../components/DetailPane';
 import { Empty, SkeletonRows } from '../components/ui';
+import { SEP, useContextMenu } from '../components/Menu';
+import { Splitter, usePaneSize } from '../components/Splitter';
+import { copyItem, useItemMenu } from '../examine/itemMenu';
+import { usePublishSelection, usePublishStats } from '../examine/workbench';
+import { useShell } from '../examine/shell';
 
-function Node({ n, depth, active, onPick, expanded, toggle }: {
+function Node({ n, depth, active, onPick, expanded, toggle, onMenu }: {
   n: TreeNode; depth: number; active: number | null; onPick: (n: TreeNode) => void; expanded: Set<number>; toggle: (id: number) => void;
+  onMenu: (e: React.MouseEvent, n: TreeNode, open: boolean, canExpand: boolean) => void;
 }) {
   const cid = useCaseId();
   const open = expanded.has(n.id);
@@ -22,7 +30,8 @@ function Node({ n, depth, active, onPick, expanded, toggle }: {
   const kids = (data || []).filter((k) => k.is_dir || k.is_container);
   return (
     <>
-      <div className={`tnode ${active === n.id ? 'active' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} onClick={() => onPick(n)} title={n.name}>
+      <div className={`tnode ${active === n.id ? 'active' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} onClick={() => onPick(n)} title={n.name}
+        onDoubleClick={() => canExpand && toggle(n.id)} onContextMenu={(e) => onMenu(e, n, open, canExpand)}>
         <span className="tw" onClick={(e) => { e.stopPropagation(); if (canExpand) toggle(n.id); }}>
           {canExpand ? (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />) : null}
         </span>
@@ -34,7 +43,7 @@ function Node({ n, depth, active, onPick, expanded, toggle }: {
         <span className="cnt">{n.child_count ? fmtNum(n.child_count) : ''}</span>
       </div>
       {open && (isLoading ? <div style={{ paddingLeft: 26 + depth * 14 }}><SkeletonRows n={2} h={10} /></div> :
-        kids.map((k) => <Node key={k.id} n={k} depth={depth + 1} active={active} onPick={onPick} expanded={expanded} toggle={toggle} />))}
+        kids.map((k) => <Node key={k.id} n={k} depth={depth + 1} active={active} onPick={onPick} expanded={expanded} toggle={toggle} onMenu={onMenu} />))}
     </>
   );
 }
@@ -48,8 +57,11 @@ export default function FileTree() {
   const itemId = Number(params.get('item')) || null;
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [sort, setSort] = useState<{ field: SortField; dir: 'asc' | 'desc' } | null>(null);
-  const [detailW] = useLocalStorage('ca.detailW', 540);
+  const [leftW, startLeft, resetLeft] = usePaneSize('ca.treeW', 300, 200, 560);
+  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 540, 340, 1000);
   const [checked, setChecked] = useState<Set<number>>(new Set());
+  const ctx = useContextMenu();
+  const shell = useShell();
 
   const roots = useQuery({ queryKey: qk.sub(cid, 'tree', 'root'), queryFn: () => api.tree(cid) });
   useEffect(() => {
@@ -85,15 +97,35 @@ export default function FileTree() {
     setChecked(new Set());
   };
   const toggle = (id: number) => setExpanded((e) => { const n = new Set(e); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const checkedIds = useMemo(() => [...checked], [checked]);
+  usePublishSelection(checkedIds, itemId);
+  usePublishStats({ results: children.data ? children.data.total : null, filters: 0 });
+  const itemMenu = useItemMenu({
+    onOpen: (id) => setParams({ node: String(nodeId), item: String(id) }, { replace: true }),
+    onBrowse: (c, sel) => pick(c, sel),
+  });
+  const nodeMenu = (e: React.MouseEvent, n: TreeNode, open: boolean, canExpand: boolean) => {
+    pick(n.id);
+    const detail = () => qc.fetchQuery({ queryKey: qk.sub(cid, 'item', n.id), queryFn: () => api.item(cid, n.id), staleTime: 60_000 });
+    ctx(e, [
+      { label: 'Open', icon: <FolderOpen size={14} />, onClick: () => pick(n.id) },
+      { label: open ? 'Collapse' : 'Expand', icon: <ListTree size={14} />, disabled: !canExpand, onClick: () => toggle(n.id) },
+      { label: 'Open in Analyse', icon: <Filter size={14} />, onClick: () => nav(analyseHref(cid, { filters: { parent_id: n.id } })) },
+      SEP,
+      { label: 'Copy', icon: <Copy size={14} />, submenu: [copyItem('Name', () => n.name), copyItem('Path', async () => displayPath((await detail()).vpath)), copyItem('Item ID', () => String(n.id))] },
+      ...(!n.is_dir ? [{ label: 'Save native as…', icon: <Save size={14} />, onClick: () => { saveNativeAs(cid, n); } }] : []),
+    ]);
+  };
 
   if (roots.data && roots.data.length === 0) {
-    return <div className="page"><div className="card" style={{ marginTop: 40 }}><Empty icon={<HardDrive size={22} />} title="Add evidence to get started" action={<button className="btn primary" onClick={() => nav(`/cases/${cid}/evidence`)}><Plus size={15} /> Add evidence</button>}>The file tree shows every evidence folder with archives, mailboxes and emails expandable like folders.</Empty></div></div>;
+    return <div className="page"><div className="card" style={{ marginTop: 40 }}><Empty icon={<HardDrive size={22} />} title="No evidence in this case yet" action={<button className="btn primary" onClick={() => shell.openProcessor()}><Boxes size={15} /> Add evidence in Case Processor</button>}>The file tree shows every evidence folder with archives, mailboxes and emails expandable like folders.</Empty></div></div>;
   }
   return (
-    <div className="three" style={{ gridTemplateColumns: `300px minmax(420px, 1fr) ${detailW}px` }}>
+    <div className="three" style={{ gridTemplateColumns: `${leftW}px minmax(360px, 1fr) ${detailW}px` }}>
       <aside className="pane pane-left" aria-label="Evidence tree">
+        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="right" />
         <div className="ftree">
-          {roots.isLoading ? <SkeletonRows n={6} /> : (roots.data || []).map((r) => <Node key={r.id} n={r} depth={0} active={nodeId} onPick={(n) => pick(n.id)} expanded={expanded} toggle={toggle} />)}
+          {roots.isLoading ? <SkeletonRows n={6} /> : (roots.data || []).map((r) => <Node key={r.id} n={r} depth={0} active={nodeId} onPick={(n) => pick(n.id)} expanded={expanded} toggle={toggle} onMenu={nodeMenu} />)}
         </div>
       </aside>
       <section className="pane">
@@ -108,10 +140,12 @@ export default function FileTree() {
             onOpen={(it) => { if (it.is_dir || it.is_container) { pick(it.id); setExpanded((e) => new Set([...e, nodeId!, it.id])); } }}
             onCheck={(id) => setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
             onCheckAll={(all) => setChecked(all ? new Set(items.map((i) => i.id)) : new Set())}
-            sort={sort} onSort={(f) => setSort((s) => ({ field: f, dir: s?.field === f && s.dir === 'asc' ? 'desc' : 'asc' }))} rowHeight={32} />
+            sort={sort} onSort={(f) => setSort((s) => ({ field: f, dir: s?.field === f && s.dir === 'asc' ? 'desc' : 'asc' }))} rowHeight={32}
+            onContextMenu={(e, it) => itemMenu(e, it)} />
         )}
       </section>
       <aside className="pane pane-right">
+        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="left" />
         <DetailPane itemId={itemId} onSelect={(id) => { qc.fetchQuery({ queryKey: qk.sub(cid, 'item', id), queryFn: () => api.item(cid, id) }).then((d) => pick(d.parent_id ?? nodeId!, id)); }}
           onOpenContainer={(id) => pick(id)}
           onFilter={(f, q) => nav(analyseHref(cid, { filters: f, q: q ?? '' }))} />

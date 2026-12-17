@@ -230,3 +230,99 @@ CREATE TABLE IF NOT EXISTS audit (
   target TEXT,
   detail TEXT                             -- JSON
 );
+
+-- =====================================================================================
+-- v2 (feature bundle 1): findings, linked data, hash sets, automation, reports.
+-- All statements are idempotent; existing cases are upgraded on open (core/case.py ensure_schema).
+-- =====================================================================================
+
+-- Findings (examiner bookmarks) organised in folders = report outline.
+CREATE TABLE IF NOT EXISTS finding_folders (
+  id          INTEGER PRIMARY KEY,
+  parent_id   INTEGER REFERENCES finding_folders(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  description TEXT,
+  position    INTEGER NOT NULL DEFAULT 0,
+  created_at  REAL NOT NULL,
+  created_by  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS findings (
+  id           INTEGER PRIMARY KEY,
+  folder_id    INTEGER REFERENCES finding_folders(id) ON DELETE SET NULL,
+  position     INTEGER NOT NULL DEFAULT 0,
+  title        TEXT NOT NULL,
+  comment      TEXT,                     -- examiner narrative
+  significance TEXT NOT NULL DEFAULT 'supporting',   -- key | supporting | review
+  target_kind  TEXT NOT NULL,            -- item | artifact | excerpt | entity
+  item_id      INTEGER REFERENCES items(id),
+  artifact_id  INTEGER REFERENCES artifacts(id),
+  entity_id    INTEGER REFERENCES entities(id),
+  excerpt      TEXT,                     -- JSON, see docs/FEATURES_B1.md §Excerpts
+  provenance   TEXT NOT NULL,            -- JSON snapshot at bookmark time (vpath, hashes, sizes, times, evidence, custodian, excerpt_sha256 ...)
+  created_at   REAL NOT NULL,
+  created_by   TEXT,
+  updated_at   REAL,
+  updated_by   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_findings_folder ON findings(folder_id, position);
+CREATE INDEX IF NOT EXISTS ix_findings_item   ON findings(item_id);
+
+-- Linked data attached to a finding (auto-computed and/or added by the examiner).
+CREATE TABLE IF NOT EXISTS finding_links (
+  id          INTEGER PRIMARY KEY,
+  finding_id  INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,             -- family | thread | conversation | participant | identifier | connected | duplicate | near_duplicate | related
+  item_id     INTEGER REFERENCES items(id),
+  artifact_id INTEGER REFERENCES artifacts(id),
+  entity_id   INTEGER REFERENCES entities(id),
+  label       TEXT,                      -- human summary ("IBAN DE28 … also in 42 items")
+  source      TEXT NOT NULL DEFAULT 'auto',   -- auto | examiner
+  included    INTEGER NOT NULL DEFAULT 1,     -- examiner can exclude an auto link from reports/exports
+  created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_flinks_finding ON finding_links(finding_id);
+
+-- Hash-set matches (sets live in the shared library <data_dir>/hashsets.db; a snapshot of
+-- set name/category is stored here so the case stays self-contained).
+CREATE TABLE IF NOT EXISTS hash_hits (
+  item_id       INTEGER NOT NULL REFERENCES items(id),
+  set_uid       TEXT NOT NULL,           -- library set uuid
+  set_name      TEXT NOT NULL,
+  category      TEXT NOT NULL,           -- known_bad | known_good | alert | custom
+  matched_on    TEXT NOT NULL,           -- md5 | sha1 | sha256
+  label         TEXT,                    -- per-hash label from the set (e.g. VICS category)
+  matched_at    REAL NOT NULL,
+  PRIMARY KEY (item_id, set_uid)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS ix_hashhits_cat ON hash_hits(category);
+
+-- Automation rules run after processing (and on demand).
+CREATE TABLE IF NOT EXISTS automation_rules (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  condition  TEXT NOT NULL,              -- JSON, see docs/FEATURES_B1.md §Automation
+  action     TEXT NOT NULL,              -- JSON
+  created_at REAL NOT NULL,
+  last_run   REAL,
+  last_count INTEGER
+);
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id       INTEGER PRIMARY KEY,
+  rule_id  INTEGER REFERENCES automation_rules(id) ON DELETE CASCADE,
+  at       REAL NOT NULL,
+  trigger  TEXT NOT NULL,                -- after_ingest | manual
+  matched  INTEGER NOT NULL,
+  detail   TEXT
+);
+
+-- Generated reports (outputs live in <case>/exports/).
+CREATE TABLE IF NOT EXISTS reports (
+  id         INTEGER PRIMARY KEY,
+  title      TEXT NOT NULL,
+  settings   TEXT NOT NULL,              -- JSON: folders, sections, formats, options
+  created_at REAL NOT NULL,
+  created_by TEXT,
+  files      TEXT                        -- JSON [{format, file, sha256, bytes}]
+);

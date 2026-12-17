@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException, Request
 
-from analyser.core.case import CASE_SUFFIX, Case
+from analyser.core.case import CASE_SUFFIX, Case, ensure_schema
 
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
 POOL_MAX_IDLE = 8
@@ -37,6 +37,11 @@ class State:
         path = os.path.abspath(path)
         if not os.path.exists(os.path.join(path, "case.db")):
             raise HTTPException(404, f"Not a case folder: {path}")
+        # a case that already lives in the workspace keeps its normal id (no duplicate registration)
+        name = os.path.basename(path.rstrip("\\/"))
+        if (os.path.normcase(os.path.dirname(path)) == os.path.normcase(self.workspace)
+                and name.lower().endswith(CASE_SUFFIX)):
+            return name[: -len(CASE_SUFFIX)]
         with self._lock:
             for cid, p in self.registered.items():
                 if os.path.normcase(p) == os.path.normcase(path):
@@ -58,12 +63,14 @@ class State:
             path = self.registered[cid]
             if not os.path.exists(os.path.join(path, "case.db")):
                 raise HTTPException(404, f"Case folder is no longer available: {path}")
+            ensure_schema(os.path.join(path, "case.db"))
             return path
         path = os.path.abspath(os.path.join(self.workspace, cid + CASE_SUFFIX))
         if os.path.dirname(path) != self.workspace:
             raise HTTPException(404, f"Case not found: {cid}")
         if not os.path.exists(os.path.join(path, "case.db")):
             raise HTTPException(404, f"Case not found: {cid}")
+        ensure_schema(os.path.join(path, "case.db"))
         return path
 
     # ----------------------------------------------------------- connections

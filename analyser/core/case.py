@@ -19,6 +19,7 @@ from .cas import CAS
 
 TOOL_NAME = "Case Analyser"
 TOOL_VERSION = "0.1.0"
+SCHEMA_VERSION = 2
 CASE_SUFFIX = ".case"
 
 
@@ -44,12 +45,35 @@ def connect(db_path: str, readonly: bool = False) -> sqlite3.Connection:
     return con
 
 
+_SCHEMA_OK: set[str] = set()
+
+
+def ensure_schema(db_path: str) -> None:
+    """Upgrade an existing case database to the current schema (idempotent, once per process)."""
+    key = os.path.normcase(os.path.abspath(db_path))
+    if key in _SCHEMA_OK:
+        return
+    con = connect(db_path)
+    try:
+        r = con.execute("SELECT value FROM case_info WHERE key='schema_version'").fetchone()
+        if r is None or int(r[0] or 0) < SCHEMA_VERSION:
+            schema = resources.files("analyser.core").joinpath("schema.sql").read_text(encoding="utf-8")
+            con.executescript(schema)
+            con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+            con.commit()
+    finally:
+        con.close()
+    _SCHEMA_OK.add(key)
+
+
 class Case:
     def __init__(self, path: str, readonly: bool = False):
         self.path = os.path.abspath(path)
         self.db_path = os.path.join(self.path, "case.db")
         if not os.path.exists(self.db_path):
             raise FileNotFoundError(f"Not a case folder: {self.path}")
+        if not readonly:
+            ensure_schema(self.db_path)
         self.db = connect(self.db_path, readonly=readonly)
         self.cas = CAS(os.path.join(self.path, "store"), self.db)
 
@@ -68,6 +92,7 @@ class Case:
         con = connect(os.path.join(path, "case.db"))
         schema = resources.files("analyser.core").joinpath("schema.sql").read_text(encoding="utf-8")
         con.executescript(schema)
+        con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
         now = time.time()
         con.executemany(
             "INSERT INTO case_info(key, value) VALUES (?,?)",

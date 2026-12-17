@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Download, FileOutput, LoaderCircle } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Download, FileOutput, LoaderCircle, Save } from 'lucide-react';
 import { api } from '../api/client';
 import type { ExportRequest } from '../api/types';
-import { useCaseId, useTrackJob } from '../lib/hooks';
+import { qk, useCaseId, useTrackJob } from '../lib/hooks';
+import { useDesktop } from '../lib/desktop';
 import { fmtBytes, pct } from '../lib/format';
+import { saveExportFile } from '../lib/files';
 import { useToast } from './ui';
 
-/** Starts an export job and turns into a download link once the job finishes. */
+/** Starts an export job; once finished offers Save… (desktop, native dialog) or Download (browser). */
 export default function ExportButton({ request, label = 'Export', disabled }: { request: () => ExportRequest; label?: string; disabled?: boolean }) {
   const cid = useCaseId();
   const toast = useToast();
+  const { api: desk } = useDesktop();
+  const { data: cs } = useQuery({ queryKey: qk.sub(cid, 'detail'), queryFn: () => api.getCase(cid) });
   const [jobId, setJobId] = useState<number | null>(null);
   const m = useMutation({
     mutationFn: () => api.exportItems(cid, request()),
@@ -19,11 +23,12 @@ export default function ExportButton({ request, label = 'Export', disabled }: { 
   const { data: job } = useTrackJob(jobId);
   const file = job?.status === 'done' ? (job.result?.file as string | undefined) : undefined;
   if (file) {
+    const name = file.split(/[\\/]/).pop()!;
     return (
-      <a className="btn sm primary" href={api.exportUrl(cid, file.split(/[\\/]/).pop()!)} onClick={() => setTimeout(() => setJobId(null), 500)}
-        title={`${job?.result?.count ?? ''} items · ${fmtBytes(job?.result?.bytes as number)}`}>
-        <Download size={13} /> Download {file.split(/[\\/]/).pop()}
-      </a>
+      <button className="btn sm primary" title={`${job?.result?.count ?? ''} items · ${fmtBytes(job?.result?.bytes as number)}`}
+        onClick={() => { saveExportFile(cid, cs?.path, name).then(() => setJobId(null)); }}>
+        {desk ? <Save size={13} /> : <Download size={13} />} {desk ? 'Save' : 'Download'} {name}
+      </button>
     );
   }
   if (jobId && job && (job.status === 'running' || job.status === 'queued')) {

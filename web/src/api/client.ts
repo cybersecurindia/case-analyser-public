@@ -1,6 +1,6 @@
 import type {
   ArtifactsResponse, AuditEntry, Bucket, CaseDetail, CaseSummary, CategoryGroup, EntitiesResponse, EntityDetail,
-  EvidenceOptions, ExportRequest, Graph, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
+  EvidenceOptions, ExportRequest, Graph, Health, SavedFile, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
   KeywordList, KeywordMatrix, Overview, Paged, SavedSearch, SearchRequest, SearchResponse, SystemInfo, Tag, TimelineEvent,
   TimelineResponse, TreeNode,
 } from './types';
@@ -65,9 +65,11 @@ const c = (id: string) => `/cases/${encodeURIComponent(id)}`;
 
 export const api = {
   system: () => get<SystemInfo>('/system'),
+  health: () => get<Health>('/health'),
   // cases
   listCases: () => get<CaseSummary[]>('/cases'),
   createCase: (b: { name: string; description?: string; examiner?: string }) => post<CaseSummary>('/cases', b),
+  openCase: (path: string) => post<CaseSummary>('/cases/open', { path }),
   getCase: (cid: string) => get<CaseDetail>(c(cid)),
   overview: (cid: string) => get<Overview>(`${c(cid)}/overview`),
 
@@ -135,5 +137,8 @@ export const api = {
   exportItems: (cid: string, b: ExportRequest) => post<{ job_id: number }>(`${c(cid)}/export`, b),
   exportUrl: (cid: string, name: string) => `${API_BASE}${c(cid)}/exports/${encodeURIComponent(name)}`,
   report: (cid: string, b: { tag_id?: number; title?: string }) => post<string>(`${c(cid)}/report`, b),
+  // desktop: write straight to a path chosen in the native Save dialog
+  saveNative: (cid: string, id: number, dst: string) => post<SavedFile>(`${c(cid)}/items/${id}/save`, { dst }),
+  saveReport: (cid: string, b: { dst: string; tag_id?: number; title?: string }) => post<SavedFile>(`${c(cid)}/report/save`, b),
   audit: (cid: string, page = 1) => get<Paged<AuditEntry>>(`${c(cid)}/audit`, { page }),
 };

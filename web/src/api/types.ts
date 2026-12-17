@@ -45,6 +45,8 @@ export interface Facet { value: string; label?: string; count: number }
 
 export interface CaseSummary {
   id: string;
+  path?: string | null;       // absolute case folder (desktop: used for native save/copy, Case Processor hand-off)
+  error?: string;
   name: string;
   description: string | null;
   examiner: string | null;
@@ -247,6 +249,9 @@ export interface KeywordMatrix { terms: { id: number; term: string }[]; columns:
 export interface Tag { id: number; name: string; color: string | null; count: number }
 export interface SavedSearch { id: number; name: string; query: SearchRequest; created_at?: string | null }
 export interface AuditEntry { id: number; at: string; actor: string | null; action: string; target: string | null; detail: unknown }
+
+export interface SavedFile { path: string; bytes: number; sha256: string; verified?: boolean | null }
+export interface Health { ok: boolean; tool: string; version: string; workspace: string }
 
 export interface ExportRequest {
   item_ids?: number[]; search?: SearchRequest; tag_id?: number;

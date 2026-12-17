@@ -3,18 +3,17 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import time
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-import analyser
+from analyser import runtime
 from analyser.core.case import Case, list_cases
 from analyser.core.categories import GROUPS
 
 from ..insights import overview
-from ..state import actor_of, state_of
+from ..state import actor_of, pid_alive, state_of
 from ..util import chunks, iso, jloads, qmarks
 
 router = APIRouter()
@@ -133,27 +132,18 @@ class EvidenceIn(BaseModel):
 
 
 def repo_root() -> str:
-    return os.path.dirname(os.path.dirname(os.path.abspath(analyser.__file__)))
+    return runtime.app_dir()
 
 
 def spawn_ingest(case_path: str, job_id: int) -> int:
-    """Start `python -m analyser ingest-job` as a detached process. Returns pid."""
-    root = repo_root()
-    env = os.environ.copy()
-    env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    env.setdefault("PYTHONIOENCODING", "utf-8")
+    """Start the ingest job as a detached process (source: `python -m analyser ingest-job`, frozen build:
+    `<exe> --ingest-job`, see analyser/runtime.py). It keeps running when the window/server closes. Returns pid."""
     logs = os.path.join(case_path, "logs")
     os.makedirs(logs, exist_ok=True)
     log = open(os.path.join(logs, f"ingest-{job_id}.log"), "ab")
-    kw: dict = {"cwd": root, "env": env, "stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT}
-    if os.name == "nt":
-        kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200) | \
-            getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-    else:
-        kw["start_new_session"] = True
     try:
-        p = subprocess.Popen([sys.executable, "-m", "analyser", "ingest-job", "--case", case_path,
-                              "--job", str(job_id)], **kw)
+        p = runtime.popen_detached(runtime.ingest_command(case_path, job_id), cwd=repo_root(), env=runtime.child_env(),
+                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     finally:
         log.close()
     return p.pid
@@ -174,6 +164,13 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
         ev_id, job_id = add_evidence(case, path, label, (body.custodian or "").strip() or None,
                                      body.options or {}, actor_of(request))
         case_path = case.path
+        # One writer per case: if an ingest is already running (or claimed), this job stays queued and the
+        # running ingest process picks it up when it finishes (analyser/ingest/job.py run_job).
+        busy = [r["pid"] for r in case.db.execute(
+            "SELECT pid FROM jobs WHERE kind='ingest' AND id<>? AND pid IS NOT NULL "
+            "AND status IN ('running', 'queued')", (job_id,))]
+    if any(pid_alive(p) for p in busy):
+        return {"evidence_id": ev_id, "job_id": job_id, "queued": True}
     try:
         pid = spawn_ingest(case_path, job_id)
         with st.rw(path=case_path) as case:

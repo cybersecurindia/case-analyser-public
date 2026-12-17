@@ -8,6 +8,7 @@ import { qk, useCaseId, useDebounced } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { Empty, Pager, SkeletonRows } from '../components/ui';
+import { useEntityMenu, useItemMenu } from '../examine/itemMenu';
 
 export const ENTITY_LABELS: Record<string, string> = {
   person: 'People', email: 'Email addresses', phone: 'Phone numbers', url: 'URLs', domain: 'Domains', ip: 'IP addresses',
@@ -18,6 +19,7 @@ function EntityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   const cid = useCaseId();
   const nav = useNavigate();
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'entity', id), queryFn: () => api.entity(cid, id) });
+  const itemMenu = useItemMenu({ onOpen: (iid) => nav(analyseHref(cid, { filters: { entity: [id] }, item: iid })) });
   return (
     <div className="drawer">
       <div className="dp-h" style={{ paddingBottom: 12 }}>
@@ -36,7 +38,7 @@ function EntityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
         {isLoading ? <SkeletonRows /> : (
           <div className="mini-list">
             {(data?.items || []).map((it) => (
-              <div key={it.id} className="mini-item" onClick={() => nav(analyseHref(cid, { filters: { entity: [id] }, item: it.id }))}>
+              <div key={it.id} className="mini-item" onClick={() => nav(analyseHref(cid, { filters: { entity: [id] }, item: it.id }))} onContextMenu={(e) => itemMenu(e, it)}>
                 <CategoryIcon category={it.category} size={12} />
                 <div className="grow"><div className="ellipsis">{it.email?.subject || it.name}</div><div className="faint tiny ellipsis">{displayPath(it.vpath)}</div></div>
                 <div className="faint tiny" style={{ textAlign: 'right' }}>{fmtDate(it.doc_time || it.mtime, { seconds: false, zone: false })}<br />{fmtBytes(it.size)}</div>
@@ -58,6 +60,7 @@ export default function Entities() {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<'items' | 'value'>('items');
   const [open, setOpen] = useState<number | null>(null);
+  const emenu = useEntityMenu();
   const { data, isLoading, isFetching } = useQuery({
     queryKey: qk.sub(cid, 'entities', type, dq, page, sort),
     queryFn: () => api.entities(cid, { type: type || undefined, q: dq || undefined, page, page_size: 100, sort }),
@@ -90,7 +93,7 @@ export default function Entities() {
             <thead><tr><th style={{ width: 120 }}>Type</th><th>Value</th><th className="num">Items</th><th className="num">Occurrences</th><th>Custodians</th><th /></tr></thead>
             <tbody>
               {data.items.map((e) => (
-                <tr key={e.id} className={`click ${open === e.id ? 'sel' : ''}`} onClick={() => setOpen(e.id)}>
+                <tr key={e.id} className={`click ${open === e.id ? 'sel' : ''}`} onClick={() => setOpen(e.id)} onContextMenu={(ev) => { setOpen(e.id); emenu(ev, e); }}>
                   <td><span className="badge">{e.type}</span></td>
                   <td className="mono" style={{ wordBreak: 'break-all' }}>{e.display}</td>
                   <td className="num"><b>{fmtNum(e.items)}</b></td>

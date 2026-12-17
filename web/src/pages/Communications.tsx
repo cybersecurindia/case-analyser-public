@@ -11,6 +11,8 @@ import { fmtDate, fmtNum } from '../lib/format';
 import { qk, useCaseId } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
 import { Empty, Pager, SkeletonRows } from '../components/ui';
+import { SEP, useContextMenu } from '../components/Menu';
+import { copyItem, useItemMenu } from '../examine/itemMenu';
 import { useTip } from '../components/charts';
 
 type N = GraphNode & SimulationNodeDatum & { r: number };
@@ -42,6 +44,7 @@ function MessagesPanel({ a, b, onClose }: { a: GraphNode; b: GraphNode; onClose:
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [a.id, b.id]);
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'graph-msgs', a.id, b.id, page), queryFn: () => api.graphMessages(cid, a.id, b.id, page) });
+  const itemMenu = useItemMenu();
   return (
     <div>
       <div className="dp-h" style={{ paddingBottom: 12 }}>
@@ -55,6 +58,7 @@ function MessagesPanel({ a, b, onClose }: { a: GraphNode; b: GraphNode; onClose:
         <div className="mini-list">
           {(data?.items || []).map((m, i) => (
             <div key={i} className="mini-item" style={{ alignItems: 'flex-start' }} onClick={() => m.item_id && nav(analyseHref(cid, { filters: { ids: [m.item_id] }, item: m.item_id }))}
+              onContextMenu={(e) => { if (m.item_id) itemMenu(e, { id: m.item_id, name: m.title || `Item ${m.item_id}` }); }}
               title={m.item_id ? 'Open source item in Analyse' : undefined}>
               {m.channel === 'email' ? <Mail size={13} color="var(--s1)" style={{ marginTop: 2 }} /> : <MessageSquare size={13} color="var(--s3)" style={{ marginTop: 2 }} />}
               <div className="grow">
@@ -84,6 +88,8 @@ export default function Communications() {
   const gRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const { node: tipNode, show, hide } = useTip();
+  const ctx = useContextMenu();
+  const nav = useNavigate();
 
   const { data, isLoading } = useQuery({
     queryKey: qk.sub(cid, 'graph', channel, minW, focus),
@@ -122,6 +128,27 @@ export default function Communications() {
   const isLit = (id: string) => !active || id === active || neighbours.get(active)?.has(id);
   const nodeById = (id: string) => lay?.ns.find((n) => n.id === id);
   const selNode = nodeSel ? nodeById(nodeSel) : null;
+  const partyQuery = (n: GraphNode) => (n.type === 'email' ? `from:${n.id} OR to:${n.id}` : `"${n.id.replace(/"/g, '')}"`);
+  const nodeMenu = (e: React.MouseEvent, n: GraphNode) => {
+    setNodeSel(n.id); setEdgeSel(null);
+    ctx(e, [
+      { label: 'Focus ego network', onClick: () => setParam('focus', n.id) },
+      ...(focus ? [{ label: 'Clear focus', onClick: () => setParam('focus', '') }] : []),
+      { label: n.type === 'email' ? 'Show messages from / to this address' : 'Search items for this party', onClick: () => nav(analyseHref(cid, { q: partyQuery(n) })) },
+      SEP,
+      { label: 'Copy', submenu: [copyItem('Identifier', () => n.id), copyItem('Label', () => n.label)] },
+    ]);
+  };
+  const edgeMenu = (e: React.MouseEvent, ed: { source: GraphNode; target: GraphNode }) => {
+    setEdgeSel([ed.source.id, ed.target.id]);
+    ctx(e, [
+      { label: 'Show messages between these parties', onClick: () => setEdgeSel([ed.source.id, ed.target.id]) },
+      { label: `Focus ${ed.source.label}`, onClick: () => setParam('focus', ed.source.id) },
+      { label: `Focus ${ed.target.label}`, onClick: () => setParam('focus', ed.target.id) },
+      SEP,
+      { label: 'Copy', submenu: [copyItem('Parties', () => `${ed.source.id} <-> ${ed.target.id}`)] },
+    ]);
+  };
 
   return (
     <div className="graph-wrap">
@@ -157,6 +184,7 @@ export default function Communications() {
                 return (
                   <g key={`${e.source.id}|${e.target.id}`} style={{ cursor: 'pointer' }}
                     onClick={(ev) => { ev.stopPropagation(); setEdgeSel([e.source.id, e.target.id]); }}
+                    onContextMenu={(ev) => { hide(); edgeMenu(ev, e); }}
                     onMouseMove={(ev) => show(ev, <><b>{e.source.label}</b> ⇄ <b>{e.target.label}</b><div className="muted">{fmtNum(e.weight)} messages · {e.channels.join(', ')}</div><div className="faint">{fmtDate(e.first, { seconds: false })} → {fmtDate(e.last, { seconds: false })}</div></>)}
                     onMouseLeave={hide}>
                     <line x1={e.source.x} y1={e.source.y} x2={e.target.x} y2={e.target.y} stroke="transparent" strokeWidth={12} />
@@ -173,6 +201,7 @@ export default function Communications() {
                     onMouseEnter={() => setHover(n.id)} onMouseLeave={() => { setHover(null); hide(); }}
                     onMouseMove={(ev) => show(ev, <><b>{n.label}</b>{n.label !== n.id && <div className="mono faint">{n.id}</div>}<div className="muted">{fmtNum(n.count)} messages · {neighbours.get(n.id)?.size ?? 0} contacts</div></>)}
                     onClick={(ev) => { ev.stopPropagation(); setNodeSel(n.id); setEdgeSel(null); }}
+                    onContextMenu={(ev) => { hide(); nodeMenu(ev, n); }}
                     onDoubleClick={(ev) => { ev.stopPropagation(); setParam('focus', n.id); }}>
                     <circle r={n.r + 2} fill="var(--bg)" />
                     <circle r={n.r} fill={TYPE_COLOR[n.type] ?? 'var(--s8)'} fillOpacity={0.9}
@@ -196,7 +225,7 @@ export default function Communications() {
               <div className="mono faint small" style={{ marginTop: 4 }}>{selNode.id}</div>
               <div className="row" style={{ marginTop: 10, gap: 6 }}>
                 <button className="btn sm primary" onClick={() => setParam('focus', selNode.id)}><Crosshair size={13} /> Focus ego network</button>
-                {selNode.type === 'email' && <a className="btn sm" href={analyseHref(cid, { q: `from:${selNode.id} OR to:${selNode.id}` })}>Items</a>}
+                {selNode.type === 'email' && <button className="btn sm" onClick={() => nav(analyseHref(cid, { q: `from:${selNode.id} OR to:${selNode.id}` }))}>Items</button>}
               </div>
             </div>
             <div className="kv-sec section-title">Contacts ({neighbours.get(selNode.id)?.size ?? 0})</div>
@@ -204,7 +233,7 @@ export default function Communications() {
               {lay!.es.filter((e) => e.source.id === selNode.id || e.target.id === selNode.id).sort((a, b) => b.weight - a.weight).map((e) => {
                 const o = e.source.id === selNode.id ? e.target : e.source;
                 return (
-                  <div key={o.id} className="mini-item" onClick={() => setEdgeSel([selNode.id, o.id])}>
+                  <div key={o.id} className="mini-item" onClick={() => setEdgeSel([selNode.id, o.id])} onContextMenu={(ev) => nodeMenu(ev, o)}>
                     <span className="dot" style={{ background: TYPE_COLOR[o.type] }} />
                     <span className="grow ellipsis">{o.label}</span>
                     <span className="badge">{fmtNum(e.weight)}</span>

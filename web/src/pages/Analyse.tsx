@@ -14,6 +14,10 @@ import QueryHelp from '../components/QueryHelp';
 import TagPicker from '../components/TagPicker';
 import ExportButton from '../components/ExportButton';
 import { Empty, SkeletonRows } from '../components/ui';
+import { useContextMenu, SEP } from '../components/Menu';
+import { Splitter, usePaneSize } from '../components/Splitter';
+import { useItemMenu } from '../examine/itemMenu';
+import { usePublishSelection, usePublishStats } from '../examine/workbench';
 
 const PAGE = 200;
 
@@ -24,6 +28,13 @@ function CategoryTree({ facetCounts, filters, onPick }: {
   const cid = useCaseId();
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'categories'), queryFn: () => api.categories(cid) });
   const [closed, setClosed] = useLocalStorage<string[]>('ca.closedGroups', []);
+  const ctx = useContextMenu();
+  const catMenu = (e: React.MouseEvent, f: SearchFilters, label: string, on: boolean) => ctx(e, [
+    { label: <>Show only <b>{label}</b></>, onClick: () => onPick(f, false) },
+    { label: on ? 'Already in filter' : 'Add to filter', shortcut: 'Ctrl+Click', disabled: on, onClick: () => onPick(f, true) },
+    SEP,
+    { label: 'Show all categories', onClick: () => onPick({ category: [], group: [] }, false) },
+  ]);
   if (isLoading) return <SkeletonRows n={10} />;
   const cnt = (cat: string, base: number) => (facetCounts ? facetCounts.get(cat) ?? 0 : base);
   const noCat = !filters.category?.length && !filters.group?.length;
@@ -41,14 +52,16 @@ function CategoryTree({ facetCounts, filters, onPick }: {
             <div className={`cat-gh ${filters.group?.includes(g.group) ? 'active' : ''}`}>
               <span onClick={() => setClosed(toggleIn(closed, g.group))} style={{ display: 'grid', placeItems: 'center' }}>{isClosed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}</span>
               <span className="dot" style={{ background: groupColor(g.group) }} />
-              <span className="grow" onClick={(e) => onPick({ group: [g.group], category: [] }, e.ctrlKey || e.metaKey)}>{g.group}</span>
+              <span className="grow" onClick={(e) => onPick({ group: [g.group], category: [] }, e.ctrlKey || e.metaKey)}
+                onContextMenu={(e) => catMenu(e, { group: [g.group], category: [] }, g.group, !!filters.group?.includes(g.group))}>{g.group}</span>
               <span className="cnt">{fmtNum(gCount)}</span>
             </div>
             {!isClosed && g.categories.map((c) => {
               const n = cnt(c.category, c.count);
               return (
                 <div key={c.category} className={`cat-row ${filters.category?.includes(c.category) ? 'active' : ''} ${n ? '' : 'zero'}`}
-                  title={`${c.category} · ${fmtBytes(c.bytes)}  (Ctrl-click to add)`} onClick={(e) => onPick({ category: [c.category], group: [] }, e.ctrlKey || e.metaKey)}>
+                  title={`${c.category} · ${fmtBytes(c.bytes)}  (Ctrl-click to add)`} onClick={(e) => onPick({ category: [c.category], group: [] }, e.ctrlKey || e.metaKey)}
+                  onContextMenu={(e) => catMenu(e, { category: [c.category], group: [] }, c.category, !!filters.category?.includes(c.category))}>
                   <CategoryIcon category={c.category} size={13} boxed={false} />
                   <span className="ellipsis">{c.category}</span>
                   <span className="cnt">{fmtNum(n)}</span>
@@ -164,7 +177,8 @@ export default function Analyse() {
   useEffect(() => setQText(st.q), [st.q]);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [lastCheck, setLastCheck] = useState<number | null>(null);
-  const [detailW, setDetailW] = useLocalStorage('ca.detailW', 540);
+  const [leftW, startLeft, resetLeft] = usePaneSize('ca.leftW', 252, 180, 460);
+  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 540, 340, 1000);
   const filtersKey = JSON.stringify(cleanFilters(st.filters));
   const reqKey = `${st.q}|${filtersKey}|${st.sort?.field}:${st.sort?.dir}`;
 
@@ -225,7 +239,14 @@ export default function Analyse() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.defaultPrevented || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.altKey) return;
+      if (t.closest('.cm, .modal, .menubar') || document.querySelector('.cm, .modal')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !e.shiftKey) {
+        e.preventDefault();
+        setChecked(new Set(items.filter(Boolean).map((i) => i!.id)));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) return;
       const idx = items.findIndex((i) => i?.id === st.item);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'j' || e.key === 'k') {
         e.preventDefault();
@@ -259,18 +280,21 @@ export default function Analyse() {
     });
     setLastCheck(id);
   };
-  const startResize = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const x0 = e.clientX; const w0 = detailW;
-    const move = (ev: MouseEvent) => setDetailW(Math.max(340, Math.min(1000, w0 - (ev.clientX - x0))));
-    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
-    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
-  };
+  // publish selection + counts for the menu bar, accelerators (Ctrl+T / Ctrl+E) and the status bar
+  const checkedIds = useMemo(() => [...checked], [checked]);
+  usePublishSelection(checkedIds, st.item);
+  usePublishStats({ results: first ? total : null, filters: chips.length + (st.q ? 1 : 0), search: toSearchRequest(st, 1, 1000, false), label: 'results' });
+  const itemMenu = useItemMenu({
+    onOpen: (id) => select(id),
+    onBrowse: (c, s) => update({ filters: { parent_id: c }, q: '', item: s ?? null }),
+    onFilter: (f) => setFilters({ ...st.filters, ...f }),
+  });
 
   const sortLabel = st.sort ? `${st.sort.field} ${st.sort.dir}` : st.q ? 'relevance' : 'date desc';
   return (
-    <div className="three" style={{ ['--detail-w' as string]: `${detailW}px` }}>
+    <div className="three" style={{ gridTemplateColumns: `${leftW}px minmax(360px, 1fr) ${detailW}px` }}>
       <aside className="pane pane-left" aria-label="Categories and facets">
+        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="right" />
         <CategoryTree facetCounts={facetCounts} filters={st.filters}
           onPick={(f, add) => setFilters(add ? { ...st.filters, category: [...new Set([...(st.filters.category || []), ...(f.category || [])])], group: [...new Set([...(st.filters.group || []), ...(f.group || [])])] } : { ...st.filters, ...f })} />
         {FACETS.map((fc) => <FacetPanel key={fc.key} k={fc.key} label={fc.label} facets={first?.facets?.[fc.key] || []} filters={st.filters} onChange={setFilters} />)}
@@ -324,18 +348,19 @@ export default function Analyse() {
             {st.q || chips.length ? 'Try removing a filter or broadening the query. Use OR between alternatives and * for prefixes.' : 'This case has no indexed items yet. Add evidence to get started.'}
           </Empty>
         ) : view === 'grid' || (isPictures && st.view === 'grid') ? (
-          <ThumbGrid cid={cid} items={items} selected={st.item} onSelect={(id) => select(id)} onOpen={onOpen}
+          <ThumbGrid cid={cid} items={items} selected={st.item} onSelect={(id) => select(id)} onOpen={onOpen} onContextMenu={(e, it) => itemMenu(e, it)}
             onNeedMore={() => onNeedRange(0, Math.min(total - 1, pages.length * PAGE + 1))} />
         ) : (
           <ResultsTable items={items} total={total} columns={columns} columnsKey={singleCat === 'Email' ? 'email' : 'default'} selected={st.item}
             checked={checked} onSelect={(id) => select(id)} onOpen={onOpen} onCheck={onCheck}
             onCheckAll={(all) => setChecked(all ? new Set(items.filter(Boolean).map((i) => i!.id)) : new Set())}
-            sort={st.sort ?? (st.q ? { field: 'score', dir: 'desc' } : { field: 'doc_time', dir: 'desc' })} onSort={onSort} onNeedRange={onNeedRange} />
+            sort={st.sort ?? (st.q ? { field: 'score', dir: 'desc' } : { field: 'doc_time', dir: 'desc' })} onSort={onSort} onNeedRange={onNeedRange}
+            onContextMenu={(e, it) => itemMenu(e, it)} />
         )}
       </section>
 
       <aside className="pane pane-right" aria-label="Item detail">
-        <div className="resizer" onMouseDown={startResize} title="Drag to resize" />
+        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="left" />
         <DetailPane itemId={st.item} q={st.q} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter} />
       </aside>
     </div>

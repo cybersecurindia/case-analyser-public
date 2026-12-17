@@ -1,26 +1,41 @@
 """FastAPI application: /api/* endpoints (docs/API.md) + built React UI with SPA fallback."""
 from __future__ import annotations
 
+import hmac
 import logging
 import os
 import sqlite3
 import traceback
 from contextlib import asynccontextmanager
+from http.cookies import SimpleCookie
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
 
-from .routes import analytics, cases, items, output, review, search, system
+from .routes import analytics, cases, desktop_items, items, output, process, review, search, system
 from .state import State, recover_jobs
 
 log = logging.getLogger("analyser.api")
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+PAGES = {"examine": "examine.html", "process": "process.html"}   # multi-page UI build (docs/DESKTOP.md)
+AUTH_COOKIE = "ca_token"          # desktop mode: per-launch token cookie (name suffixed with the port)
+AUTH_HEADER = "x-app-token"
+
+DEV_INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Analyser</title>
+<style>body{font-family:Segoe UI,Roboto,Arial,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;
+align-items:center;justify-content:center;height:100vh;margin:0}div{max-width:560px}a{color:#93c5fd;font-size:1.2em}
+li{margin:.6em 0}small{color:#94a3b8}</style></head><body><div><h1>Case Analyser</h1>
+<p><small>Development server &mdash; the desktop applications open these pages in their own window.</small></p>
+<ul><li><a href="/process/">Case Processor</a> <small>create cases, add evidence, run processing</small></li>
+<li><a href="/examine/">Case Examiner</a> <small>search and analyse a case</small></li></ul>
+<p><small>API: <a href="/api/health">/api/health</a> &middot; <a href="/docs">interactive API docs</a></small></p>
+</div></body></html>"""
 
 PLACEHOLDER = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Analyser</title>
 <style>body{font-family:Segoe UI,Roboto,Arial,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;
@@ -38,7 +53,59 @@ def _err(status: int, detail, headers=None) -> JSONResponse:
     return JSONResponse({"detail": detail}, status_code=status, headers=headers)
 
 
-def create_app(workspace: str) -> FastAPI:
+class DesktopAuth:
+    """Pure ASGI middleware (desktop mode only): /api/* requires the per-launch token, either in the HttpOnly
+    cookie set by /__auth or in the X-App-Token header. `analyser serve` (no token) stays open for development."""
+
+    def __init__(self, app, token: str):
+        self.app = app
+        self.token = token
+
+    def allowed(self, scope) -> bool:
+        tok = self.token.encode()
+        cookie_hdr = b""
+        for k, v in scope.get("headers") or ():
+            if k == AUTH_HEADER.encode() and hmac.compare_digest(v, tok):
+                return True
+            if k == b"cookie":
+                cookie_hdr += (b"; " if cookie_hdr else b"") + v
+        if cookie_hdr:
+            jar = SimpleCookie()
+            try:
+                jar.load(cookie_hdr.decode("latin-1"))
+            except Exception:  # noqa: BLE001
+                return False
+            for name, morsel in jar.items():
+                if name.startswith(AUTH_COOKIE) and hmac.compare_digest(morsel.value.encode("latin-1", "replace"), tok):
+                    return True
+        return False
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path") or ""
+            if (path == "/api" or path.startswith("/api/")) and not self.allowed(scope):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                resp = _err(401, "Not authorised - open this page from the Case Analyser application")
+                await resp(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def auth_cookie_name(port) -> str:
+    return f"{AUTH_COOKIE}_{port}" if port else AUTH_COOKIE
+
+
+def _safe_next(nxt: str | None) -> str:
+    nxt = (nxt or "/").strip()
+    if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt or any(ord(ch) < 32 for ch in nxt):
+        return "/"
+    return nxt
+
+
+def create_app(workspace: str, token: str | None = None) -> FastAPI:
+    """token: desktop mode (docs/DESKTOP.md) - /api/* requires it; None = open development server."""
     st = State(workspace)
 
     @asynccontextmanager
@@ -61,6 +128,9 @@ def create_app(workspace: str) -> FastAPI:
                        allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
                        expose_headers=["Content-Range", "Content-Length", "Content-Disposition", "Accept-Ranges"])
     app.add_middleware(GZipMiddleware, minimum_size=2048)
+    app.state.desktop_token = token
+    if token:
+        app.add_middleware(DesktopAuth, token=token)   # outermost: runs before everything else
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exc(request: Request, exc: StarletteHTTPException):
@@ -90,29 +160,66 @@ def create_app(workspace: str) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "tool": TOOL_NAME, "version": TOOL_VERSION, "workspace": app.state.ca.workspace,
-                "ui_built": os.path.isfile(os.path.join(STATIC_DIR, "index.html"))}
+                "ui_built": any(os.path.isfile(os.path.join(STATIC_DIR, f))
+                                for f in ("index.html", *PAGES.values())),
+                "desktop": bool(token)}
 
-    for mod in (cases, search, items, analytics, review, output, system):
+    for mod in (cases, search, items, analytics, review, output, system, process, desktop_items):
         app.include_router(mod.router, prefix="/api")
+    from analyser.features import modules as feature_modules  # docs/FEATURES_B1.md
+    for mod in feature_modules():
+        if hasattr(mod, "router"):
+            app.include_router(mod.router, prefix="/api")
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False)
     def api_404(rest: str):
         raise HTTPException(404, f"Unknown API endpoint: /api/{rest}")
 
+    @app.get("/__auth", include_in_schema=False)
+    def desktop_auth(request: Request, t: str = "", next: str = "/"):
+        """First URL of a desktop window: /__auth?t=<token>&next=/process/ -> sets the token cookie, redirects."""
+        if token and not hmac.compare_digest(t.encode(), token.encode()):
+            return _err(401, "Invalid launch token - restart the application")
+        resp = RedirectResponse(_safe_next(next), status_code=303)
+        if token:
+            resp.set_cookie(auth_cookie_name(request.url.port), token, httponly=True, samesite="strict", path="/")
+        return resp
+
+    def _static_file(path: str):
+        if not path:
+            return None
+        target = os.path.abspath(os.path.join(STATIC_DIR, *path.split("/")))
+        if target.startswith(STATIC_DIR + os.sep) and os.path.isfile(target):
+            headers = {"Cache-Control": "public, max-age=31536000, immutable"} if path.startswith("assets/") \
+                else {"Cache-Control": "no-cache"}
+            return FileResponse(target, headers=headers)
+        return None
+
     @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str):
-        index = os.path.join(STATIC_DIR, "index.html")
-        if not os.path.isfile(index):
+    def spa(path: str, request: Request):
+        hit = _static_file(path)
+        if hit is not None:
+            return hit
+        if path.startswith("assets/"):
+            raise HTTPException(404, "Not found")
+        first = path.split("/", 1)[0]
+        if first in PAGES:                                  # /examine/... and /process/... SPA fallbacks
+            if "/" not in path:                             # /examine -> /examine/ (keep the query)
+                q = request.url.query
+                return RedirectResponse(f"/{first}/" + (f"?{q}" if q else ""), status_code=307)
+            page = os.path.join(STATIC_DIR, PAGES[first])
+            if os.path.isfile(page):
+                return FileResponse(page, headers={"Cache-Control": "no-cache"})
+            legacy = os.path.join(STATIC_DIR, "index.html")
+            if first == "examine" and os.path.isfile(legacy):
+                return FileResponse(legacy, headers={"Cache-Control": "no-cache"})
             return HTMLResponse(PLACEHOLDER)
-        if path:
-            target = os.path.abspath(os.path.join(STATIC_DIR, *path.split("/")))
-            if target.startswith(STATIC_DIR + os.sep) and os.path.isfile(target):
-                headers = {"Cache-Control": "public, max-age=31536000, immutable"} if path.startswith("assets/") \
-                    else {"Cache-Control": "no-cache"}
-                return FileResponse(target, headers=headers)
-            if path.startswith("assets/"):
-                raise HTTPException(404, "Not found")
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        index = os.path.join(STATIC_DIR, "index.html")
+        if os.path.isfile(index):                           # legacy single-page build
+            return FileResponse(index, headers={"Cache-Control": "no-cache"})
+        if any(os.path.isfile(os.path.join(STATIC_DIR, f)) for f in PAGES.values()):
+            return HTMLResponse(DEV_INDEX, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(PLACEHOLDER)
 
     return app
 

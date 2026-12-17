@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowRight, Boxes, CopyCheck, Database, Fingerprint, Folder, HardDrive, Layers, Mail, Plus, ShieldAlert, Tag, TriangleAlert, Info, Files,
+  ArrowRight, Boxes, CopyCheck, Database, Fingerprint, Folder, HardDrive, Layers, Mail, ShieldAlert, Tag, TriangleAlert, Info, Files,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Insight } from '../api/types';
@@ -14,6 +14,9 @@ import { categoryColor, GROUPS, groupColor } from '../lib/palette';
 import { BarList, Columns, StackBar } from '../components/charts';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { Empty, ErrorBox, Skeleton } from '../components/ui';
+import { useShell } from '../examine/shell';
+import { useEntityMenu } from '../examine/itemMenu';
+import { useWorkbench } from '../examine/workbench';
 
 const STATUS_COLOR: Record<string, string> = { ok: 'var(--good)', encrypted: 'var(--warn)', corrupt: 'var(--bad)', error: 'var(--bad)', limit: 'var(--s7)', unsupported: 'var(--text-3)' };
 const ENTITY_LABEL: Record<string, string> = { email: 'Email', phone: 'Phone', url: 'URL', domain: 'Domain', ip: 'IP', iban: 'IBAN', card: 'Card', btc: 'BTC', eth: 'ETH', person: 'Person' };
@@ -38,6 +41,9 @@ export default function Overview() {
   const nav = useNavigate();
   const { data: o, isLoading, error } = useQuery({ queryKey: qk.sub(cid, 'overview'), queryFn: () => api.overview(cid) });
   const [showAll, setShowAll] = useState(false);
+  const shell = useShell();
+  const wb = useWorkbench();
+  const emenu = useEntityMenu();
   const go = (f: Parameters<typeof analyseHref>[1]) => nav(analyseHref(cid, f));
 
   if (error) return <div className="page"><ErrorBox error={error} /></div>;
@@ -52,8 +58,8 @@ export default function Overview() {
   if (!o.totals.items) {
     return (
       <div className="page"><div className="card" style={{ marginTop: 40 }}>
-        <Empty icon={<HardDrive size={22} />} title="Add evidence to get started" action={<button className="btn primary" onClick={() => nav(`/cases/${cid}/evidence`)}><Plus size={15} /> Add evidence</button>}>
-          Point the analyser at a folder of pre-extracted data. Archives, mailboxes and attachments are expanded recursively and everything is indexed for keyword search.
+        <Empty icon={<HardDrive size={22} />} title="This case has no processed evidence yet" action={<button className="btn primary" onClick={() => shell.openProcessor(wb?.caseInfo?.path)}><Boxes size={15} /> Add evidence in Case Processor</button>}>
+          Evidence folders are added and processed in Case Processor. When processing finishes, press F5 here to refresh.
         </Empty>
       </div></div>
     );
@@ -133,8 +139,14 @@ export default function Overview() {
         <div className="card">
           <div className="card-h"><Fingerprint size={14} /> Top entities <span className="sub">by distinct items</span></div>
           <div className="card-b">
+            <div onContextMenu={(ev) => {
+              const row = (ev.target as HTMLElement).closest('[data-key]') as HTMLElement | null;
+              const e = row && o.top_entities.find((x) => `${x.type}:${x.value}` === row.dataset.key);
+              if (e) emenu(ev, e);
+            }}>
             <BarList labelWidth={190} data={o.top_entities.map((e) => ({ key: `${e.type}:${e.value}`, title: `${ENTITY_LABEL[e.type] ?? e.type}: ${e.display}`, label: <><span className="badge" style={{ height: 16, fontSize: 10 }}>{ENTITY_LABEL[e.type] ?? e.type}</span><span className="ellipsis">{e.display}</span></>, value: e.items, color: 'var(--s1)' }))}
               onClick={(d) => { const e = o.top_entities.find((x) => `${x.type}:${x.value}` === d.key); if (e?.id) go({ filters: { entity: [e.id] } }); else nav(`/cases/${cid}/entities?type=${e?.type}&q=${encodeURIComponent(e?.value || '')}`); }} />
+            </div>
           </div>
         </div>
         <div className="card">

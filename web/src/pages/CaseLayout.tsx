@@ -1,131 +1,143 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Boxes, Clock, FolderTree, HardDrive, KeyRound, LayoutDashboard, Moon, Network, ScrollText, Search, Sun, Tags, Users,
-  Filter, Fingerprint, LoaderCircle, Globe, Briefcase,
+  ArrowLeft, ArrowRight, Boxes, Briefcase, ChevronsLeft, ChevronsRight, FolderOpen, Moon, Search, Sun, TriangleAlert, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { qk, useCaseId, useJobs, useTheme } from '../lib/hooks';
+import type { CaseDetail } from '../api/types';
+import { qk, useCaseId, useJobs, useLocalStorage, useTheme } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
-import { pct, fmtNum, setTzMode, useTzMode } from '../lib/format';
+import { fmtNum } from '../lib/format';
+import { bridge, useDesktop } from '../lib/desktop';
 import QueryHelp from '../components/QueryHelp';
-import { Popover, Progress } from '../components/ui';
+import { MenuBar, useAccelerators, type MenuItem } from '../components/Menu';
+import { usePaneSize } from '../components/Splitter';
+import { Empty } from '../components/ui';
+import { WorkbenchProvider } from '../examine/workbench';
+import { focusSearch, useExaminerMenus, useHistoryNav, useRefresh, VIEWS, VIEWS2 } from '../examine/menus';
+import { lastViewKey, useShell } from '../examine/shell';
+import { StatusBar } from '../examine/StatusBar';
+import { OPENED_KEY } from '../examine/OpenCase';
 
-const NAV = [
-  { to: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { to: 'analyse', label: 'Analyse', icon: Filter },
-  { to: 'tree', label: 'File Tree', icon: FolderTree },
-  { to: 'keywords', label: 'Keywords', icon: KeyRound },
-  { to: 'entities', label: 'Entities', icon: Fingerprint },
-  { to: 'communications', label: 'Communications', icon: Network },
-  { to: 'timeline', label: 'Timeline', icon: Clock },
-  { to: 'artifacts', label: 'Artifacts', icon: Globe },
-  { to: 'tags', label: 'Tags & Export', icon: Tags },
-];
-const NAV2 = [
-  { to: 'evidence', label: 'Evidence & Jobs', icon: HardDrive },
-  { to: 'audit', label: 'Audit log', icon: ScrollText },
-];
+function NavButton({ to, label, icon: Icon, active, compact }: { to: string; label: string; icon: LucideIcon; active: boolean; compact: boolean }) {
+  const nav = useNavigate();
+  const cid = useCaseId();
+  return (
+    <button className={`navbtn ${active ? 'active' : ''}`} title={compact ? label : undefined} aria-current={active ? 'page' : undefined}
+      onClick={() => nav(`/cases/${encodeURIComponent(cid)}/${to}`)}>
+      <Icon size={16} /><span className="nl">{label}</span>
+    </button>
+  );
+}
 
-function JobIndicator() {
+function Toolbar({ cs, onAnalyse }: { cs?: CaseDetail; onAnalyse: boolean }) {
   const cid = useCaseId();
   const nav = useNavigate();
-  const { data } = useJobs();
-  const running = (data || []).filter((j) => j.status === 'running' || j.status === 'queued');
-  if (!running.length) return null;
-  const j = running[0];
+  const h = useHistoryNav();
+  const shell = useShell();
+  const [theme, setTheme] = useTheme();
+  const [q, setQ] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="jobpill" onClick={() => nav(`/cases/${cid}/evidence`)} title="Open Evidence & Jobs">
-      <LoaderCircle size={14} className="spin" color="var(--accent)" />
-      <span><b style={{ textTransform: 'capitalize' }}>{j.kind}</b> · {j.phase || 'queued'}</span>
-      <Progress value={pct(j.done, j.total)} indeterminate={!j.total} />
-      <span className="faint">{j.total ? `${Math.round(pct(j.done, j.total))}%` : ''}{running.length > 1 ? ` +${running.length - 1}` : ''}</span>
+    <div className="toolbar">
+      <div className="tb-group">
+        <button className="btn ghost sm icon" disabled={!h.canBack} onClick={h.back} title="Back (Alt+←)" aria-label="Back"><ArrowLeft size={15} /></button>
+        <button className="btn ghost sm icon" disabled={!h.canForward} onClick={h.forward} title="Forward (Alt+→)" aria-label="Forward"><ArrowRight size={15} /></button>
+      </div>
+      <div className="tb-sep" />
+      <button className="tb-case" onClick={() => shell.pickAndOpen()} title={`${cs?.path || cid}\nClick to open another case (Ctrl+O)`}>
+        <Briefcase size={15} color="var(--accent)" />
+        <span className="ellipsis" style={{ maxWidth: 280 }}>{cs?.name ?? '…'}</span>
+        {cs && <span className="badge">{fmtNum(cs.items)} items</span>}
+      </button>
+      {!onAnalyse ? (
+        <form className="global-search" onSubmit={(e) => { e.preventDefault(); nav(analyseHref(cid, { q: q.trim() })); }}>
+          <Search size={15} className="lead" />
+          <input ref={inputRef} data-search-focus className="input" placeholder='Search everything…  e.g. "bank transfer" from:alice  ext:pdf' value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="trail"><span className="kbd">Ctrl+F</span><QueryHelp onInsert={(s) => setQ((x) => (x ? x + ' ' : '') + s)} /></div>
+        </form>
+      ) : <div style={{ flex: 1 }} />}
+      <div className="tb-group">
+        <button className="btn ghost sm" onClick={() => shell.openProcessor(cs?.path)} title="Add or process evidence in Case Processor"><Boxes size={14} /> Case Processor</button>
+        <button className="btn ghost sm icon" title="Toggle theme (Ctrl+Shift+L)" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+        </button>
+      </div>
     </div>
   );
 }
 
-function Settings() {
-  const ref = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const tz = useTzMode();
-  const [theme, setTheme] = useTheme();
-  const [examiner, setExaminer] = useState(() => localStorage.getItem('ca.examiner') || '');
+function CaseShell({ cs, error }: { cs?: CaseDetail; error: unknown }) {
+  const cid = useCaseId();
+  const loc = useLocation();
+  const nav = useNavigate();
+  const shell = useShell();
+  const { api: desk } = useDesktop();
+  const view = loc.pathname.split('/')[3] || 'overview';
+  const onAnalyse = view === 'analyse';
+  const [navMode, setNavMode] = useLocalStorage<'auto' | 'expanded' | 'collapsed'>('ca.navMode', 'auto');
+  const compact = navMode === 'collapsed' || (navMode === 'auto' && (view === 'analyse' || view === 'tree'));
+  const [navW, startNav, resetNav] = usePaneSize('ca.navW', 200, 160, 320);
+  const jobs = useJobs();
+  const menus = useExaminerMenus({ cid, caseInfo: cs });
+
+  const refresh = useRefresh(cid);
+  const extra: MenuItem[] = [
+    { shortcut: 'Ctrl+R', accelOnly: true, onClick: refresh },
+    { shortcut: '/', accelOnly: true, onClick: () => { focusSearch(); } },
+  ];
+  useAccelerators(menus, extra);
+
+  // window title + remember the last view per case
+  useEffect(() => {
+    const t = cs ? `Case Examiner — ${cs.name}` : 'Case Examiner';
+    document.title = t;
+    desk?.set_title(t).catch(() => {});
+  }, [cs?.name, desk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    try { localStorage.setItem(lastViewKey(cid), loc.pathname.replace(/^\/examine/, '') + loc.search); } catch { /* ignore */ }
+  }, [cid, loc.pathname, loc.search]);
+  useEffect(() => { if (cs?.path) bridge()?.add_recent(cs.path).catch(() => {}); }, [cs?.path]);
+  useEffect(() => { try { sessionStorage.setItem(OPENED_KEY, '1'); } catch { /* ignore */ } }, []);
+
+  const status = (error as { status?: number } | null)?.status;
   return (
-    <>
-      <button className="btn ghost sm icon" title="Toggle theme" aria-label="Toggle theme" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-        {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-      </button>
-      <button ref={ref} className="btn ghost sm" onClick={() => setOpen((o) => !o)} title="Examiner & display settings">
-        <Users size={14} /> {examiner || 'Examiner'}
-      </button>
-      <Popover anchor={ref} open={open} onClose={() => setOpen(false)} align="right">
-        <div className="col" style={{ padding: 14, width: 280 }}>
-          <label className="field">Examiner name (recorded in audit log)
-            <input className="input" value={examiner} placeholder="e.g. DS Kerr" onChange={(e) => { setExaminer(e.target.value); localStorage.setItem('ca.examiner', e.target.value); }} />
-          </label>
-          <div className="field small muted">Timestamps
-            <div className="seg" style={{ marginTop: 4 }}>
-              <button className={tz === 'utc' ? 'on' : ''} onClick={() => setTzMode('utc')}>UTC</button>
-              <button className={tz === 'local' ? 'on' : ''} onClick={() => setTzMode('local')}>Local time</button>
-            </div>
-          </div>
-        </div>
-      </Popover>
-    </>
+    <div className={`shell ${compact ? 'compact' : ''}`} style={{ ['--nav-w' as string]: `${compact ? 52 : navW}px` }}>
+      <MenuBar menus={menus} />
+      <Toolbar cs={cs} onAnalyse={onAnalyse} />
+      <nav className="sidenav" aria-label="Case views">
+        {VIEWS.map((n) => <NavButton key={n.to} {...n} active={view === n.to} compact={compact} />)}
+        <div className="navsec section-title">Case</div>
+        {VIEWS2.map((n) => <NavButton key={n.to} {...n} active={view === n.to} compact={compact} />)}
+        <div style={{ flex: 1 }} />
+        <button className="navbtn subtle" onClick={() => setNavMode(compact ? 'expanded' : 'collapsed')} title={compact ? 'Expand navigation' : 'Collapse navigation'}>
+          {compact ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}<span className="nl">Collapse</span>
+        </button>
+        {!compact && <div className="nav-splitter" onMouseDown={(e) => startNav(e, 1)} onDoubleClick={resetNav} title="Drag to resize" />}
+      </nav>
+      <main className="main">
+        {error && !cs ? (
+          <div className="page"><div className="card" style={{ marginTop: 40 }}>
+            <Empty icon={<TriangleAlert size={22} />} title={status === 404 ? 'Case not found' : 'Could not open case'}
+              action={<div className="row" style={{ justifyContent: 'center' }}><button className="btn primary" onClick={() => shell.pickAndOpen()}><FolderOpen size={14} /> Open case…</button><button className="btn" onClick={() => nav('/')}>Start page</button></div>}>
+              {(error as Error).message}. The case may have been moved, or it was opened in an earlier session — open its folder again.
+            </Empty>
+          </div></div>
+        ) : <Outlet />}
+      </main>
+      <StatusBar caseInfo={cs} jobs={jobs.data} />
+    </div>
   );
 }
 
 export default function CaseLayout() {
   const cid = useCaseId();
-  const nav = useNavigate();
-  const loc = useLocation();
-  const onAnalyse = loc.pathname.endsWith('/analyse');
-  const compact = onAnalyse || loc.pathname.endsWith('/tree');
-  const { data: cs } = useQuery({ queryKey: qk.sub(cid, 'detail'), queryFn: () => api.getCase(cid) });
-  const [q, setQ] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (e.key !== '/' || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable) return;
-      const el = document.querySelector<HTMLInputElement>('[data-search-focus]');
-      if (el) { e.preventDefault(); el.focus(); el.select(); }
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, []);
-
-  useEffect(() => { document.title = cs ? `${cs.name} — Case Analyser` : 'Case Analyser'; }, [cs]);
-
+  const { data: cs, error } = useQuery({ queryKey: qk.sub(cid, 'detail'), queryFn: () => api.getCase(cid), retry: false, meta: { silent: true } });
   return (
-    <div className={`shell ${compact ? 'compact' : ''}`}>
-      <header className="topbar">
-        <Link to="/" className="brand"><span className="brand-logo"><Search size={14} strokeWidth={2.6} /></span><span className="nl">Case Analyser</span></Link>
-        <div className="case-name">
-          <Briefcase size={15} color="var(--text-3)" />
-          <span className="ellipsis" style={{ maxWidth: 300 }}>{cs?.name ?? '…'}</span>
-          {cs && <span className="badge">{fmtNum(cs.items)} items</span>}
-        </div>
-        {!onAnalyse ? (
-          <form className="global-search" onSubmit={(e) => { e.preventDefault(); nav(analyseHref(cid, { q: q.trim() })); }}>
-            <Search size={15} className="lead" />
-            <input ref={inputRef} data-search-focus className="input" placeholder='Search everything…  e.g. "bank transfer" from:alice  ext:pdf' value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="trail"><span className="kbd">/</span><QueryHelp onInsert={(s) => setQ((x) => (x ? x + ' ' : '') + s)} /></div>
-          </form>
-        ) : <div style={{ flex: 1 }} />}
-        <JobIndicator />
-        <Settings />
-      </header>
-      <nav className="sidenav" aria-label="Case sections">
-        {NAV.map((n) => <NavLink key={n.to} to={n.to} title={n.label}><n.icon size={16} /><span className="nl">{n.label}</span></NavLink>)}
-        <div className="navsec section-title">Case</div>
-        {NAV2.map((n) => <NavLink key={n.to} to={n.to} title={n.label}><n.icon size={16} /><span className="nl">{n.label}</span></NavLink>)}
-        <div style={{ flex: 1 }} />
-        <div className="faint tiny nl" style={{ padding: '8px 10px' }}><Boxes size={12} style={{ verticalAlign: -2 }} /> Self-contained case · read-only evidence</div>
-      </nav>
-      <main className="main"><Outlet /></main>
-    </div>
+    <WorkbenchProvider cid={cid} caseInfo={cs}>
+      <CaseShell cs={cs} error={error} />
+    </WorkbenchProvider>
   );
 }
+

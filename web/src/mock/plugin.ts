@@ -272,7 +272,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   await new Promise((r) => setTimeout(r, 60 + Math.random() * 120)); // realistic latency
   let m: RegExpMatchArray | null;
 
+  if (path === '/health') return send(res, 200, { ok: true, tool: 'Case Analyser (mock)', version: 'mock', workspace: 'C:\\Cases' });
   if (path === '/cases' && method === 'GET') return send(res, 200, cases);
+  if (path === '/cases/open' && method === 'POST') {
+    const b = await readBody(req);
+    const p = String(b.path || '').replace(/[\\/]case\.db$/i, '');
+    const c = cases.find((x) => x.path === p || p.toLowerCase().includes(x.id));
+    return c ? send(res, 200, c) : send(res, 404, { detail: `Not a case folder: ${p}` });
+  }
+  if ((m = path.match(/^\/cases\/[^/]+\/(items\/\d+|report)\/save$/)) && method === 'POST') {
+    const b = await readBody(req); return send(res, 200, { path: b.dst, bytes: 1234, sha256: '0'.repeat(64), verified: true });
+  }
   if (path === '/cases' && method === 'POST') {
     const b = await readBody(req);
     if (!b.name) return send(res, 400, { detail: 'name is required' });

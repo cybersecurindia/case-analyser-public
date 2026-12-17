@@ -8,3 +8,5 @@ demo_data/
 *.case/
 .pytest_cache/
 tools/
+build/
+dist/

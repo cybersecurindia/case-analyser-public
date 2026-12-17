@@ -9,6 +9,8 @@ import { qk, useCaseId, useDebounced } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { Empty, Pager, SkeletonRows } from '../components/ui';
+import { SEP, useContextMenu } from '../components/Menu';
+import { copyItem, openItemWindow } from '../examine/itemMenu';
 
 const TYPE_LABEL: Record<string, string> = {
   'web.visit': 'Web visits', 'web.download': 'Downloads', 'web.search': 'Web searches', 'web.bookmark': 'Bookmarks', 'chat.message': 'Chat messages',
@@ -58,6 +60,14 @@ export default function Artifacts() {
   const dq = useDebounced(q);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Artifact | null>(null);
+  const ctx = useContextMenu();
+  const nav = useNavigate();
+  const rowMenu = (e: React.MouseEvent, a: Artifact) => { setOpen(a); ctx(e, [
+    { label: 'Open source item', onClick: () => nav(analyseHref(cid, { filters: { ids: [a.item_id] }, item: a.item_id })) },
+    { label: 'Open source item in new window', onClick: () => openItemWindow(cid, a.item_id, a.item_name) },
+    SEP,
+    { label: 'Copy', submenu: [copyItem('Title', () => a.title), copyItem('Timestamp', () => a.ts), copyItem('Record (JSON)', () => JSON.stringify(a.data, null, 2)), copyItem('Locator', () => a.locator)] },
+  ]); };
   const { data, isLoading } = useQuery({
     queryKey: qk.sub(cid, 'artifacts', type, dq, page),
     queryFn: () => api.artifacts(cid, { type: type || undefined, q: dq || undefined, page, page_size: 100, sort: 'ts', dir: 'desc' }),
@@ -89,7 +99,7 @@ export default function Artifacts() {
               <table className="tbl">
                 <thead><tr><th style={{ width: 170 }}>Time (UTC)</th><th style={{ width: 140 }}>Type</th><th>Title</th><th style={{ width: 200 }}>Source item</th></tr></thead>
                 <tbody>{data.items.map((a) => (
-                  <tr key={a.id} className={`click ${open?.id === a.id ? 'sel' : ''}`} onClick={() => setOpen(a)}>
+                  <tr key={a.id} className={`click ${open?.id === a.id ? 'sel' : ''}`} onClick={() => setOpen(a)} onContextMenu={(e) => rowMenu(e, a)}>
                     <td className="mono small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.ts, { zone: false })}</td>
                     <td><span className="badge">{TYPE_LABEL[a.type] ?? a.type}</span></td>
                     <td className="ellipsis" style={{ maxWidth: 520 }}>{a.title || <span className="faint">(untitled)</span>}</td>

@@ -331,8 +331,8 @@ for (let i = 0; i < 60; i++) { at += randInt(30, 900) * 1000; audit.push({ id: a
 audit.reverse();
 
 export const cases: CaseSummary[] = [
-  { id: 'operation-nightjar', name: 'Operation Nightjar', description: 'Suspected import of controlled substances via Rotterdam; two custodians.', examiner: 'DS Kerr', created_at: '2025-07-02T09:10:00Z', items: items.length, bytes: evidence.reduce((s, e) => s + e.total_bytes, 0) },
-  { id: 'fraud-2291', name: 'Fraud ref 2291', description: 'Invoice fraud — empty case for demo.', examiner: 'DC Patel', created_at: '2025-08-11T14:02:00Z', items: 0, bytes: 0 },
+  { id: 'operation-nightjar', path: 'C:\\Cases\\Operation Nightjar.case', name: 'Operation Nightjar', description: 'Suspected import of controlled substances via Rotterdam; two custodians.', examiner: 'DS Kerr', created_at: '2025-07-02T09:10:00Z', items: items.length, bytes: evidence.reduce((s, e) => s + e.total_bytes, 0) },
+  { id: 'fraud-2291', path: 'C:\\Cases\\Fraud 2291.case', name: 'Fraud ref 2291', description: 'Invoice fraud — empty case for demo.', examiner: 'DC Patel', created_at: '2025-08-11T14:02:00Z', items: 0, bytes: 0 },
 ];
 
 export function summary(it: MockItem): ItemSummary {

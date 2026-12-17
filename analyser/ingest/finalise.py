@@ -37,6 +37,23 @@ def finalise(ing) -> dict:
     stats["near_dup_items"] = near_dups(db)
     step(3, "keyword lists")
     stats["keyword_hits"] = run_keywords(ing)
+    # feature hooks (hash-set matching, automation rules ...) - docs/FEATURES_B1.md
+    try:
+        from analyser.features import finalise_hooks
+        for hook in finalise_hooks():
+            name = f"{hook.__module__.rsplit('.', 1)[-1]}"
+            ing.progress(force=True, message=f"running {name}")
+            try:
+                r = hook(ing.case, ing.actor)
+                db.commit()
+                if r:
+                    stats[name] = r
+            except Exception as e:  # a feature must never break ingest; record it
+                db.rollback()
+                stats[name] = {"error": f"{type(e).__name__}: {e}"}
+                ing.case.audit("ingest.hook_failed", actor=ing.actor, target=name, detail={"error": str(e)[:500]})
+    except Exception:  # noqa: BLE001
+        pass
     step(4, "optimising index")
     try:
         db.commit()

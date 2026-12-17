@@ -32,6 +32,11 @@ PARENT_SPILL_AT = 512 * 1024 * 1024   # pending inline child bytes held by the p
 # (cancel, tags, keyword lists) waiting in SQLite's busy handler (which polls every
 # <=100 ms) are not starved. In the process phase results keep being collected meanwhile.
 WRITER_GAP_S = 0.15
+# Live progress for the Case Processor UI (written into jobs.result at the progress cadence while running).
+LOG_TAIL = 50              # rolling log lines kept in jobs.result["log"]
+RATE_WINDOW_S = 10.0       # items/sec is measured over this sliding window
+TAIL_PROGRESS_EVERY_S = 10.0  # periodic progress lines kept in the tail
+ITEM_WARN_PRINT_MAX = 1000  # per-item warnings echoed to the job log file (the tail keeps the latest)
 
 
 class Cancelled(Exception):
@@ -77,6 +82,54 @@ def add_evidence(case: Case, path: str, label: str, custodian: str | None, optio
 
 
 def run_job(case_path: str, job_id: int) -> None:
+    """Run an ingest job, then keep draining this case's queue of waiting ingest jobs.
+
+    Evidence added while an ingest is running stays 'queued' (the API does not start a second
+    writer); the running process claims and runs it next, so a batch of sources is processed
+    end to end even if the Case Processor window is closed."""
+    if not _claim(case_path, job_id, allow_running=True):
+        return
+    _run_one(case_path, job_id)
+    while True:
+        nxt = _next_queued(case_path)
+        if nxt is None:
+            return
+        if _claim(case_path, nxt):
+            _run_one(case_path, nxt)
+
+
+def _claim(case_path: str, job_id: int, allow_running: bool = False) -> bool:
+    """Atomically mark a queued job as owned by this process (pid). False if someone else has it."""
+    case = Case(case_path)
+    try:
+        row = case.db.execute("SELECT status, pid FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            return False
+        # The API records the pid of the process it spawned; on Windows a venv python.exe is a launcher
+        # whose child runs the job, so the parent pid also counts as "ours".
+        mine = (os.getpid(), os.getppid())
+        if row["status"] == "queued":
+            cur = case.db.execute(
+                "UPDATE jobs SET pid=? WHERE id=? AND status='queued' AND (pid IS NULL OR pid IN (?, ?))",
+                (os.getpid(), job_id, *mine))
+            case.db.commit()
+            return cur.rowcount == 1
+        return allow_running and row["status"] == "running" and (row["pid"] is None or row["pid"] in mine)
+    finally:
+        case.close()
+
+
+def _next_queued(case_path: str) -> int | None:
+    case = Case(case_path)
+    try:
+        r = case.db.execute(
+            "SELECT id FROM jobs WHERE kind='ingest' AND status='queued' AND pid IS NULL ORDER BY id LIMIT 1").fetchone()
+        return r[0] if r else None
+    finally:
+        case.close()
+
+
+def _run_one(case_path: str, job_id: int) -> None:
     case = Case(case_path)
     ing = None
     try:
@@ -124,10 +177,21 @@ class Ingestor:
         self._last_progress = 0.0
         self._last_commit = time.monotonic()
         self._last_log = 0.0
+        self._last_tail_progress = 0.0
         self._uncommitted = 0
         self._async_gap = False
         self._quiet_until = 0.0
         self._started = time.monotonic()
+        self._phase_t0 = self._started
+        # live progress (jobs.result while running; see live_status())
+        self.log_tail: collections.deque = collections.deque(maxlen=LOG_TAIL)
+        self._rate_samples: collections.deque = collections.deque()
+        self._current: str | None = None
+        self._inflight: dict | None = None
+        self.phase_seconds: dict[str, float] = {}
+        self.bytes_done = 0          # bytes of every processed item (incl. nested members)
+        self.bytes_real_done = 0     # bytes of processed top-level files (compare with bytes_real)
+        self.n_warn = 0
         # processing state
         self.next_tid = 1
         self.pending: collections.deque = collections.deque()
@@ -160,26 +224,82 @@ class Ingestor:
 
     def progress(self, force: bool = False, message: str | None = None):
         now = time.monotonic()
+        if force or now - self._last_log >= LOG_EVERY_S:
+            self._last_log = now
+            rate = self.done / max(now - self._phase_t0, 1e-6)
+            line = (f"ev{self.ev_id} {self.phase}: {self.done}/{self.total} ({rate:.0f}/s)"
+                    + (f" - {message}" if message else ""))
+            log(line)
+            if force or now - self._last_tail_progress >= TAIL_PROGRESS_EVERY_S:
+                self._last_tail_progress = now
+                self.note(line, echo=False)
         if force or now - self._last_progress >= PROGRESS_EVERY_S:
             self._last_progress = now
-            fields = {"phase": self.phase, "done": self.done, "total": self.total}
+            fields = {"phase": self.phase, "done": self.done, "total": self.total,
+                      "result": self.live_status(now)}
             if message is not None:
                 fields["message"] = message
             self.case.job_update(self.job_id, commit=False, **fields)
             self._uncommitted += 1
-        if force or now - self._last_log >= LOG_EVERY_S:
-            self._last_log = now
-            rate = self.done / max(now - self._phase_t0, 1e-6)
-            log(f"ev{self.ev_id} {self.phase}: {self.done}/{self.total} ({rate:.0f}/s)"
-                + (f" - {message}" if message else ""))
 
     def set_phase(self, phase: str):
+        now = time.monotonic()
+        if self.phase:
+            self.phase_seconds[self.phase] = round(now - self._phase_t0, 2)
         self.phase = phase
         self.done = 0
         self.total = 0
-        self._phase_t0 = time.monotonic()
-        self.case.job_update(self.job_id, commit=True, phase=phase, done=0, total=0)
-        log(f"ev{self.ev_id} phase {phase}")
+        self._phase_t0 = now
+        self._rate_samples.clear()
+        self._current = None
+        self.note(f"ev{self.ev_id} phase {phase}")
+        self.case.job_update(self.job_id, commit=True, phase=phase, done=0, total=0, result=self.live_status(now))
+
+    # ------------------------------------------------------- live progress
+    def note(self, msg: str, level: str = "info", echo: bool = True):
+        """Log a line to stdout (job log file) and keep it in the rolling tail shown by the UI."""
+        self.log_tail.append({"t": round(time.time(), 2), "level": level, "msg": msg})
+        if echo:
+            log(msg)
+
+    def item_warning(self, status: str, vpath: str, detail=None):
+        """Record a problem item (encrypted/corrupt/limit/unsupported/error) in the live log tail."""
+        self.n_warn += 1
+        msg = f"{status}: {vpath}" + (f" \u2014 {str(detail)[:240]}" if detail else "")
+        self.note(msg, "error" if status in ("error", "corrupt") else "warn",
+                  echo=self.n_warn <= ITEM_WARN_PRINT_MAX)
+        if self.n_warn == ITEM_WARN_PRINT_MAX:
+            log("further per-item warnings are not written to this log file")
+
+    def _current_item(self, now: float) -> tuple[str | None, float | None]:
+        inf = self._inflight
+        if inf:
+            try:  # oldest task still in flight = what the pool is (still) working on
+                job = next(iter(inf.values()))
+                t = job["meta"].get("t_submit")
+                return job["meta"]["vpath"], (round(now - t, 1) if t else None)
+            except (StopIteration, RuntimeError, KeyError):
+                pass
+        return self._current, None
+
+    def live_status(self, now: float | None = None, final: bool = False) -> dict:
+        """Cheap progress snapshot for jobs.result: current item, rates, bytes, log tail."""
+        now = time.monotonic() if now is None else now
+        s = self._rate_samples
+        s.append((now, self.done))
+        while len(s) > 2 and now - s[0][0] > RATE_WINDOW_S:
+            s.popleft()
+        span = now - s[0][0]
+        phase_secs = max(now - self._phase_t0, 1e-6)
+        avg = self.done / phase_secs
+        rate = (self.done - s[0][1]) / span if span >= 1.0 else avg
+        cur, cur_secs = (None, None) if final else self._current_item(now)
+        return {"live": not final, "phase": self.phase, "phase_seconds": round(phase_secs, 2),
+                "elapsed": round(now - self._started, 2), "items_per_sec": round(max(rate, 0.0), 2),
+                "avg_items_per_sec": round(avg, 2), "current": cur, "current_secs": cur_secs,
+                "bytes_done": self.bytes_done, "bytes_real_done": self.bytes_real_done,
+                "bytes_total": self.bytes_real, "items": self.n_items, "errors": self.n_errors,
+                "warnings": self.n_warn, "phases": dict(self.phase_seconds), "log": list(self.log_tail)}
 
     # ------------------------------------------------------------------ run
     def run(self):
@@ -196,8 +316,8 @@ class Ingestor:
         self.case.audit("ingest.start", actor=self.actor, target=f"ev{self.ev_id}",
                         detail={"job_id": self.job_id, "source_root": self.source_root, "options": self.opts})
         db.commit()
-        log(f"ev{self.ev_id} '{self.ev['label']}' from {self.source_root} "
-            f"(workers={self.opts['workers']}, store_natives={self.opts['store_natives']})")
+        self.note(f"ev{self.ev_id} '{self.ev['label']}' from {self.source_root} "
+                  f"(workers={self.opts['workers']}, store_natives={self.opts['store_natives']})")
         try:
             if not os.path.isdir(fs_path(self.source_root)):
                 raise FileNotFoundError(f"Evidence folder not found: {self.source_root}")
@@ -212,13 +332,20 @@ class Ingestor:
             stats = finalise(self)
             self.finish_evidence("done")
             elapsed = time.monotonic() - self._started
+            self.phase_seconds[self.phase] = round(time.monotonic() - self._phase_t0, 2)
             result = {"evidence_id": self.ev_id, "items": self.n_items_total, "errors": self.n_errors,
                       "seconds": round(elapsed, 2), **stats}
             self.case.audit("ingest.done", actor=self.actor, target=f"ev{self.ev_id}", detail=result)
+            self.note(f"ev{self.ev_id} done: {self.n_items_total} items in {elapsed:.1f}s", echo=False)
+            proc_s = self.phase_seconds.get("process") or 0
+            job_result = {**result, "bytes": self.bytes_real, "bytes_processed": self.bytes_done,
+                          "warnings": self.n_warn, "phases": dict(self.phase_seconds),
+                          "items_per_sec": round(self.n_items / proc_s, 2) if proc_s > 0 else None,
+                          "live": False, "log": list(self.log_tail)}
             cur = db.execute(
                 "UPDATE jobs SET status='done', phase='done', finished_at=?, done=?, message=?, result=? "
                 "WHERE id=? AND status='running'",
-                (time.time(), self.total, f"{self.n_items_total} items in {elapsed:.1f}s", json.dumps(result),
+                (time.time(), self.total, f"{self.n_items_total} items in {elapsed:.1f}s", json.dumps(job_result),
                  self.job_id))
             if cur.rowcount == 0:  # cancelled at the very last moment
                 raise Cancelled()
@@ -228,7 +355,9 @@ class Ingestor:
             self._shutdown_pool(kill=True)
             db.rollback()
             db.execute("UPDATE evidence SET status='failed' WHERE id=?", (self.ev_id,))
-            self.case.job_update(self.job_id, commit=False, finished_at=time.time(), message="Cancelled by user")
+            self.note(f"ev{self.ev_id} cancelled by user", "warn", echo=False)
+            self.case.job_update(self.job_id, commit=False, finished_at=time.time(), message="Cancelled by user",
+                                 result=self.live_status(final=True))
             self.case.audit("ingest.cancelled", actor=self.actor, target=f"ev{self.ev_id}",
                             detail={"job_id": self.job_id, "done": self.done})
             db.commit()
@@ -244,7 +373,8 @@ class Ingestor:
             db.execute("UPDATE evidence SET status='failed' WHERE id=?", (self.ev_id,))
             self.case.job_update(self.job_id, commit=False, status="failed", finished_at=time.time(),
                                  message=f"{type(e).__name__}: {e} [{summary}]"[:2000],
-                                 result={"error": f"{type(e).__name__}: {e}", "traceback": tb[-4000:]})
+                                 result={"error": f"{type(e).__name__}: {e}", "traceback": tb[-4000:],
+                                         "live": False, "log": list(self.log_tail)})
             self.case.audit("ingest.failed", actor=self.actor, target=f"ev{self.ev_id}",
                             detail={"job_id": self.job_id, "error": f"{type(e).__name__}: {e}"})
             db.commit()
@@ -271,7 +401,7 @@ class Ingestor:
             if self.root_id is None:
                 self._insert_root()
             return
-        log(f"ev{self.ev_id}: removing {n} items from a previous attempt")
+        self.note(f"ev{self.ev_id}: removing {n} items from a previous attempt")
         sub = "SELECT id FROM items WHERE evidence_id=? AND id<>?"
         a = (self.ev_id, self.root_id or -1)
         for sql in (f"DELETE FROM keyword_hits WHERE item_id IN ({sub})",
@@ -318,6 +448,7 @@ class Ingestor:
         self.real_tasks: list[tuple[int, str, str, str]] = []  # (item_id, fs path, name, vpath)
         while stack:
             dpath, rel, pid = stack.pop()
+            self._current = f"ev{ev}:/{rel}"
             try:
                 with os.scandir(dpath) as it:
                     entries = sorted(it, key=lambda e: e.name.lower())
@@ -325,6 +456,7 @@ class Ingestor:
                 self.db.execute("UPDATE items SET status='error', status_detail=? WHERE id=?",
                                 (f"cannot list folder: {type(e).__name__}: {e}", pid))
                 self.n_errors += 1
+                self.item_warning("error", self._current, f"cannot list folder: {type(e).__name__}: {e}")
                 continue
             subdirs = []
             for e in entries:
@@ -368,6 +500,7 @@ class Ingestor:
                 self.progress()
                 self.commit()
             stack.extend(reversed(subdirs))
+        self.note(f"ev{self.ev_id} scan: {len(self.real_tasks)} files, {self.bytes_real} bytes", echo=False)
         self.progress(force=True, message=f"{len(self.real_tasks)} files found")
         self.commit(force=True)
 
@@ -395,6 +528,7 @@ class Ingestor:
             while self.pending:
                 job = self.pending.popleft()
                 job["task"]["budget"] = self.budget_left[job["meta"]["top"]]
+                self._current = job["meta"]["vpath"]
                 self.handle(job, process_task(job["task"]))
                 self.commit()
             self.progress(force=True)
@@ -405,6 +539,7 @@ class Ingestor:
         self._async_gap = True
         backlog: list[tuple[dict, dict]] = []
         inflight: dict[cf.Future, dict] = {}
+        self._inflight = inflight
         last_completion = time.monotonic()
         stall = float(self.opts.get("task_timeout") or 900)
         while self.pending or self.retry or inflight or backlog:
@@ -440,7 +575,7 @@ class Ingestor:
                 backlog.append((job, res))
                 last_completion = time.monotonic()
             if not done and inflight and time.monotonic() - last_completion > stall:
-                log(f"no worker progress for {stall:.0f}s; restarting pool")
+                self.note(f"no worker progress for {stall:.0f}s; restarting pool", "warn")
                 self._shutdown_pool(kill=True)
                 broken = True
                 last_completion = time.monotonic()
@@ -457,6 +592,7 @@ class Ingestor:
                 self.progress()
                 self.commit()
         self._async_gap = False
+        self._inflight = None
         self._shutdown_pool()
         self.progress(force=True)
         self.commit(force=True)
@@ -488,6 +624,7 @@ class Ingestor:
 
     def _submit(self, job) -> cf.Future:
         job["task"]["budget"] = self.budget_left[job["meta"]["top"]]
+        job["meta"]["t_submit"] = time.monotonic()
         return self.executor.submit(process_task, job["task"])
 
     def _requeue_crashed(self, job):
@@ -509,6 +646,7 @@ class Ingestor:
         try:
             if res.get("sha256") is None:
                 self.n_errors += 1
+                self.item_warning("error", meta["vpath"], res.get("error") or "processing failed")
                 db.execute("UPDATE items SET status='error', status_detail=?, category=COALESCE(category,'Unknown') "
                            "WHERE id=?", (str(res.get("error") or "processing failed")[:1000], iid))
                 db.execute("INSERT OR REPLACE INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
@@ -527,6 +665,12 @@ class Ingestor:
                       an.get("status_detail") if an_status else res.get("error"))
             if status == "error":
                 self.n_errors += 1
+            if status != "ok":
+                self.item_warning(status, meta["vpath"], detail)
+            size = res.get("size") or 0
+            self.bytes_done += size
+            if meta["real"]:
+                self.bytes_real_done += size
             category = ti.get("category") or "Unknown"
             if status == "encrypted" and category == "Unknown":
                 category = "Encrypted"
@@ -688,6 +832,7 @@ class Ingestor:
             name = m.rsplit("/", 1)[-1]
             vpath = base + m
             if ch.get("status"):
+                self.item_warning(ch["status"], vpath, ch.get("detail"))
                 ti = placeholder_typeinfo(name)
                 cat = "Encrypted" if ch["status"] == "encrypted" else (ti.get("category") or "Unknown")
                 kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),

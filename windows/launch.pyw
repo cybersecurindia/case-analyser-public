@@ -91,9 +91,14 @@ def main() -> None:
     log(f"start {app} ({'desktop' if desktop else 'browser fallback'}) {extra}")
     if desktop:
         sys.argv = [mod, *extra]
-        runpy.run_module(mod, run_name="__main__", alter_sys=True)
-    else:
-        browser_mode(app)
+        try:
+            runpy.run_module(mod, run_name="__main__", alter_sys=True)
+            return
+        except SystemExit:
+            raise
+        except BaseException:  # noqa: BLE001 - desktop window failed (e.g. WebView2 missing): use the browser
+            log("desktop start failed, falling back to browser:\n" + traceback.format_exc())
+    browser_mode(app)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronLeft, ChevronRight, CornerUpLeft, Download, ExternalLink, FileSearch, Folder, Paperclip, Users, X, Copy,
+  AppWindow, ChevronLeft, ChevronRight, CornerUpLeft, Download, FileSearch, Folder, Paperclip, Save, Users, X, Copy,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { ItemDetail, ItemSummary, SearchFilters } from '../api/types';
@@ -10,6 +10,11 @@ import { qk, useCaseId } from '../lib/hooks';
 import { CategoryIcon } from './CategoryIcon';
 import TagPicker from './TagPicker';
 import { Empty, ErrorBox, SkeletonRows, StatusBadge, TagChip, useToast } from './ui';
+import { copyText } from '../lib/clipboard';
+import { useDesktop } from '../lib/desktop';
+import { saveNativeAs } from '../lib/files';
+import { copyItem, openItemWindow, useEntityMenu, useItemMenu } from '../examine/itemMenu';
+import { useContextMenu } from './Menu';
 
 type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'family' | 'entities' | 'hits';
 
@@ -19,6 +24,7 @@ export interface DetailPaneProps {
   onSelect: (id: number) => void;                 // select another item (keeps context)
   onOpenContainer: (id: number) => void;         // browse children of container/folder
   onFilter?: (f: SearchFilters, q?: string) => void;  // apply a filter in Analyse
+  popout?: boolean;                               // rendered in its own window
 }
 
 const isImage = (d: ItemDetail) => d.category === 'Picture' || (d.mime || '').startsWith('image/');
@@ -152,7 +158,7 @@ function Preview({ cid, d, q, onSelect }: { cid: string; d: ItemDetail; q?: stri
     );
   }
   if (isImage(d) && !imgErr) return <div className="preview-img"><img src={api.contentUrl(cid, d.id)} alt={d.name} onError={() => setImgErr(true)} /></div>;
-  if (isPdf(d) && d.status !== 'corrupt') return <iframe className="frame" title="PDF preview" src={api.contentUrl(cid, d.id)} style={{ height: 'calc(100vh - 260px)' }} />;
+  if (isPdf(d) && d.status !== 'corrupt') return <iframe className="frame" title="PDF preview" src={api.contentUrl(cid, d.id)} style={{ height: '100%' }} />;
   if (isHtml(d)) return <HtmlPreview cid={cid} d={d} />;
   if (d.category === 'Video') return <div className="preview-img"><video src={api.contentUrl(cid, d.id)} controls style={{ maxWidth: '100%' }} /></div>;
   if (d.category === 'Audio') return <div style={{ padding: 20 }}><audio src={api.contentUrl(cid, d.id)} controls style={{ width: '100%' }} /></div>;
@@ -172,10 +178,12 @@ function flatten(obj: unknown, prefix = '', out: [string, string][] = []): [stri
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) flatten(v, prefix ? `${prefix}.${k}` : k, out);
   return out;
 }
-function Hash({ v }: { v: string | null }) {
+function Hash({ v, label = 'Hash' }: { v: string | null; label?: string }) {
   const toast = useToast();
+  const ctx = useContextMenu();
   if (!v) return <span className="faint">—</span>;
-  return <span className="mono" style={{ cursor: 'copy' }} title="Click to copy" onClick={() => { navigator.clipboard?.writeText(v); toast('info', 'Copied to clipboard'); }}>{v} <Copy size={11} style={{ verticalAlign: -1, opacity: .5 }} /></span>;
+  return <span className="mono selectable" style={{ cursor: 'copy' }} title="Click to copy" onContextMenu={(e) => ctx(e, [copyItem(`Copy ${label}`, () => v)])}
+    onClick={async () => { if (await copyText(v)) toast('info', `${label} copied`); }}>{v} <Copy size={11} style={{ verticalAlign: -1, opacity: .5 }} /></span>;
 }
 function Metadata({ d }: { d: ItemDetail }) {
   const rows: [string, React.ReactNode][] = [
@@ -186,7 +194,7 @@ function Metadata({ d }: { d: ItemDetail }) {
     ['Custodian', d.custodian || '—'], ['Evidence', `#${d.evidence_id}`], ['Status', <><StatusBadge status={d.status} /> {d.status_detail && <span className="muted small"> {d.status_detail}</span>}</>],
     ['Archive depth', d.archive_depth], ['Duplicate', d.is_duplicate ? 'Yes (another copy exists)' : 'No'], ['Stored in case', d.stored ? 'Yes (self-contained)' : 'No (index only)'],
     ['Language', d.lang || '—'], ['Text length', fmtNum(d.text_len)], ['Artifacts', fmtNum(d.artifact_count)],
-    ['MD5', <Hash v={d.md5} />], ['SHA-1', <Hash v={d.sha1} />], ['SHA-256', <Hash v={d.sha256} />],
+    ['MD5', <Hash v={d.md5} label="MD5" />], ['SHA-1', <Hash v={d.sha1} label="SHA-1" />], ['SHA-256', <Hash v={d.sha256} label="SHA-256" />],
   ];
   const m = (d.meta || {}) as Record<string, unknown>;
   const ocr = m.ocr as { engine?: string; engine_version?: string; langs?: string; pages_ocr?: number; avg_confidence?: number; secs?: number; source?: string; timeouts?: number; pages_skipped?: number } | undefined;
@@ -222,11 +230,12 @@ function Metadata({ d }: { d: ItemDetail }) {
 
 // ---------------- family / path ----------------
 function MiniList({ items, cur, onSelect, empty }: { items: ItemSummary[]; cur?: number; onSelect: (id: number) => void; empty: string }) {
+  const menu = useItemMenu({ onOpen: onSelect });
   if (!items.length) return <div className="faint small" style={{ padding: '4px 14px 10px' }}>{empty}</div>;
   return (
     <div className="mini-list">
       {items.map((it) => (
-        <div key={it.id} className={`mini-item ${it.id === cur ? 'cur' : ''}`} onClick={() => onSelect(it.id)} title={displayPath(it.vpath)}>
+        <div key={it.id} className={`mini-item ${it.id === cur ? 'cur' : ''}`} onClick={() => onSelect(it.id)} onContextMenu={(e) => menu(e, it)} title={displayPath(it.vpath)}>
           <CategoryIcon category={it.category} size={12} />
           <div className="grow"><div className="ellipsis">{it.email?.subject || it.name}</div><div className="faint tiny ellipsis">{displayPath(it.vpath)}</div></div>
           <span className="faint tiny">{fmtBytes(it.size)}</span>
@@ -242,9 +251,9 @@ function Family({ d, onSelect, onOpenContainer, onFilter }: { d: ItemDetail; onS
       <div style={{ padding: '0 14px 10px' }}>
         {d.ancestors.map((a, i) => (
           <div key={a.id} className="row" style={{ paddingLeft: i * 14, height: 24 }}>
-            <a href="#" onClick={(e) => { e.preventDefault(); onOpenContainer(a.id); }} className="row" style={{ gap: 6 }}>
+            <button className="linkbtn row" onClick={() => onOpenContainer(a.id)} style={{ gap: 6 }}>
               {a.is_container ? <Paperclip size={12} /> : <Folder size={12} />}{a.name}
-            </a>
+            </button>
           </div>
         ))}
         <div className="row" style={{ paddingLeft: d.ancestors.length * 14, height: 24, fontWeight: 600 }}><CategoryIcon category={d.category} size={11} /> {d.name}</div>
@@ -268,6 +277,7 @@ function Family({ d, onSelect, onOpenContainer, onFilter }: { d: ItemDetail; onS
 
 const ENTITY_ORDER = ['person', 'email', 'phone', 'url', 'domain', 'ip', 'iban', 'card', 'btc', 'eth'];
 function Entities({ d, onFilter }: { d: ItemDetail; onFilter?: DetailPaneProps['onFilter'] }) {
+  const emenu = useEntityMenu();
   if (!d.entities.length) return <Empty title="No entities">No emails, phone numbers, accounts or other identifiers were extracted from this item.</Empty>;
   const groups = [...new Set(d.entities.map((e) => e.type))].sort((a, b) => ENTITY_ORDER.indexOf(a) - ENTITY_ORDER.indexOf(b));
   return (
@@ -277,7 +287,8 @@ function Entities({ d, onFilter }: { d: ItemDetail; onFilter?: DetailPaneProps['
           <div className="kv-sec section-title">{g}</div>
           <div className="mini-list">
             {d.entities.filter((e) => e.type === g).map((e) => (
-              <div key={e.id} className="mini-item" title="Show all items containing this entity" onClick={() => onFilter?.({ entity: [e.id] })}>
+              <div key={e.id} className="mini-item" title="Show all items containing this entity" onClick={() => onFilter?.({ entity: [e.id] })}
+                onContextMenu={(ev) => emenu(ev, e, onFilter ? (f) => onFilter(f) : undefined)}>
                 <span className="grow ellipsis mono">{e.display}</span><span className="faint tiny">×{e.count}</span>
               </div>
             ))}
@@ -304,9 +315,11 @@ function Hits({ d, onFilter }: { d: ItemDetail; onFilter?: DetailPaneProps['onFi
 }
 
 // ---------------- pane ----------------
-export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFilter }: DetailPaneProps) {
+export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFilter, popout }: DetailPaneProps) {
   const cid = useCaseId();
   const qc = useQueryClient();
+  const { api: desk } = useDesktop();
+  const ctx = useContextMenu();
   const [tab, setTab] = useState<Tab>('preview');
   const { data: d, isLoading, error } = useQuery({ queryKey: qk.sub(cid, 'item', itemId), queryFn: () => api.item(cid, itemId!), enabled: itemId != null });
   const untag = useMutation({
@@ -339,11 +352,11 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
             </div>
           </div>
         </div>
-        <div className="crumbs" title={d.vpath}>
+        <div className="crumbs" title={displayPath(d.vpath)} onContextMenu={(e) => ctx(e, [copyItem('Copy path', () => displayPath(d.vpath)), copyItem('Copy name', () => d.name)])}>
           {d.ancestors.map((a, i) => (
             <span key={a.id} className="row" style={{ gap: 2 }}>
               {i > 0 && <span>›</span>}
-              <a href="#" onClick={(e) => { e.preventDefault(); onOpenContainer(a.id); }}>{a.name}</a>
+              <button className="crumb" onClick={() => onOpenContainer(a.id)}>{a.name}</button>
             </span>
           ))}
         </div>
@@ -357,8 +370,8 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
           {(d.is_container || d.is_dir) && <button className="btn sm" onClick={() => onOpenContainer(d.id)}><Folder size={13} /> Open ({fmtNum(d.child_count)})</button>}
           {parent && <button className="btn sm" onClick={() => onSelect(parent.id)} title="Select parent"><CornerUpLeft size={13} /> Parent</button>}
           {d.family_id && onFilter && d.family.length > 0 && <button className="btn sm" onClick={() => onFilter({ family_id: d.family_id! })}><Users size={13} /> Family</button>}
-          {!d.is_dir && <a className="btn sm" href={api.contentUrl(cid, d.id, true)} title="Download native (audited)"><Download size={13} /> Native</a>}
-          {!d.is_dir && <a className="btn sm icon" href={api.contentUrl(cid, d.id)} target="_blank" rel="noreferrer" title="Open native in new tab"><ExternalLink size={13} /></a>}
+          {!d.is_dir && <button className="btn sm" onClick={() => saveNativeAs(cid, d)} title={desk ? 'Save native as… (Ctrl+S, audited)' : 'Download native (audited)'}>{desk ? <Save size={13} /> : <Download size={13} />} {desk ? 'Save native…' : 'Native'}</button>}
+          {!popout && <button className="btn sm icon" onClick={() => openItemWindow(cid, d.id, d.name)} title="Open in new window (Ctrl+Shift+N)" aria-label="Open in new window"><AppWindow size={13} /></button>}
         </div>
         <div className="tabs" role="tablist">
           {tabs.map((t) => (

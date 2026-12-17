@@ -196,6 +196,8 @@ ItemDetail = ItemSummary & {
 | GET | `/cases/{c}/exports/{name}` | | file download |
 | POST | `/cases/{c}/report` | `{tag_id?: number, title?: string}` | HTML report (text/html) of case summary + tagged items |
 | GET | `/cases/{c}/audit?page=` | | `{total, items: {id, at, actor, action, target, detail}[]}` |
+| POST | `/cases/{c}/items/{id}/save` | `{dst}` (absolute path from the native Save dialog) | `{path, bytes, sha256, verified}` — desktop "Save native as…"; audited `item.export` |
+| POST | `/cases/{c}/report/save` | `{dst, tag_id?, title?}` | `{path, bytes, sha256}` — desktop "Generate report…"; audited `report` |
 
 Export zip contains: `natives/` (files named `<id>_<name>`), `items.csv` (id, vpath, name, category, size, dates, md5, sha256, custodian, tags),
 `manifest.json` (sha256 of every exported file), `report.html`.

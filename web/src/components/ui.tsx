@@ -1,24 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { toCss } from '../lib/zoom';
 
 // ---------------- toasts ----------------
 type ToastKind = 'info' | 'error' | 'success';
-interface ToastMsg { id: number; kind: ToastKind; title: string; detail?: string }
-const ToastCtx = createContext<(kind: ToastKind, title: string, detail?: string) => void>(() => {});
+export interface ToastAction { label: string; onClick: () => void }
+interface ToastMsg { id: number; kind: ToastKind; title: string; detail?: string; actions?: ToastAction[] }
+type ToastFn = (kind: ToastKind, title: string, detail?: string, actions?: ToastAction[]) => void;
+const ToastCtx = createContext<ToastFn>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
-let toastBus: ((k: ToastKind, t: string, d?: string) => void) | null = null;
+let toastBus: ToastFn | null = null;
 /** Usable outside React (e.g. query cache error handler). */
-export const toast = (k: ToastKind, t: string, d?: string) => toastBus?.(k, t, d);
+export const toast: ToastFn = (k, t, d, a) => toastBus?.(k, t, d, a);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<ToastMsg[]>([]);
-  const push = useCallback((kind: ToastKind, title: string, detail?: string) => {
+  const push = useCallback<ToastFn>((kind, title, detail, actions) => {
     const id = Date.now() + Math.random();
-    setList((l) => [...l.filter((x) => x.title !== title).slice(-3), { id, kind, title, detail }]);
-    setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), kind === 'error' ? 7000 : 4000);
+    setList((l) => [...l.filter((x) => x.title !== title).slice(-3), { id, kind, title, detail, actions }]);
+    setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), actions?.length ? 12000 : kind === 'error' ? 7000 : 4000);
   }, []);
   useEffect(() => { toastBus = push; return () => { toastBus = null; }; }, [push]);
+  const dismiss = (id: number) => setList((l) => l.filter((x) => x.id !== id));
   return (
     <ToastCtx.Provider value={push}>
       {children}
@@ -28,9 +32,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {t.kind === 'error' ? <CircleAlert size={16} color="var(--bad)" /> : t.kind === 'success' ? <CircleCheck size={16} color="var(--good)" /> : <Info size={16} color="var(--info)" />}
             <div className="grow">
               <div style={{ fontWeight: 600 }}>{t.title}</div>
-              {t.detail && <div className="muted small">{t.detail}</div>}
+              {t.detail && <div className="muted small" style={{ wordBreak: 'break-word' }}>{t.detail}</div>}
+              {t.actions?.length ? (
+                <div className="row" style={{ marginTop: 8, gap: 6 }}>
+                  {t.actions.map((a) => <button key={a.label} className="btn sm" onClick={() => { dismiss(t.id); a.onClick(); }}>{a.label}</button>)}
+                </div>
+              ) : null}
             </div>
-            <button className="btn ghost sm icon" aria-label="Dismiss" onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}><X size={14} /></button>
+            <button className="btn ghost sm icon" aria-label="Dismiss" onClick={() => dismiss(t.id)}><X size={14} /></button>
           </div>
         ))}
       </div>
@@ -65,7 +74,7 @@ export function Popover({ anchor, open, onClose, children, align = 'left', offse
   useEffect(() => {
     if (!open || !anchor.current) return;
     const r = anchor.current.getBoundingClientRect();
-    setPos(align === 'left' ? { top: r.bottom + offset, left: r.left } : { top: r.bottom + offset, right: window.innerWidth - r.right });
+    setPos(align === 'left' ? { top: toCss(r.bottom) + offset, left: toCss(r.left) } : { top: toCss(r.bottom) + offset, right: toCss(window.innerWidth - r.right) });
     const h = (e: MouseEvent) => {
       if (ref.current?.contains(e.target as Node) || anchor.current?.contains(e.target as Node)) return;
       onClose();

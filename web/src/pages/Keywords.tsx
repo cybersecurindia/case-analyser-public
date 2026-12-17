@@ -68,7 +68,7 @@ function Matrix({ listId }: { listId: number | null }) {
                     onClick={() => v && nav(analyseHref(cid, { filters: { keyword: [t.id], category: [c] } }))}>{v || '·'}</td>
                 );
               })}
-              <td className="tot"><a href="#" onClick={(e) => { e.preventDefault(); nav(analyseHref(cid, { filters: { keyword: [t.id] } })); }}>{fmtNum(data.row_totals[ri] ?? 0)}</a></td>
+              <td className="tot"><button className="linkbtn" onClick={() => nav(analyseHref(cid, { filters: { keyword: [t.id] } }))}>{fmtNum(data.row_totals[ri] ?? 0)}</button></td>
             </tr>
           ))}
           <tr><th style={{ textAlign: 'right' }} className="faint">Total</th>{data.col_totals.map((v, i) => <td key={i} className="tot">{fmtNum(v)}</td>)}<td /></tr>

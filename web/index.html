@@ -1,14 +1,26 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23338ced'/><circle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='3'/><path d='M19 19l6 6' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>" />
-    <title>Case Analyser</title>
-    <script>try{var t=localStorage.getItem('ca.theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+    <title>Case Analyser (developer)</title>
+    <style>
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0d1015; color: #e8ecf2; font: 14px/1.5 'Segoe UI', system-ui, sans-serif; }
+      main { width: 520px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p { color: #a7b0bf; margin: 0 0 18px; }
+      a { display: block; padding: 14px 16px; margin-bottom: 10px; border: 1px solid #313a49; border-radius: 10px; background: #161b23; color: #e8ecf2; text-decoration: none; }
+      a:hover { border-color: #4c9bf0; }
+      a b { display: block; font-size: 15px; }
+      a span { color: #7c8697; font-size: 12.5px; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <main>
+      <h1>Case Analyser — developer start page</h1>
+      <p>The desktop applications open these pages directly in their own windows.</p>
+      <a href="/process/"><b>Case Processor</b><span>Create cases, add evidence folders and run processing.</span></a>
+      <a href="/examine/"><b>Case Examiner</b><span>Open a processed case and analyse it.</span></a>
+    </main>
   </body>
 </html>

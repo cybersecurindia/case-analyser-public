@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -70,4 +70,22 @@ export function useTheme() {
     try { localStorage.setItem('ca.theme', theme); } catch { /* ignore */ }
   }, [theme]);
   return [theme, setTheme] as const;
+}
+
+// ---- examiner name (recorded in the audit log via X-Examiner) ----
+const exSubs = new Set<() => void>();
+const readExaminer = () => { try { return localStorage.getItem('ca.examiner') || ''; } catch { return ''; } };
+export function setExaminerName(v: string) {
+  try { localStorage.setItem('ca.examiner', v); } catch { /* ignore */ }
+  exSubs.forEach((f) => f());
+}
+export function useExaminerName(): string {
+  return useSyncExternalStore((f) => { exSubs.add(f); return () => exSubs.delete(f); }, readExaminer, readExaminer);
+}
+
+/** Case summary + evidence (shared query key with the layout). */
+export function useCaseDetail(cid?: string) {
+  const id = useCaseId();
+  const c = cid ?? id;
+  return useQuery({ queryKey: qk.sub(c, 'detail'), queryFn: () => api.getCase(c), enabled: !!c });
 }

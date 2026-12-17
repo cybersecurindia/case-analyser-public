@@ -11,6 +11,7 @@ import { GROUPS, GROUP_OF, groupColor } from '../lib/palette';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { useTip } from '../components/charts';
 import { Empty, Pager, SkeletonRows } from '../components/ui';
+import { useItemMenu } from '../examine/itemMenu';
 
 function bucketEnd(t: string, b: Bucket): string {
   const d = new Date(t);
@@ -42,6 +43,7 @@ export default function Timeline() {
   const [drag, setDrag] = useState<{ a: number; b: number } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const { node: tip, show, hide } = useTip();
+  const itemMenu = useItemMenu();
 
   const tl = useQuery({
     queryKey: qk.sub(cid, 'timeline', from, to, bucketReq, catParam),
@@ -153,7 +155,8 @@ export default function Timeline() {
             <thead><tr><th style={{ width: 190 }}>Time (UTC)</th><th style={{ width: 150 }}>Category</th><th>Event</th><th style={{ width: 130 }}>Source</th></tr></thead>
             <tbody>
               {ev.data.items.map((e) => (
-                <tr key={`${e.kind}${e.id}`} className="click" onClick={() => nav(analyseHref(cid, { filters: { ids: [e.item_id] }, item: e.item_id }))}>
+                <tr key={`${e.kind}${e.id}`} className="click" onClick={() => nav(analyseHref(cid, { filters: { ids: [e.item_id] }, item: e.item_id }))}
+                  onContextMenu={(ev) => itemMenu(ev, { id: e.item_id, name: e.title || `Item ${e.item_id}`, category: e.category })}>
                   <td className="mono small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(e.ts, { zone: false })}</td>
                   <td style={{ whiteSpace: 'nowrap' }}><span className="row" style={{ gap: 6 }}><CategoryIcon category={e.category} size={11} />{e.category}</span></td>
                   <td className="ellipsis" style={{ maxWidth: 600 }}>{e.title || <span className="faint">(untitled)</span>}</td>

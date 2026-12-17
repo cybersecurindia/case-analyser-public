@@ -1,0 +1,90 @@
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import CaseLayout from '../pages/CaseLayout';
+import Overview from '../pages/Overview';
+import Analyse from '../pages/Analyse';
+import FileTree from '../pages/FileTree';
+import Keywords from '../pages/Keywords';
+import Entities from '../pages/Entities';
+import Communications from '../pages/Communications';
+import Timeline from '../pages/Timeline';
+import Artifacts from '../pages/Artifacts';
+import Tags from '../pages/Tags';
+import EvidenceJobs from '../pages/EvidenceJobs';
+import Audit from '../pages/Audit';
+import OpenCase from './OpenCase';
+import ItemWindow from './ItemWindow';
+import { caseHome, useShell } from './shell';
+import { useContextMenu } from '../components/Menu';
+import { copyText } from '../lib/clipboard';
+import { toast } from '../components/ui';
+
+/** Window-level desktop behaviour: no browser drop navigation, no browser context menu, shell hooks. */
+function DesktopBehaviour() {
+  const shell = useShell();
+  const nav = useNavigate();
+  const ctx = useContextMenu();
+
+  // Programmatic entry points for the desktop shell (single-instance forwarding: evaluate_js).
+  useEffect(() => {
+    window.caseExaminer = {
+      openCase: (path: string) => { shell.openPath(path, 'overview'); },
+      openCaseId: (id: string) => nav(caseHome(id)),
+    };
+  }, [shell, nav]);
+
+  useEffect(() => {
+    // Dropping a file onto a WebView navigates away from the app — never allow that.
+    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; } };
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      const f = e.dataTransfer.files?.[0] as (File & { pywebviewFullPath?: string; path?: string }) | undefined;
+      const full = f?.pywebviewFullPath || f?.path;
+      if (full) shell.openPath(full);
+      else toast('info', 'Open case', 'Use File › Open case… (Ctrl+O) to choose a case folder.');
+    };
+    // Replace the browser context menu: text inputs keep theirs, selected text gets "Copy", elsewhere nothing.
+    const menu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, [contenteditable="true"]')) return;
+      e.preventDefault();
+      const sel = window.getSelection()?.toString() || '';
+      if (sel.trim()) ctx(e, [{ label: 'Copy', shortcut: 'Ctrl+C', onClick: async () => { if (await copyText(sel)) toast('info', 'Copied'); } }]);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    window.addEventListener('contextmenu', menu);
+    return () => { window.removeEventListener('dragover', over); window.removeEventListener('drop', drop); window.removeEventListener('contextmenu', menu); };
+  }, [shell, ctx]);
+  return null;
+}
+
+export default function App() {
+  return (
+    <>
+      <DesktopBehaviour />
+      <Routes>
+        <Route path="/" element={<OpenCase />} />
+        <Route path="/cases/:caseId/item/:itemId" element={<ItemWindow />} />
+        <Route path="/cases/:caseId" element={<CaseLayout />}>
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<Overview />} />
+          <Route path="analyse" element={<Analyse />} />
+          <Route path="tree" element={<FileTree />} />
+          <Route path="keywords" element={<Keywords />} />
+          <Route path="entities" element={<Entities />} />
+          <Route path="communications" element={<Communications />} />
+          <Route path="timeline" element={<Timeline />} />
+          <Route path="artifacts" element={<Artifacts />} />
+          <Route path="tags" element={<Tags />} />
+          <Route path="evidence" element={<EvidenceJobs />} />
+          <Route path="audit" element={<Audit />} />
+          <Route path="*" element={<Navigate to="overview" replace />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
+  );
+}

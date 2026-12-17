@@ -19,7 +19,7 @@ export function BarList({ data, onClick, max, valueFmt = fmtNum, labelWidth }: {
   return (
     <div className="barlist">
       {data.map((d) => (
-        <div key={d.key} className={`br ${onClick ? 'click' : ''}`} onClick={onClick ? () => onClick(d) : undefined}
+        <div key={d.key} data-key={d.key} className={`br ${onClick ? 'click' : ''}`} onClick={onClick ? () => onClick(d) : undefined}
           style={labelWidth ? { gridTemplateColumns: `${labelWidth}px 1fr 56px` } : undefined}
           onMouseMove={(e) => show(e, <><b>{d.title ?? d.key}</b> · {valueFmt(d.value)}{d.extra ? <div className="muted">{d.extra}</div> : null}</>)} onMouseLeave={hide}>
           <div className="lbl">{d.label}</div>

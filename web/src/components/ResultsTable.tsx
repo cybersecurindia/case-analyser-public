@@ -79,6 +79,7 @@ export interface ResultsTableProps {
   sort?: { field: SortField; dir: 'asc' | 'desc' } | null;
   onSort?: (f: SortField) => void;
   onNeedRange?: (start: number, end: number) => void;
+  onContextMenu?: (e: React.MouseEvent, it: ItemSummary, index: number) => void;
   rowHeight?: number;
 }
 
@@ -145,7 +146,8 @@ export default function ResultsTable(p: ResultsTableProps) {
           return (
             <div key={v.key} role="row" aria-selected={sel} className={`vt-row ${sel ? 'sel focus' : ''} ${p.checked.has(it.id) ? 'checked' : ''}`}
               style={{ top: v.start, height: rowH, width: totalW }}
-              onClick={() => p.onSelect(it.id, v.index)} onDoubleClick={() => p.onOpen(it)}>
+              onClick={() => p.onSelect(it.id, v.index)} onDoubleClick={() => p.onOpen(it)}
+              onContextMenu={p.onContextMenu ? (e) => { if (it.id !== p.selected) p.onSelect(it.id, v.index); p.onContextMenu!(e, it, v.index); } : undefined}>
               <div className="vt-td" style={{ width: 36, alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
                 <input type="checkbox" aria-label={`Select ${it.name}`} checked={p.checked.has(it.id)} onChange={(e) => p.onCheck(it.id, (e.nativeEvent as MouseEvent).shiftKey)} />
               </div>
@@ -159,16 +161,18 @@ export default function ResultsTable(p: ResultsTableProps) {
 }
 
 /** Thumbnail grid for pictures. */
-export function ThumbGrid({ cid, items, selected, onSelect, onOpen, onNeedMore }: {
+export function ThumbGrid({ cid, items, selected, onSelect, onOpen, onNeedMore, onContextMenu }: {
   cid: string; items: (ItemSummary | undefined)[]; selected: number | null; onSelect: (id: number, idx: number) => void; onOpen: (it: ItemSummary) => void; onNeedMore?: () => void;
+  onContextMenu?: (e: React.MouseEvent, it: ItemSummary, index: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div className="vt" ref={ref} onScroll={(e) => { const el = e.currentTarget; if (el.scrollTop + el.clientHeight > el.scrollHeight - 300) onNeedMore?.(); }}>
       <div className="grid-view">
         {items.map((it, i) => it && (
-          <div key={it.id} className={`thumb-card ${it.id === selected ? 'sel' : ''}`} onClick={() => onSelect(it.id, i)} onDoubleClick={() => onOpen(it)}>
-            <div className="im">{it.has_thumb ? <img loading="lazy" src={api.thumbUrl(cid, it.id)} alt="" /> : <CategoryIcon category={it.category} size={28} boxed={false} />}</div>
+          <div key={it.id} className={`thumb-card ${it.id === selected ? 'sel' : ''}`} onClick={() => onSelect(it.id, i)} onDoubleClick={() => onOpen(it)}
+            onContextMenu={onContextMenu ? (e) => { if (it.id !== selected) onSelect(it.id, i); onContextMenu(e, it, i); } : undefined}>
+            <div className="im">{it.has_thumb ? <img loading="lazy" draggable={false} src={api.thumbUrl(cid, it.id)} alt="" /> : <CategoryIcon category={it.category} size={28} boxed={false} />}</div>
             <div className="cap"><span className="ellipsis grow" title={it.name}>{it.name}</span><span className="faint tiny">{fmtBytes(it.size)}</span></div>
           </div>
         ))}
