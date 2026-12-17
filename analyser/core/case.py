@@ -19,7 +19,7 @@ from .cas import CAS
 
 TOOL_NAME = "Case Analyser"
 TOOL_VERSION = "0.1.0"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 CASE_SUFFIX = ".case"
 
 

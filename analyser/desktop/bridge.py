@@ -68,6 +68,14 @@ class Bridge:
         res = self._win().create_file_dialog(FileDialog.FOLDER, directory=initial or "")
         return _dialog_result(res)
 
+    def pick_file(self, title=None, initial=None, file_filter=None):
+        """Choose one existing file (e.g. a hash-set list). file_filter like 'Hash sets (*.txt;*.csv;*.json;*.db)'."""
+        from webview import FileDialog
+        types = (file_filter, "All files (*.*)") if file_filter else ("All files (*.*)",)
+        res = self._win().create_file_dialog(FileDialog.OPEN, directory=initial or "", allow_multiple=False,
+                                             file_types=types)
+        return _dialog_result(res)
+
     def pick_case(self):
         """Choose a .case folder (selecting its case.db or a parent with exactly one case also works)."""
         from webview import FileDialog

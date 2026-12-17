@@ -1,52 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, FolderOpen, HardDrive, Lock, TriangleAlert, Boxes, Filter, ListTree, Copy, Save } from 'lucide-react';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderOpen, HardDrive, Boxes, Filter, ListTree, Copy, Save, Folder } from 'lucide-react';
 import { api } from '../api/client';
 import type { ItemSummary, SortField, TreeNode } from '../api/types';
-import { fmtNum } from '../lib/format';
+import { displayPath, fmtNum } from '../lib/format';
 import { qk, useCaseId } from '../lib/hooks';
-import { displayPath } from '../lib/format';
 import { saveNativeAs } from '../lib/files';
 import { analyseHref } from '../lib/searchState';
+import { Button, Checkbox, EmptyState, NavTree, PillSelect, Skeleton, SkeletonGroup } from '../ui';
+import type { NavItem } from '../ui';
 import { CategoryIcon } from '../components/CategoryIcon';
-import ResultsTable, { columnsFor } from '../components/ResultsTable';
+import ResultsTable, { statusBadge } from '../components/ResultsTable';
 import DetailPane from '../components/DetailPane';
-import { Empty, SkeletonRows } from '../components/ui';
+import TagPicker from '../components/TagPicker';
 import { SEP, useContextMenu } from '../components/Menu';
 import { Splitter, usePaneSize } from '../components/Splitter';
 import { copyItem, useItemMenu } from '../examine/itemMenu';
 import { usePublishSelection, usePublishStats } from '../examine/workbench';
 import { useShell } from '../examine/shell';
+import { overlayOpen } from './Analyse';
+import './ExaminerLists.css';
 
-function Node({ n, depth, active, onPick, expanded, toggle, onMenu }: {
-  n: TreeNode; depth: number; active: number | null; onPick: (n: TreeNode) => void; expanded: Set<number>; toggle: (id: number) => void;
-  onMenu: (e: React.MouseEvent, n: TreeNode, open: boolean, canExpand: boolean) => void;
-}) {
-  const cid = useCaseId();
-  const open = expanded.has(n.id);
-  const canExpand = (n.is_dir || n.is_container) && n.child_count > 0;
-  const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'tree', n.id), queryFn: () => api.tree(cid, n.id), enabled: open && canExpand });
-  const kids = (data || []).filter((k) => k.is_dir || k.is_container);
-  return (
-    <>
-      <div className={`tnode ${active === n.id ? 'active' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} onClick={() => onPick(n)} title={n.name}
-        onDoubleClick={() => canExpand && toggle(n.id)} onContextMenu={(e) => onMenu(e, n, open, canExpand)}>
-        <span className="tw" onClick={(e) => { e.stopPropagation(); if (canExpand) toggle(n.id); }}>
-          {canExpand ? (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />) : null}
-        </span>
-        {depth === 0 ? <HardDrive size={14} color="var(--accent)" /> : n.is_dir && open ? <FolderOpen size={14} color="var(--s7)" /> : <CategoryIcon category={n.category} size={14} boxed={false} />}
-        <span className="ellipsis" style={{ marginLeft: 4 }}>{n.name}</span>
-        {n.status === 'encrypted' && <Lock size={11} color="var(--warn)" />}
-        {(n.status === 'corrupt' || n.status === 'error') && <TriangleAlert size={11} color="var(--bad)" />}
-        {n.status === 'limit' && <span className="badge warn" style={{ height: 15, fontSize: 9.5 }}>limit</span>}
-        <span className="cnt">{n.child_count ? fmtNum(n.child_count) : ''}</span>
-      </div>
-      {open && (isLoading ? <div style={{ paddingLeft: 26 + depth * 14 }}><SkeletonRows n={2} h={10} /></div> :
-        kids.map((k) => <Node key={k.id} n={k} depth={depth + 1} active={active} onPick={onPick} expanded={expanded} toggle={toggle} onMenu={onMenu} />))}
-    </>
-  );
-}
+const canExpand = (n: TreeNode) => (n.is_dir || n.is_container) && n.child_count > 0;
+
+const SORTS = [
+  { value: 'default', label: 'Folders first' }, { value: 'name:asc', label: 'Name A–Z' }, { value: 'name:desc', label: 'Name Z–A' },
+  { value: 'size:desc', label: 'Largest first' }, { value: 'size:asc', label: 'Smallest first' }, { value: 'doc_time:desc', label: 'Newest first' },
+  { value: 'doc_time:asc', label: 'Oldest first' }, { value: 'category:asc', label: 'Category' },
+];
 
 export default function FileTree() {
   const cid = useCaseId();
@@ -58,7 +40,7 @@ export default function FileTree() {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [sort, setSort] = useState<{ field: SortField; dir: 'asc' | 'desc' } | null>(null);
   const [leftW, startLeft, resetLeft] = usePaneSize('ca.treeW', 300, 200, 560);
-  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 540, 340, 1000);
+  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 520, 360, 1000);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const ctx = useContextMenu();
   const shell = useShell();
@@ -77,6 +59,34 @@ export default function FileTree() {
     if (nodeDetail.data) setExpanded((e) => new Set([...e, ...nodeDetail.data!.ancestors.map((a) => a.id), nodeDetail.data!.id]));
   }, [nodeDetail.data]);
 
+  // lazy children for every expanded node
+  const expandedIds = useMemo(() => [...expanded], [expanded]);
+  const kidsQ = useQueries({ queries: expandedIds.map((id) => ({ queryKey: qk.sub(cid, 'tree', id), queryFn: () => api.tree(cid, id), staleTime: 60_000 })) });
+  const kidsOf = new Map<number, TreeNode[] | undefined>();
+  expandedIds.forEach((id, i) => kidsOf.set(id, kidsQ[i]?.data));
+  const nodeIndex = new Map<string, TreeNode>();
+  const toNav = (n: TreeNode, depth: number): NavItem => {
+    nodeIndex.set(`n:${n.id}`, n);
+    let children: NavItem[] | undefined;
+    if (canExpand(n)) {
+      const kids = kidsOf.get(n.id);
+      if (!expanded.has(n.id) || !kids) children = [{ id: `load:${n.id}`, label: <span className="ax-tloading">Loading…</span>, disabled: true }];
+      else {
+        const dirs = kids.filter((k) => k.is_dir || k.is_container);
+        children = dirs.length ? dirs.map((k) => toNav(k, depth + 1)) : undefined;
+      }
+    }
+    const open = expanded.has(n.id);
+    return {
+      id: `n:${n.id}`,
+      label: <span className="ax-tlabel" title={n.name}><span>{n.name}</span>{statusBadge(n.status)}</span>,
+      icon: depth === 0 ? <HardDrive /> : n.is_dir ? (open ? <FolderOpen /> : <Folder />) : <CategoryIcon category={n.category} size={16} boxed={false} />,
+      count: n.child_count ? fmtNum(n.child_count) : undefined,
+      children,
+    };
+  };
+  const navItems = (roots.data || []).map((r) => toNav(r, 0));
+
   const children = useQuery({ queryKey: qk.sub(cid, 'children', nodeId), queryFn: () => api.children(cid, nodeId!, 1, 1000), enabled: !!nodeId });
   const items = useMemo(() => {
     const arr = [...(children.data?.items || [])];
@@ -88,7 +98,6 @@ export default function FileTree() {
     }
     return arr;
   }, [children.data, sort]);
-  const columns = useMemo(() => columnsFor(null, false, false).filter((c) => c.key !== 'path'), []);
 
   const pick = (id: number, item?: number | null) => {
     const p: Record<string, string> = { node: String(id) };
@@ -96,20 +105,20 @@ export default function FileTree() {
     setParams(p);
     setChecked(new Set());
   };
+  const selectItem = (id: number) => setParams({ node: String(nodeId), item: String(id) }, { replace: true });
   const toggle = (id: number) => setExpanded((e) => { const n = new Set(e); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const checkedIds = useMemo(() => [...checked], [checked]);
   usePublishSelection(checkedIds, itemId);
   usePublishStats({ results: children.data ? children.data.total : null, filters: 0 });
-  const itemMenu = useItemMenu({
-    onOpen: (id) => setParams({ node: String(nodeId), item: String(id) }, { replace: true }),
-    onBrowse: (c, sel) => pick(c, sel),
-  });
-  const nodeMenu = (e: React.MouseEvent, n: TreeNode, open: boolean, canExpand: boolean) => {
+  const itemMenu = useItemMenu({ onOpen: selectItem, onBrowse: (c, sel) => pick(c, sel) });
+  const onOpen = (it: ItemSummary) => { if (it.is_dir || it.is_container) { pick(it.id); setExpanded((e) => new Set([...e, nodeId!, it.id])); } };
+  const nodeMenu = (e: React.MouseEvent, n: TreeNode) => {
+    const open = expanded.has(n.id);
     pick(n.id);
     const detail = () => qc.fetchQuery({ queryKey: qk.sub(cid, 'item', n.id), queryFn: () => api.item(cid, n.id), staleTime: 60_000 });
     ctx(e, [
       { label: 'Open', icon: <FolderOpen size={14} />, onClick: () => pick(n.id) },
-      { label: open ? 'Collapse' : 'Expand', icon: <ListTree size={14} />, disabled: !canExpand, onClick: () => toggle(n.id) },
+      { label: open ? 'Collapse' : 'Expand', icon: <ListTree size={14} />, disabled: !canExpand(n), onClick: () => toggle(n.id) },
       { label: 'Open in Analyse', icon: <Filter size={14} />, onClick: () => nav(analyseHref(cid, { filters: { parent_id: n.id } })) },
       SEP,
       { label: 'Copy', icon: <Copy size={14} />, submenu: [copyItem('Name', () => n.name), copyItem('Path', async () => displayPath((await detail()).vpath)), copyItem('Item ID', () => String(n.id))] },
@@ -117,38 +126,96 @@ export default function FileTree() {
     ]);
   };
 
+  // keyboard in the children list (same model as Analyse)
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.defaultPrevented || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName) || t.isContentEditable || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (t.closest('.cm, .modal, .menubar, [role="dialog"], [role="tablist"], [role="tree"], .ui-popover') || overlayOpen()) return;
+      const idx = items.findIndex((i) => i.id === itemId);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = idx < 0 ? 0 : Math.max(0, Math.min(items.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+        if (items[next]) selectItem(items[next].id);
+      } else if (e.key === 'Enter' && items[idx]) onOpen(items[idx]);
+      else if (e.key === ' ' && items[idx]) { e.preventDefault(); const id = items[idx].id; setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; }); }
+      else if (e.key === 'Escape') setChecked(new Set());
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
   if (roots.data && roots.data.length === 0) {
-    return <div className="page"><div className="card" style={{ marginTop: 40 }}><Empty icon={<HardDrive size={22} />} title="No evidence in this case yet" action={<button className="btn primary" onClick={() => shell.openProcessor()}><Boxes size={15} /> Add evidence in Case Processor</button>}>The file tree shows every evidence folder with archives, mailboxes and emails expandable like folders.</Empty></div></div>;
+    return (
+      <div className="ax-page"><div className="ax-main ax-main__empty">
+        <EmptyState icon={<HardDrive />} title="No evidence in this case yet" description="The file tree shows every evidence folder with archives, mailboxes and emails expandable like folders."
+          actions={<Button variant="primary" leadingIcon={<Boxes size={15} />} onClick={() => shell.openProcessor()}>Add evidence in Case Processor</Button>} />
+      </div></div>
+    );
   }
+  const allChecked = items.length > 0 && items.every((i) => checked.has(i.id));
+  const nd = nodeDetail.data;
   return (
-    <div className="three" style={{ gridTemplateColumns: `${leftW}px minmax(360px, 1fr) ${detailW}px` }}>
-      <aside className="pane pane-left" aria-label="Evidence tree">
-        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="right" />
-        <div className="ftree">
-          {roots.isLoading ? <SkeletonRows n={6} /> : (roots.data || []).map((r) => <Node key={r.id} n={r} depth={0} active={nodeId} onPick={(n) => pick(n.id)} expanded={expanded} toggle={toggle} onMenu={nodeMenu} />)}
+    <div className="ax-screen" style={{ ['--ax-left' as string]: `${leftW}px`, ['--ax-right' as string]: `${detailW}px` }}>
+      <aside className="ax-side" aria-label="Evidence tree">
+        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="ax-split ax-split--right" />
+        <div className="ax-side__scroll ui-scroll">
+          <div className="ax-side__head"><h2 className="ax-side__title">Evidence</h2><span className="ax-faint ui-small">{fmtNum(roots.data?.length ?? 0)} sources · archives and mailboxes expand like folders</span></div>
+          <div className="ftree ax-ftree" onContextMenu={(e) => {
+            const id = (e.target as HTMLElement).closest<HTMLElement>('[data-nav-id]')?.dataset.navId;
+            const n = id ? nodeIndex.get(id) : undefined;
+            if (n) nodeMenu(e, n);
+          }}>
+            {roots.isLoading ? <SkeletonGroup className="ax-side__skel">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} width={`${50 + i * 7}%`} />)}</SkeletonGroup> : (
+              <NavTree aria-label="Evidence tree" sections={[{ id: 'ev', items: navItems }]} value={nodeId ? `n:${nodeId}` : undefined}
+                expanded={expandedIds.map((i) => `n:${i}`)}
+                onExpandedChange={(ids) => setExpanded(new Set(ids.filter((x) => x.startsWith('n:')).map((x) => Number(x.slice(2)))))}
+                onSelect={(id) => { const n = nodeIndex.get(id); if (n) { const wasSel = n.id === nodeId; pick(n.id); if (canExpand(n) && !wasSel) setExpanded((e) => new Set([...e, n.id])); } }} />
+            )}
+          </div>
         </div>
       </aside>
-      <section className="pane">
-        <div className="resbar">
-          <span className="ellipsis"><b style={{ color: 'var(--text)' }}>{nodeDetail.data?.name ?? '…'}</b> <span className="faint">· {fmtNum(children.data?.total ?? 0)} children</span></span>
-          <div style={{ flex: 1 }} />
-          {nodeId && <button className="btn sm" onClick={() => nav(analyseHref(cid, { filters: { parent_id: nodeId } }))}>Open in Analyse</button>}
-        </div>
-        {children.isLoading ? <SkeletonRows n={14} /> : !items.length ? <Empty title="Empty">This folder or container has no members.</Empty> : (
-          <ResultsTable items={items} total={items.length} columns={columns} columnsKey="tree" selected={itemId} checked={checked}
-            onSelect={(id) => setParams({ node: String(nodeId), item: String(id) }, { replace: true })}
-            onOpen={(it) => { if (it.is_dir || it.is_container) { pick(it.id); setExpanded((e) => new Set([...e, nodeId!, it.id])); } }}
-            onCheck={(id) => setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-            onCheckAll={(all) => setChecked(all ? new Set(items.map((i) => i.id)) : new Set())}
-            sort={sort} onSort={(f) => setSort((s) => ({ field: f, dir: s?.field === f && s.dir === 'asc' ? 'desc' : 'asc' }))} rowHeight={32}
-            onContextMenu={(e, it) => itemMenu(e, it)} />
+      <section className="ax-main" aria-label="Folder contents">
+        <header className="ax-main__head">
+          {nd && nd.ancestors.length > 0 && (
+            <nav className="ax-crumbbar" aria-label="Location">
+              {nd.ancestors.map((a, i) => <span key={a.id} className="ax-crumbs__seg">{i > 0 && <span className="ax-crumbs__sep" aria-hidden>›</span>}<button type="button" className="ax-crumbs__btn" onClick={() => pick(a.id)}>{a.name}</button></span>)}
+            </nav>
+          )}
+          <div className="ax-resbar">
+            <Checkbox checked={allChecked} indeterminate={checked.size > 0 && !allChecked} disabled={!items.length} aria-label="Select all children"
+              onChange={(on) => setChecked(on ? new Set(items.map((i) => i.id)) : new Set())} />
+            <h2 className="ax-resbar__title" title={nd?.name}>{nd?.name ?? '…'}</h2>
+            {nd && statusBadge(nd.status)}
+            <span className="ax-resbar__meta ui-tnum"><b>{fmtNum(children.data?.total ?? 0)}</b> children</span>
+            <span className="ax-resbar__tools">
+              <PillSelect label="Sort" size="sm" value={sort ? `${sort.field}:${sort.dir}` : 'default'} options={SORTS}
+                onChange={(v) => { if (v === 'default') setSort(null); else { const [f, d] = v.split(':'); setSort({ field: f as SortField, dir: d as 'asc' | 'desc' }); } }} />
+              {nodeId && <Button size="sm" variant="secondary" leadingIcon={<Filter size={14} />} onClick={() => nav(analyseHref(cid, { filters: { parent_id: nodeId } }))}>Open in Analyse</Button>}
+            </span>
+          </div>
+        </header>
+        {children.isLoading ? <SkeletonGroup className="ax-listskel">{Array.from({ length: 6 }, (_, i) => <div key={i} className="ax-skelrow"><Skeleton variant="rect" width={30} height={30} /><div className="ax-skelrow__lines"><Skeleton width="50%" /><Skeleton width="30%" /></div></div>)}</SkeletonGroup>
+          : !items.length ? <div className="ax-main__empty"><EmptyState icon={<FolderOpen />} title="Empty" description="This folder or container has no members." /></div> : (
+            <ResultsTable items={items} total={items.length} selected={itemId} checked={checked} showPath={false} aria-label="Folder contents"
+              onSelect={selectItem} onOpen={onOpen}
+              onCheck={(id) => setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+              onContextMenu={(e, it) => itemMenu(e, it)} />
+          )}
+        {checked.size > 0 && (
+          <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">
+            <span className="ax-bulkbar__n ui-tnum"><b>{fmtNum(checked.size)}</b> selected</span>
+            <TagPicker itemIds={checkedIds} label="Tag" />
+            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear</Button>
+          </div>
         )}
       </section>
-      <aside className="pane pane-right">
-        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="left" />
+      <aside className="ax-detail" aria-label="Item detail">
+        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="ax-split ax-split--left" />
         <DetailPane itemId={itemId} onSelect={(id) => { qc.fetchQuery({ queryKey: qk.sub(cid, 'item', id), queryFn: () => api.item(cid, id) }).then((d) => pick(d.parent_id ?? nodeId!, id)); }}
           onOpenContainer={(id) => pick(id)}
-          onFilter={(f, q) => nav(analyseHref(cid, { filters: f, q: q ?? '' }))} />
+          onFilter={(f, q) => nav(analyseHref(cid, { filters: f, q: q ?? '' }))}
+          onClose={itemId ? () => setParams({ node: String(nodeId) }, { replace: true }) : undefined} />
       </aside>
     </div>
   );

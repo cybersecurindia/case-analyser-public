@@ -1,0 +1,29 @@
+/* Evidence screen (pages/EvidenceJobs.tsx). Tokens only. */
+.evd-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(340px, 1fr); gap: var(--grid-gap); align-items: start; }
+.evd-totals { display: flex; align-items: baseline; gap: 22px; flex-wrap: wrap; padding-top: 6px; }
+.evd-rows { display: flex; flex-direction: column; margin: 0 -12px; }
+.evd-path { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; max-width: 100%; user-select: text; }
+.ev-row .ui-row__secondary { min-width: 0; }
+.evd-hashline { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+.evd-custodian { color: var(--ink); font-weight: 500; }
+.evd-hashlabel { color: var(--ink-2); padding-left: 12px; border-left: 1.5px solid var(--line-strong); }
+.evd-hashline .xs-hash { flex: 1; min-width: 200px; }
+.evd-drive { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--fill); color: var(--ink-2); }
+.evd-jobid { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; font-weight: 400; }
+.evd-jobtitle { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.evd-tree .ui-tasktree__group + .ui-tasktree__group { margin-top: 18px; padding-top: 18px; border-top: 1.5px dashed var(--line-strong); }
+
+.evd-jobs { display: flex; flex-direction: column; gap: 6px; margin: 0 -12px; }
+.evd-job { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.evd-job:last-child { border-bottom: 0; }
+.evd-job .ui-row { border-bottom: 0; }
+.evd-job > .ui-stripes, .evd-job__foot { padding: 0 12px; }
+.evd-jobkind { text-transform: capitalize; }
+.evd-jobicon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--fill); color: var(--ink-2); }
+.evd-jobicon--success { background: var(--lime-soft); color: var(--lime-text); }
+.evd-jobicon--alert { background: var(--red-soft); color: var(--red-text); }
+.evd-jobicon--info { background: var(--lavender-soft); color: var(--lavender-text); }
+.evd-job__foot { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; font-size: var(--fs-small); color: var(--ink-2); }
+.evd-kv b { color: var(--ink); font-weight: 600; margin-left: 2px; }
+
+@media (max-width: 1200px) { .evd-layout { grid-template-columns: 1fr; } }

@@ -244,7 +244,7 @@ function timeline(q: URLSearchParams) {
   const evs = [
     ...items.filter((i) => !i.is_dir).map((i) => ({ ts: i.doc_time || i.mtime || '', category: i.category })),
     ...artifacts.filter((a) => a.ts).map((a) => ({ ts: a.ts!, category: a.category })),
-  ].filter((e) => e.ts && (!from || e.ts >= from) && (!to || e.ts <= to) && (!cat || cat.split(',').includes(e.category)));
+  ].filter((e) => e.ts && (!from || e.ts >= from) && (!to || e.ts <= (to.length === 10 ? `${to}T99` : to)) && (!cat || cat.split(',').includes(e.category)));
   if (bucket === 'auto') {
     const ts = evs.map((e) => Date.parse(e.ts)); const span = ts.length ? (Math.max(...ts) - Math.min(...ts)) / 86400000 : 0;
     bucket = span > 1500 ? 'year' : span > 90 ? 'month' : span > 4 ? 'day' : 'hour';
@@ -296,6 +296,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const empty = cid !== 'operation-nightjar';
   jobs.forEach(tickJob);
 
+  if (rest === '/process/info') return send(res, 200, F.caseInfo(cs, empty));
   if (rest === '' ) return send(res, 200, { ...cs, evidence: empty ? [] : evidence, running_jobs: empty ? [] : jobs.filter((j) => j.status === 'running') });
   if (empty) {
     // fresh case: everything empty

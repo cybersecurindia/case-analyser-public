@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { CircleHelp } from 'lucide-react';
+import { IconButton } from '../ui';
 import { Popover } from './ui';
 
 const ROWS: [string, string][] = [
@@ -32,21 +33,20 @@ export default function QueryHelp({ onInsert }: { onInsert?: (s: string) => void
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button ref={ref} type="button" className="btn ghost sm icon" title="Query syntax" aria-label="Query syntax help" onClick={() => setOpen((o) => !o)}>
-        <CircleHelp size={15} />
-      </button>
+      <IconButton ref={ref} label="Query syntax help" title="Query syntax (F1)" variant="ghost" size="sm" pressed={open}
+        icon={<CircleHelp size={16} strokeWidth={1.8} aria-hidden="true" />} onClick={() => setOpen((o) => !o)} />
       <Popover anchor={ref} open={open} onClose={() => setOpen(false)} align="right">
         <div className="help-pop">
-          <div className="row" style={{ marginBottom: 8 }}>
-            <b>Search syntax</b>
-            <span className="faint small" style={{ marginLeft: 'auto' }}>Press <span className="kbd">/</span> to focus search</span>
+          <div className="help-pop-h">
+            <span className="ui-title">Search syntax</span>
+            <span className="ui-small ui-muted" style={{ marginLeft: 'auto' }}>Press <span className="kbd">/</span> to focus search</span>
           </div>
           <table><tbody>{ROWS.map(([a, b]) => (
             <tr key={a} style={{ cursor: onInsert ? 'pointer' : undefined }} onClick={() => { if (onInsert) { onInsert(a.split('  ')[0]); setOpen(false); } }}>
               <td>{a}</td><td className="muted">{b}</td>
             </tr>
           ))}</tbody></table>
-          <div className="faint small" style={{ marginTop: 8 }}>Invalid syntax is reported under the search bar — it never breaks the results view.</div>
+          <div className="ui-small ui-muted" style={{ marginTop: 10 }}>{onInsert ? 'Click a row to insert it. ' : ''}Invalid syntax is reported under the search bar — it never breaks the results view.</div>
         </div>
       </Popover>
     </>

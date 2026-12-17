@@ -257,3 +257,14 @@ export interface ExportRequest {
   item_ids?: number[]; search?: SearchRequest; tag_id?: number;
   include_natives: boolean; include_family?: boolean; format: 'zip';
 }
+
+// ---- case record (GET /cases/{c}/process/info) ----
+export interface CaseInfo {
+  id: string; path: string | null; name: string; description: string; examiner: string;
+  case_number: string; agency: string; unit: string; offence: string; notes: string;
+  created_at: string | null; tool: string | null; tool_version: string | null;
+}
+
+// ---- feature bundle 1 summaries used by the shell (docs/FEATURES_B1.md); the feature UIs own the full shapes ----
+export interface FindingsSummary { total: number; items: { id: number; significance?: string | null }[] }
+export interface HashHitsSummary { total: number; sets?: { set_uid: string; set_name: string; category: string; items: number }[] }

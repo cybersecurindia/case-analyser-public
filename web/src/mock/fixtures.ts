@@ -344,3 +344,12 @@ export function summary(it: MockItem): ItemSummary {
 
 export const sendersOf = (it: MockItem) => it.email?.from ?? null;
 export type { GraphMessage };
+
+/** GET /cases/{c}/process/info — case record shown in the Overview subtitle. */
+export function caseInfo(c: CaseSummary, empty: boolean) {
+  return {
+    id: c.id, path: c.path ?? null, name: c.name, description: c.description ?? '', examiner: c.examiner ?? '',
+    case_number: empty ? '' : 'CA-2026-0417', agency: empty ? '' : 'Metropolitan Police', unit: empty ? '' : 'Economic Crime Unit',
+    offence: empty ? '' : 'Fraud by false representation', notes: '', created_at: c.created_at, tool: 'Case Analyser (mock)', tool_version: 'mock',
+  };
+}

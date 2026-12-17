@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Briefcase, ChevronRight, LayoutDashboard, Save, X } from 'lucide-react';
+import { Briefcase, ChevronRight, LayoutDashboard, Save } from 'lucide-react';
 import { api } from '../api/client';
 import { qk, useCaseId } from '../lib/hooks';
 import { useDesktop } from '../lib/desktop';
@@ -15,6 +15,9 @@ import { usePublishSelection, useWorkbench, WorkbenchProvider } from './workbenc
 import { useHistoryNav, useRefresh } from './menus';
 import { useShell } from './shell';
 import { StatusBar } from './StatusBar';
+import { IconButton } from '../ui';
+import { PlainTopBar } from './chrome';
+import { BookmarkDialogHost, openBookmarkDialog } from '../features';
 
 function Popout() {
   const cid = useCaseId();
@@ -40,6 +43,7 @@ function Popout() {
   const accels: MenuItem[] = [
     { shortcut: 'Ctrl+S', onClick: () => { if (d && !d.is_dir) saveNativeAs(cid, d); } },
     { shortcut: 'Ctrl+T', onClick: () => wb?.openTag([id]) },
+    { shortcut: 'Ctrl+B', onClick: () => { if (id) openBookmarkDialog(cid, { kind: 'item', item_id: id }); } },
     { shortcut: 'F5', onClick: refresh },
     { shortcut: 'Alt+Left', onClick: h.back, disabled: !h.canBack },
     { shortcut: 'Alt+Right', onClick: h.forward, disabled: !h.canForward },
@@ -48,30 +52,32 @@ function Popout() {
   useAccelerators([], accels);
 
   return (
-    <div className="app-frame popout">
-      <div className="toolbar">
-        <div className="tb-group">
-          <button className="btn ghost sm icon" disabled={!h.canBack} onClick={h.back} title="Back (Alt+←)" aria-label="Back"><ArrowLeft size={15} /></button>
-          <button className="btn ghost sm icon" disabled={!h.canForward} onClick={h.forward} title="Forward (Alt+→)" aria-label="Forward"><ArrowRight size={15} /></button>
-        </div>
-        <div className="tb-sep" />
-        <div className="row ellipsis" style={{ gap: 6, minWidth: 0 }}>
-          <Briefcase size={14} color="var(--accent)" /><span className="muted ellipsis">{cs?.name ?? '…'}</span>
-          <ChevronRight size={13} className="faint" /><b className="ellipsis">{d ? d.email?.subject || d.name : '…'}</b>
-        </div>
-        <div style={{ flex: 1 }} />
-        <div className="tb-group">
+    <div className="app-frame popout ui-app">
+      <PlainTopBar right={
+        <div className="popout-actions">
           {d && <TagPicker itemIds={[d.id]} />}
           {d && !d.is_dir && <button className="btn sm" onClick={() => saveNativeAs(cid, d)} title="Save native as… (Ctrl+S)"><Save size={13} /> Save native</button>}
           <button className="btn sm" onClick={() => toMain(`/cases/${encodeURIComponent(cid)}/overview`)} title="Show the full case in this window"><LayoutDashboard size={13} /> Full case view</button>
-          <button className="btn ghost sm icon" onClick={() => shell.closeWindow()} title="Close window (Ctrl+W)" aria-label="Close window"><X size={15} /></button>
+          <IconButton glyph="close" variant="soft" size="sm" label="Close window (Ctrl+W)" onClick={() => shell.closeWindow()} />
+        </div>
+      }>
+        <div className="ex-topbar__nav">
+          <IconButton glyph="prev" variant="ghost" size="sm" label="Back (Alt+←)" disabled={!h.canBack} onClick={h.back} />
+          <IconButton glyph="next" variant="ghost" size="sm" label="Forward (Alt+→)" disabled={!h.canForward} onClick={h.forward} />
+        </div>
+        <div className="popout-crumb">
+          <Briefcase size={14} /><span className="popout-crumb__case">{cs?.name ?? '…'}</span>
+          <ChevronRight size={13} /><span className="popout-crumb__item">{d ? d.email?.subject || d.name : '…'}</span>
+        </div>
+      </PlainTopBar>
+      <div className="popout-body">
+        <div className="pane pane-right popout-card">
+          <DetailPane itemId={id || null} popout onSelect={go} onOpenContainer={go}
+            onFilter={(f, q) => toMain(analyseHref(cid, { filters: f, q: q ?? '' }))} />
         </div>
       </div>
-      <div className="pane pane-right popout-body">
-        <DetailPane itemId={id || null} popout onSelect={go} onOpenContainer={go}
-          onFilter={(f, q) => toMain(analyseHref(cid, { filters: f, q: q ?? '' }))} />
-      </div>
       <StatusBar caseInfo={cs} />
+      <BookmarkDialogHost />
     </div>
   );
 }

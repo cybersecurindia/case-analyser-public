@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, HardDrive, KeyRound,
-  LayoutDashboard, Network, RefreshCw, ScrollText, ShieldCheck, Tags, X, Save, AppWindow, Search,
+  Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
+  LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
+  AppWindow, Search, FileBadge, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
@@ -18,8 +19,13 @@ import { toast } from '../components/ui';
 import { caseHome, useRecentCases, useShell } from './shell';
 import { useWorkbench } from './workbench';
 import { copyItem, openItemWindow } from './itemMenu';
+import { openBookmarkDialog } from '../features';
+import { useSearchParams } from 'react-router-dom';
 
-export const VIEWS = [
+export interface ViewDef { to: string; label: string; icon: LucideIcon; shortcut?: string; hint?: string }
+
+/** Core views — Ctrl+1 … Ctrl+9 (order is the accelerator order; keep it stable for examiners' muscle memory). */
+export const VIEWS: ViewDef[] = [
   { to: 'overview', label: 'Overview', icon: LayoutDashboard },
   { to: 'analyse', label: 'Analyse', icon: FilterIcon },
   { to: 'tree', label: 'File Tree', icon: FolderTree },
@@ -28,12 +34,28 @@ export const VIEWS = [
   { to: 'communications', label: 'Communications', icon: Network },
   { to: 'timeline', label: 'Timeline', icon: Clock },
   { to: 'artifacts', label: 'Artifacts', icon: Globe },
-  { to: 'tags', label: 'Tags & Reports', icon: Tags },
-];
-export const VIEWS2 = [
+  { to: 'tags', label: 'Tags & export', icon: Tags },
+].map((v, i) => ({ ...v, shortcut: `Ctrl+${i + 1}` }));
+
+/** Feature pages (docs/FEATURES_B1.md) — Ctrl+Shift+1 … Ctrl+Shift+8. */
+export const FEATURE_VIEWS: ViewDef[] = [
+  { to: 'findings', label: 'Findings', icon: Bookmark, hint: 'Bookmarked evidence with linked data' },
+  { to: 'conversations', label: 'Conversations', icon: MessagesSquare, hint: 'Chats as message threads' },
+  { to: 'connections', label: 'Connections', icon: Waypoints, hint: 'Links between items, identifiers and people' },
+  { to: 'locations', label: 'Locations', icon: MapPin, hint: 'GPS positions from pictures, videos and chats' },
+  { to: 'reports', label: 'Reports', icon: FileBadge, hint: 'Court report builder' },
+  { to: 'hashsets', label: 'Hash sets', icon: Hash, hint: 'Known-bad / known-good hash matching' },
+  { to: 'search-terms', label: 'Search term report', icon: ListChecks, hint: 'Hits per search term' },
+  { to: 'automation', label: 'Automation', icon: Workflow, hint: 'Rules that tag and bookmark automatically' },
+].map((v, i) => ({ ...v, shortcut: `Ctrl+Shift+${i + 1}` }));
+
+export const VIEWS2: ViewDef[] = [
   { to: 'evidence', label: 'Evidence', icon: HardDrive },
   { to: 'audit', label: 'Audit log', icon: ScrollText },
 ];
+
+export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...VIEWS2];
+export const viewDef = (to: string) => ALL_VIEWS.find((v) => v.to === to);
 
 /** Back/forward availability for the in-window navigation buttons (no browser chrome on the desktop). */
 const hist = { max: 0 };
@@ -86,7 +108,12 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
   const inCase = !!cid;
   const view = inCase ? loc.pathname.split('/')[3] : undefined;
   const go = (v: string) => cid && nav(`/cases/${encodeURIComponent(cid)}/${v}`);
+  const viewItem = (v: ViewDef): MenuItem => ({ label: v.label, icon: <v.icon size={14} />, shortcut: v.shortcut, hint: v.hint, checked: view === v.to, disabled: !inCase, onClick: () => go(v.to) });
+  const featureItem = (to: string, label?: string) => { const v = FEATURE_VIEWS.find((x) => x.to === to)!; return { ...viewItem(v), label: label ?? v.label }; };
   const focus = wb?.selection.focus ?? null;
+  const [sp] = useSearchParams();
+  const bookmarkId = focus ?? wb?.selection.ids[0] ?? null;
+  const strHref = () => { const p = new URLSearchParams(); const q = sp.get('q'); const f = sp.get('f'); if (q) p.set('q', q); if (f) p.set('f', f); const s = p.toString(); return `search-terms${s ? `?${s}` : ''}`; };
   const targets = wb ? (wb.selection.ids.length ? wb.selection.ids : focus != null ? [focus] : []) : [];
 
   const refresh = useRefresh(cid);
@@ -124,6 +151,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         SEP,
         { label: targets.length ? `Export ${targets.length > 1 ? `${targets.length} items` : 'item'}…` : 'Export…', icon: <FileOutput size={14} />, shortcut: 'Ctrl+E', disabled: !inCase, onClick: () => wb?.openExport(wb.selection.ids.length ? 'selected' : undefined) },
         { label: 'Generate report…', icon: <FileText size={14} />, shortcut: 'Ctrl+Shift+R', disabled: !inCase, onClick: () => wb?.openReport() },
+        { ...featureItem('reports', 'Court report builder'), checked: undefined, shortcut: undefined },
         SEP,
         { label: 'Exit', shortcut: status === 'desktop' ? 'Alt+F4' : undefined, onClick: shell.exitApp },
       ],
@@ -132,6 +160,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
       label: 'Edit',
       items: [
         { label: 'Search…', icon: <Search size={14} />, shortcut: 'Ctrl+F', disabled: !inCase, onClick: search },
+        { label: 'Add to findings…', icon: <Bookmark size={14} />, shortcut: 'Ctrl+B', disabled: !inCase || bookmarkId == null, onClick: () => { if (cid && bookmarkId != null) openBookmarkDialog(cid, { kind: 'item', item_id: bookmarkId }); } },
         { label: targets.length > 1 ? `Tag ${targets.length} items…` : 'Tag…', icon: <Tags size={14} />, shortcut: 'Ctrl+T', disabled: !inCase, onClick: () => wb?.openTag() },
         SEP,
         { label: 'Copy item name', disabled: focus == null, ...pick(copyItem('Name', async () => (await focusDetail())?.name)) },
@@ -142,8 +171,11 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
     {
       label: 'View',
       items: [
-        ...VIEWS.map<MenuItem>((v, i) => ({ label: v.label, icon: <v.icon size={14} />, shortcut: `Ctrl+${i + 1}`, checked: view === v.to, disabled: !inCase, onClick: () => go(v.to) })),
-        ...VIEWS2.map<MenuItem>((v) => ({ label: v.label, icon: <v.icon size={14} />, checked: view === v.to, disabled: !inCase, onClick: () => go(v.to) })),
+        ...VIEWS.map(viewItem),
+        SEP,
+        ...FEATURE_VIEWS.filter((v) => ['findings', 'conversations', 'connections', 'locations', 'reports'].includes(v.to)).map(viewItem),
+        SEP,
+        ...VIEWS2.map(viewItem),
         SEP,
         { label: 'Back', shortcut: 'Alt+Left', disabled: !h.canBack, onClick: h.back },
         { label: 'Forward', shortcut: 'Alt+Right', disabled: !h.canForward, onClick: h.forward },
@@ -164,6 +196,11 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
       label: 'Tools',
       items: [
         { label: 'Keyword lists', icon: <KeyRound size={14} />, disabled: !inCase, onClick: () => go('keywords') },
+        featureItem('hashsets'),
+        featureItem('search-terms'),
+        { label: 'Search term report (current results)', icon: <ListChecks size={14} />, disabled: !inCase || view !== 'analyse', onClick: () => go(strHref()) },
+        featureItem('automation'),
+        SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
         { label: 'Audit log', icon: <ScrollText size={14} />, disabled: !inCase, onClick: () => go('audit') },
         SEP,

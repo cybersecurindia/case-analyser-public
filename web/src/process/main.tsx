@@ -1,9 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ToastProvider, toast } from '../components/ui';
+import '../ui';
+import { ToastProvider } from '../ui';
+import { NotifyBridge, notify } from './notify';
 import App from './App';
-import '../styles.css';
 import './process.css';
 
 const qc = new QueryClient({
@@ -14,15 +15,16 @@ const qc = new QueryClient({
     },
   },
   queryCache: new QueryCache({
-    onError: (e, query) => { if (!query.meta?.silent) toast('error', 'Request failed', (e as Error).message); },
+    onError: (e, query) => { if (!query.meta?.silent) notify('error', 'Request failed', (e as Error).message); },
   }),
-  mutationCache: new MutationCache({ onError: (e) => toast('error', 'Action failed', (e as Error).message) }),
+  mutationCache: new MutationCache({ onError: (e) => notify('error', 'Action failed', (e as Error).message) }),
 });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={qc}>
       <ToastProvider>
+        <NotifyBridge />
         <App />
       </ToastProvider>
     </QueryClientProvider>

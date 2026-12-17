@@ -25,6 +25,8 @@ export interface StartedItem {
   started_at: string;
   scan_bytes?: number | null;
   scan_files?: number | null;
+  /** The engine accepted the source but queued it behind another running ingest (starts automatically). */
+  queued?: boolean;
 }
 
 export interface QueueState {
@@ -95,7 +97,7 @@ const LOCK_MS = 30_000;
  * finished, plus an in-memory guard and a short-lived lock stored with the queue.
  */
 export function useQueueRunner(caseId: string, casePath: string | undefined, status: ProcStatus | undefined,
-  onChange: () => void, onError: (msg: string) => void) {
+  onChange: () => void, onError: (msg: string) => void, onQueued?: (label: string) => void) {
   const q = useQueue(casePath);
   const busy = useRef(false);
   useEffect(() => {
@@ -115,8 +117,10 @@ export function useQueueRunner(caseId: string, casePath: string | undefined, sta
           started: [...s.started, {
             key: next.key, label: next.label, path: next.path, evidence_id: r.evidence_id, job_id: r.job_id,
             started_at: new Date().toISOString(), scan_bytes: next.scan?.bytes ?? null, scan_files: next.scan?.files ?? null,
+            queued: !!r.queued,
           }],
         }));
+        if (r.queued) onQueued?.(next.label || next.path);
       })
       .catch((e: Error) => {
         const msg = `Could not start “${next.label || next.path}”: ${e.message}`;
@@ -124,7 +128,7 @@ export function useQueueRunner(caseId: string, casePath: string | undefined, sta
         onError(msg);
       })
       .finally(() => { busy.current = false; onChange(); });
-  }, [status, q, caseId, casePath, onChange, onError]);
+  }, [status, q, caseId, casePath, onChange, onError, onQueued]);
   return q;
 }
 

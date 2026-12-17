@@ -12,6 +12,9 @@ import Artifacts from '../pages/Artifacts';
 import Tags from '../pages/Tags';
 import EvidenceJobs from '../pages/EvidenceJobs';
 import Audit from '../pages/Audit';
+import {
+  AutomationPage, ConnectionsPage, ConversationsPage, FindingsPage, HashSetsPage, LocationsPage, ReportsPage, SearchTermReportPage,
+} from '../features';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
@@ -81,6 +84,16 @@ export default function App() {
           <Route path="tags" element={<Tags />} />
           <Route path="evidence" element={<EvidenceJobs />} />
           <Route path="audit" element={<Audit />} />
+          {/* feature bundle 1 (docs/FEATURES_B1.md) */}
+          <Route path="findings" element={<FindingsPage />} />
+          <Route path="connections" element={<ConnectionsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="conversations" element={<ConversationsPage />} />
+          <Route path="conversations/:key" element={<ConversationsPage />} />
+          <Route path="hashsets" element={<HashSetsPage />} />
+          <Route path="automation" element={<AutomationPage />} />
+          <Route path="search-terms" element={<SearchTermReportPage />} />
+          <Route path="locations" element={<LocationsPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,0 +1,78 @@
+/* Chart primitives (components/charts.tsx) — v2 tokens only. */
+
+/* ---------------------------------------------------------------- tooltip */
+.xs-tip {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+  max-width: 340px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  white-space: nowrap;
+}
+[data-theme='dark'] .xs-tip { background: var(--card-nested); box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line-strong); }
+.xs-tip b { font-weight: 600; }
+.xs-tip__sub { color: var(--ink-2); }
+.xs-tip__row { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.xs-tip__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.xs-tip__label { color: var(--ink-2); }
+.xs-tip__value { margin-left: auto; padding-left: 12px; font-weight: 600; }
+
+/* ---------------------------------------------------------------- BarList */
+.xs-barlist { display: flex; flex-direction: column; gap: 2px; }
+.xs-barlist__row {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(80px, 34%) minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+  font-size: var(--fs-small);
+  color: var(--ink);
+}
+.xs-barlist__row.is-click { cursor: pointer; }
+.xs-barlist__row.is-click:hover { background: var(--fill); }
+.xs-barlist__row.is-click:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.xs-barlist__label { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.xs-barlist__track { height: 8px; border-radius: var(--r-pill); background: var(--fill); overflow: hidden; }
+.xs-barlist__fill { display: block; height: 100%; min-width: 3px; border-radius: inherit; }
+.xs-barlist__value { min-width: 4ch; text-align: right; font-weight: 600; }
+
+/* ---------------------------------------------------------------- Columns */
+.xs-columns { position: relative; }
+.xs-columns__plot {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px dotted var(--line-strong);
+}
+.xs-columns__col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.xs-columns__col.is-click { cursor: pointer; }
+.xs-columns__bar { display: block; width: min(100%, 14px); border-radius: var(--r-pill); transition: opacity var(--dur-1) var(--ease); }
+.xs-columns__col:hover .xs-columns__bar { opacity: 0.8; }
+.xs-columns__zero { display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--line-strong); }
+.xs-columns__labels { display: flex; gap: 4px; margin-top: 8px; font-size: var(--fs-micro); color: var(--ink-2); }
+.xs-columns__labels > span { flex: 1; text-align: center; min-width: 0; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- StackBar */
+.xs-stackbar__track { display: flex; gap: 3px; height: 14px; }
+.xs-stackbar__seg { min-width: 6px; border-radius: var(--r-pill); }
+.xs-stackbar__seg.is-click { cursor: pointer; }
+.xs-stackbar__seg.is-click:hover { opacity: 0.85; }
+.xs-stackbar__legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: var(--fs-small); color: var(--ink-2); }
+.xs-stackbar__item { all: unset; display: inline-flex; align-items: center; gap: 6px; }
+.xs-stackbar__item b { color: var(--ink); font-weight: 600; }
+.xs-stackbar__item.is-click { cursor: pointer; }
+.xs-stackbar__item.is-click:hover { color: var(--ink); }
+.xs-stackbar__item.is-click:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.xs-stackbar__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }

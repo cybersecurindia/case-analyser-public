@@ -17,3 +17,4 @@ pypdfium2>=4.0
 xlrd>=2.0
 fpdf2>=2.7          # demo data generator (python -m analyser demo-data)
 pywebview>=5.3       # desktop windows (Case Processor / Case Examiner); Windows: WebView2 via pythonnet. Linux dev: pip install "pywebview[qt]"
+reportlab>=4.0      # court report PDF (BSD); Devanagari shaping additionally uses uharfbuzz when installed

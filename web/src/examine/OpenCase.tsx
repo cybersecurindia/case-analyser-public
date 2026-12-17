@@ -2,11 +2,13 @@
 // hand-off to Case Processor. Also resolves deep links: /examine/?case=<id>[&item=<id>&popout=1] and ?path=<case folder>.
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Boxes, Copy, FolderOpen, FolderSearch, MousePointerClick, RefreshCw, Search } from 'lucide-react';
+import { ArrowRight, Boxes, RefreshCw, Copy, FolderOpen, FolderSearch, Lock, MousePointerClick, ScrollText, ShieldCheck } from 'lucide-react';
 import { bridge, useDesktop } from '../lib/desktop';
 import { copyText } from '../lib/clipboard';
-import { MenuBar, SEP, useAccelerators, useContextMenu } from '../components/Menu';
+import { SEP, useAccelerators, useContextMenu } from '../components/Menu';
 import { SkeletonRows, toast } from '../components/ui';
+import { Card, EmptyState, IconButton } from '../ui';
+import { PlainTopBar, StartRail } from './chrome';
 import { caseHome, RecentRow, useAppInfo, useRecentCases, useShell, type RecentEntry } from './shell';
 import { useExaminerMenus } from './menus';
 import { StatusBar } from './StatusBar';
@@ -68,46 +70,51 @@ export default function OpenCase() {
 
   const list = recent.data || [];
   return (
-    <div className="app-frame">
-      <MenuBar menus={menus} />
-      <main className="start">
-        <section className="start-hero">
-          <div className="row" style={{ gap: 14, marginBottom: 26 }}>
-            <span className="brand-logo" style={{ width: 44, height: 44, borderRadius: 11 }}><Search size={22} strokeWidth={2.6} /></span>
-            <div>
-              <h1>Case Examiner</h1>
-              <div className="muted">Review, search and report on processed cases.</div>
-            </div>
+    <div className="ex-shell ui-app">
+      <StartRail />
+      <div className="ex-frame">
+        <PlainTopBar menus={menus} />
+        <main className="ex-start">
+          <div className="ex-start__inner">
+            <section className="ex-start__hero">
+              <h1 className="ui-display-xl ex-start__title">Case Examiner</h1>
+              <p className="ex-start__sub">Review, search and report on processed cases. Evidence is always opened read-only.</p>
+              <div className="ex-start__actions">
+                <button className="start-action primary ui-surface-dark" onClick={() => shell.pickAndOpen()} autoFocus>
+                  <span className="start-action__ic"><FolderOpen size={22} /></span>
+                  <span className="start-action__text"><b>Open case…</b><span>Choose a <span className="mono">.case</span> folder or its <span className="mono">case.db</span></span></span>
+                  <span className="kbd">Ctrl+O</span>
+                </button>
+                <button className="start-action" onClick={() => shell.openProcessor()}>
+                  <span className="start-action__ic"><Boxes size={22} /></span>
+                  <span className="start-action__text"><b>Process new evidence…</b><span>Create a case and add evidence in Case Processor</span></span>
+                  <ArrowRight size={18} className="start-action__go" />
+                </button>
+              </div>
+              <div className="drop-hint">
+                <MousePointerClick size={16} />
+                <span>Tip: double-click a case’s <span className="mono">case.db</span> in Explorer, or choose <b>Open with Case Examiner</b> on a <span className="mono">.case</span> folder, to open it directly.</span>
+              </div>
+              <div className="ex-start__facts">
+                <div className="ex-fact"><Lock size={16} /><b>Read-only</b>Source evidence is never modified.</div>
+                <div className="ex-fact"><ScrollText size={16} /><b>Audited</b>Views, exports and reports are logged.</div>
+                <div className="ex-fact"><ShieldCheck size={16} /><b>Verifiable</b>Every native is SHA-256 hashed.</div>
+              </div>
+            </section>
+            <Card className="ex-start__recent" title={status === 'desktop' ? 'Recent cases' : 'Cases'}
+              subtitle={list.length ? `${list.length} case${list.length === 1 ? '' : 's'}` : undefined}
+              action={<IconButton glyph="arrow" icon={<RefreshCw size={15} aria-hidden="true" />} variant="soft" size="sm" label="Refresh list" onClick={() => recent.refetch()} />}>
+              <span className="section-title ui-sr-only">{status === 'desktop' ? 'Recent cases' : 'Cases'}</span>
+              <div className="recent-list">
+                {recent.isLoading || status === 'pending' ? <SkeletonRows n={4} /> : !list.length ? (
+                  <EmptyState size="sm" icon={<FolderOpen size={20} />} title="No recent cases yet" description={<>Use <b>Open case…</b> to browse to a case folder.</>} />
+                ) : list.map((r, i) => <RecentRow key={`${r.path}|${r.id}|${i}`} r={r} onOpen={() => open(r)} onContext={(e) => rowMenu(e, r)} />)}
+              </div>
+            </Card>
           </div>
-          <button className="start-action primary" onClick={() => shell.pickAndOpen()} autoFocus>
-            <FolderOpen size={22} />
-            <span><b>Open case…</b><span>Choose a <span className="mono">.case</span> folder or its <span className="mono">case.db</span></span></span>
-            <span className="kbd">Ctrl+O</span>
-          </button>
-          <button className="start-action" onClick={() => shell.openProcessor()}>
-            <Boxes size={22} />
-            <span><b>Process new evidence…</b><span>Create a case and add evidence in Case Processor</span></span>
-          </button>
-          <div className="drop-hint">
-            <MousePointerClick size={16} />
-            <span>Tip: double-click a case’s <span className="mono">case.db</span> in Explorer, or choose <b>Open with Case Examiner</b> on a <span className="mono">.case</span> folder, to open it directly.</span>
-          </div>
-        </section>
-        <section className="start-recent">
-          <div className="row" style={{ marginBottom: 8 }}>
-            <div className="section-title">{status === 'desktop' ? 'Recent cases' : 'Cases'}</div>
-            <span className="faint small">{list.length ? list.length : ''}</span>
-            <div style={{ flex: 1 }} />
-            <button className="btn ghost sm icon" title="Refresh" aria-label="Refresh list" onClick={() => recent.refetch()}><RefreshCw size={13} /></button>
-          </div>
-          <div className="card recent-list">
-            {recent.isLoading || status === 'pending' ? <SkeletonRows n={4} /> : !list.length ? (
-              <div className="faint" style={{ padding: 24, textAlign: 'center' }}>No recent cases yet. Use <b>Open case…</b> to browse to a case folder.</div>
-            ) : list.map((r, i) => <RecentRow key={`${r.path}|${r.id}|${i}`} r={r} onOpen={() => open(r)} onContext={(e) => rowMenu(e, r)} />)}
-          </div>
-        </section>
-      </main>
-      <StatusBar />
+        </main>
+        <StatusBar />
+      </div>
     </div>
   );
 }

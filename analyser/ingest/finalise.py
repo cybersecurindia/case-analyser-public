@@ -235,9 +235,9 @@ def run_keywords(ing) -> int:
             break
         for rid, name, content in rows:
             last = rid
-            text = content or ""
-            if not text:
-                continue
+            # same text as the keyword-list job (analyser/api/jobs.py): file name + extracted text,
+            # so counts are identical whichever way a list is run
+            text = (name or "") + "\n" + (content or "")
             for kid, count, snip in m.scan(text):
                 batch.append((kid, rid, count, snip))
         if batch:

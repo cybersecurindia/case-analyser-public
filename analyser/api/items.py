@@ -10,6 +10,12 @@ ITEM_COLS = ("i.id, i.name, i.vpath, i.ext, i.category, i.mime, i.size, i.mtime,
              "i.is_duplicate, i.family_id, i.parent_id, i.thumb_sha256, i.ext_mismatch")
 
 
+def hash_cat_order(col: str = "category") -> str:
+    """SQL sort key for hash-set hit categories, most significant first (known_bad, alert, custom, known_good)."""
+    return (f"CASE {col} WHEN 'known_bad' THEN 0 WHEN 'alert' THEN 1 WHEN 'custom' THEN 2 "
+            f"WHEN 'known_good' THEN 3 ELSE 4 END")
+
+
 def _custodian_names(con: sqlite3.Connection) -> dict[int, str]:
     return {r[0]: r[1] for r in con.execute("SELECT id, name FROM custodians")}
 
@@ -23,6 +29,8 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
     child: dict[int, int] = {}
     tags: dict[int, list] = {}
     emails: dict[int, dict] = {}
+    hits: dict[int, list] = {}
+    nfind: dict[int, int] = {}
     for part in chunks(ids):
         qm = qmarks(len(part))
         for pid, n in con.execute(
@@ -37,6 +45,23 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
                 f"FROM emails WHERE item_id IN ({qm})", part):
             emails[e[0]] = {"from": e[1], "from_name": e[2], "to": jloads(e[3], []) or [],
                             "subject": e[4], "sent_at": iso(e[5]), "attachment_count": e[6] or 0}
+        try:   # schema v2 tables (docs/FEATURES_B1.md); absent in a database that was never upgraded
+            for iid, suid, sname, cat, on, label in con.execute(
+                    f"SELECT item_id, set_uid, set_name, category, matched_on, label FROM hash_hits "
+                    f"WHERE item_id IN ({qm}) ORDER BY {hash_cat_order()}, set_name COLLATE NOCASE", part):
+                hits.setdefault(iid, []).append({"set_name": sname, "category": cat, "set_uid": suid,
+                                                 "matched_on": on, "label": label})
+        except sqlite3.OperationalError:
+            pass
+        try:
+            # distinct findings that target the item, or that the examiner linked it to (auto links would be badge noise)
+            for iid, n in con.execute(
+                    f"SELECT item_id, COUNT(DISTINCT fid) FROM (SELECT item_id, id AS fid FROM findings "
+                    f"WHERE item_id IN ({qm}) UNION SELECT item_id, finding_id FROM finding_links "
+                    f"WHERE source='examiner' AND item_id IN ({qm})) GROUP BY item_id", part + part):
+                nfind[iid] = n
+        except sqlite3.OperationalError:
+            pass
     out = []
     for r in rows:
         iid = r["id"]
@@ -50,6 +75,7 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
             "family_id": r["family_id"], "parent_id": r["parent_id"], "child_count": child.get(iid, 0),
             "has_thumb": bool(r["thumb_sha256"]), "ext_mismatch": bool(r["ext_mismatch"]),
             "tags": tags.get(iid, []), "email": emails.get(iid),
+            "hash_hits": hits.get(iid, []), "finding_count": nfind.get(iid, 0),
         })
     return out
 

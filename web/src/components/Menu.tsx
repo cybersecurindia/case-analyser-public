@@ -169,7 +169,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------------ menu bar
 export interface TopMenu { label: string; items: MenuItem[] | (() => MenuItem[]) }
 
-export function MenuBar({ menus, right }: { menus: TopMenu[]; right?: ReactNode }) {
+export function MenuBar({ menus, right, className = '' }: { menus: TopMenu[]; right?: ReactNode; className?: string }) {
   const [open, setOpen] = useState<number | null>(null);
   const [kbd, setKbd] = useState(false);
   const btns = useRef<(HTMLButtonElement | null)[]>([]);
@@ -217,7 +217,7 @@ export function MenuBar({ menus, right }: { menus: TopMenu[]; right?: ReactNode 
   const cur = open !== null ? menus[open] : null;
   const a = open !== null ? anchor(open) : null;
   return (
-    <div className={`menubar ${kbd ? 'kbd' : ''}`} role="menubar" onContextMenu={(e) => e.preventDefault()}>
+    <div className={`menubar ${kbd ? 'kbd' : ''} ${className}`} role="menubar" onContextMenu={(e) => e.preventDefault()}>
       {menus.map((m, i) => (
         <button key={m.label} ref={(el) => { btns.current[i] = el; }} role="menuitem" aria-haspopup="menu" aria-expanded={open === i}
           className={`mb-item ${open === i ? 'open' : ''}`}
@@ -226,7 +226,7 @@ export function MenuBar({ menus, right }: { menus: TopMenu[]; right?: ReactNode 
           <span className="mn">{m.label[0]}</span>{m.label.slice(1)}
         </button>
       ))}
-      <div style={{ flex: 1 }} />
+      <div className="mb-spacer" style={{ flex: 1 }} />
       {right}
       {cur && a && (
         <MenuList key={open} items={resolve(cur.items)} x={a.x} y={a.y} onDone={close} focus label={cur.label}
@@ -240,7 +240,10 @@ export function MenuBar({ menus, right }: { menus: TopMenu[]; right?: ReactNode 
 // ------------------------------------------------------------------ accelerators
 export function normaliseKey(e: KeyboardEvent): string {
   let k = e.key;
-  if (k === '+' || k === '=') k = 'Plus';
+  // Digits by physical key so Ctrl+Shift+1 is "Ctrl+Shift+1" on every keyboard layout (e.key would be "!", "&"…).
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '');
+  if (digit && (e.ctrlKey || e.metaKey || e.altKey)) k = digit[1];
+  else if (k === '+' || k === '=') k = 'Plus';
   else if (k === '-' || k === '_') k = 'Minus';
   else if (k === 'ArrowLeft') k = 'Left';
   else if (k === 'ArrowRight') k = 'Right';

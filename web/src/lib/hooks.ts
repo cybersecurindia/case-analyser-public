@@ -63,13 +63,32 @@ export function useLocalStorage<T>(key: string, init: T) {
   return [v, setV] as const;
 }
 
+// ---- theme (light is the default; only an explicit choice is persisted, shared by both apps) ----
+export type Theme = 'light' | 'dark';
+export const THEME_KEY = 'ca.theme.choice';
+const themeSubs = new Set<() => void>();
+const readTheme = (): Theme => { try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } };
+let theme: Theme = readTheme();
+const applyTheme = () => { document.documentElement.dataset.theme = theme; };
+applyTheme();
+if (typeof window !== 'undefined') {
+  // keep pop-out windows / the other app in step when the choice changes elsewhere
+  window.addEventListener('storage', (e) => {
+    if (e.key !== THEME_KEY) return;
+    theme = readTheme();
+    applyTheme();
+    themeSubs.forEach((f) => f());
+  });
+}
+export function setTheme(t: Theme) {
+  theme = t;
+  try { localStorage.setItem(THEME_KEY, t); localStorage.setItem('ca.theme', t); } catch { /* ignore */ }
+  applyTheme();
+  themeSubs.forEach((f) => f());
+}
 export function useTheme() {
-  const [theme, setTheme] = useLocalStorage<'dark' | 'light'>('ca.theme.v', (document.documentElement.dataset.theme as 'dark' | 'light') || 'dark');
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('ca.theme', theme); } catch { /* ignore */ }
-  }, [theme]);
-  return [theme, setTheme] as const;
+  const t = useSyncExternalStore((f) => { themeSubs.add(f); return () => themeSubs.delete(f); }, () => theme, () => theme);
+  return [t, setTheme] as const;
 }
 
 // ---- examiner name (recorded in the audit log via X-Examiner) ----

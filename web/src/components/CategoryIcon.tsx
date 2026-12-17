@@ -2,7 +2,8 @@ import {
   Archive, Binary, Calendar, Contact, Database, File, FileQuestion, FileSpreadsheet, FileText, Folder, Globe, History, Image,
   Inbox, Lock, Mail, MessageSquare, Music, Presentation, ScrollText, Sheet, Video, Cpu, FileType, type LucideIcon,
 } from 'lucide-react';
-import { categoryColor } from '../lib/palette';
+import { GROUP_OF } from '../lib/palette';
+import './CategoryIcon.css';
 
 const ICONS: Record<string, LucideIcon> = {
   Email: Mail, Chat: MessageSquare, Contacts: Contact, Calendar: Calendar,
@@ -14,13 +15,35 @@ const ICONS: Record<string, LucideIcon> = {
 };
 export const iconFor = (cat: string): LucideIcon => ICONS[cat] ?? File;
 
+/** Design-system tone per category group (tile = *-soft fill + *-text glyph; works in both themes). */
+const GROUP_TONE: Record<string, string> = {
+  Communication: 'lavender', Documents: 'cyan', Media: 'orange', 'Web & Data': 'lime', Containers: 'neutral', Other: 'neutral',
+};
+export const categoryTone = (cat: string): string => (cat === 'Encrypted' ? 'red' : GROUP_TONE[GROUP_OF[cat] ?? 'Other'] ?? 'neutral');
+export const groupTone = (group: string): string => GROUP_TONE[group] ?? 'neutral';
+
+/**
+ * Category glyph. `boxed` (default) renders the small tinted tile used in dense lists; `boxed={false}` renders the bare
+ * glyph in the category tone. Props are a stable contract (also used by the Processor and Overview).
+ */
 export function CategoryIcon({ category, size = 14, boxed = true }: { category: string; size?: number; boxed?: boolean }) {
   const I = iconFor(category);
-  const color = categoryColor(category);
-  if (!boxed) return <I size={size} color={color} aria-hidden />;
+  const tone = categoryTone(category);
+  if (!boxed) return <I size={size} className={`ax-catglyph ax-tone-${tone}`} aria-hidden />;
   return (
-    <span className="caticon" style={{ background: `color-mix(in srgb, ${color} 16%, transparent)`, color }} title={category}>
+    <span className={`ax-caticon ax-tone-${tone}`} style={{ width: size + 10, height: size + 10 }} title={category}>
       <I size={size} aria-hidden />
+    </span>
+  );
+}
+
+/** Rounded icon tile (ref3 detail header / list leading visual). */
+export function CategoryTile({ category, size = 'md', title }: { category: string; size?: 'sm' | 'md' | 'lg'; title?: string }) {
+  const I = iconFor(category);
+  const px = size === 'lg' ? 22 : size === 'md' ? 18 : 15;
+  return (
+    <span className={`ax-cattile ax-cattile--${size} ax-tone-${categoryTone(category)}`} title={title ?? category} aria-hidden={title ? undefined : true}>
+      <I size={px} strokeWidth={1.9} aria-hidden />
     </span>
   );
 }

@@ -1,25 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, CopyMinus, LayoutGrid, List, Search, X, Layers, FolderOpen } from 'lucide-react';
+import {
+  Archive, Check, ChevronDown, FileText, FolderOpen, Globe, Image, LayoutGrid, Layers, List, MessagesSquare, SearchX, Shapes, TriangleAlert,
+} from 'lucide-react';
 import { api } from '../api/client';
 import type { Facet, FacetKey, ItemSummary, SearchFilters, SearchResponse, SortField } from '../api/types';
 import { fmtBytes, fmtNum } from '../lib/format';
 import { qk, useCaseId, useLocalStorage } from '../lib/hooks';
 import { cleanFilters, toggleIn, toSearchRequest, useAnalyseState } from '../lib/searchState';
-import { groupColor } from '../lib/palette';
+import { Badge, Button, Checkbox, Chip, EmptyState, NavTree, PillSelect, PillTabs, SearchField, Skeleton, SkeletonGroup, cx } from '../ui';
+import type { NavItem, NavSection } from '../ui';
 import { CategoryIcon } from '../components/CategoryIcon';
-import ResultsTable, { columnsFor, ThumbGrid } from '../components/ResultsTable';
+import ResultsTable, { ThumbGrid } from '../components/ResultsTable';
 import DetailPane from '../components/DetailPane';
 import QueryHelp from '../components/QueryHelp';
 import TagPicker from '../components/TagPicker';
 import ExportButton from '../components/ExportButton';
-import { Empty, SkeletonRows } from '../components/ui';
 import { useContextMenu, SEP } from '../components/Menu';
 import { Splitter, usePaneSize } from '../components/Splitter';
 import { useItemMenu } from '../examine/itemMenu';
 import { usePublishSelection, usePublishStats } from '../examine/workbench';
+import './ExaminerLists.css';
 
 const PAGE = 200;
+
+const GROUP_ICON: Record<string, JSX.Element> = {
+  Communication: <MessagesSquare />, Documents: <FileText />, Media: <Image />, 'Web & Data': <Globe />, Containers: <Archive />, Other: <Shapes />,
+};
+
+/** True while a modal surface owns the keyboard (legacy + v2 dialogs, menus, popovers). */
+export const overlayOpen = () => !!document.querySelector('.cm, .modal, [role="dialog"][aria-modal="true"], .ui-popover');
 
 // ---------------- left: category tree ----------------
 function CategoryTree({ facetCounts, filters, onPick }: {
@@ -28,49 +38,73 @@ function CategoryTree({ facetCounts, filters, onPick }: {
   const cid = useCaseId();
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'categories'), queryFn: () => api.categories(cid) });
   const [closed, setClosed] = useLocalStorage<string[]>('ca.closedGroups', []);
+  const additive = useRef(false);
   const ctx = useContextMenu();
-  const catMenu = (e: React.MouseEvent, f: SearchFilters, label: string, on: boolean) => ctx(e, [
-    { label: <>Show only <b>{label}</b></>, onClick: () => onPick(f, false) },
-    { label: on ? 'Already in filter' : 'Add to filter', shortcut: 'Ctrl+Click', disabled: on, onClick: () => onPick(f, true) },
-    SEP,
-    { label: 'Show all categories', onClick: () => onPick({ category: [], group: [] }, false) },
-  ]);
-  if (isLoading) return <SkeletonRows n={10} />;
+  if (isLoading) return <SkeletonGroup className="ax-side__skel">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} width={`${50 + ((i * 19) % 40)}%`} />)}</SkeletonGroup>;
+  const groups = data || [];
   const cnt = (cat: string, base: number) => (facetCounts ? facetCounts.get(cat) ?? 0 : base);
-  const noCat = !filters.category?.length && !filters.group?.length;
-  const all = (data || []).reduce((s, g) => s + g.categories.reduce((a, c) => a + (c.category === 'Folder' ? 0 : cnt(c.category, c.count)), 0), 0);
-  return (
-    <div className="cat-tree">
-      <div className={`cat-gh ${noCat ? 'active' : ''}`} onClick={() => onPick({ category: [], group: [] }, false)}>
-        <Layers size={14} /> All items<span className="cnt">{fmtNum(all)}</span>
-      </div>
-      {(data || []).map((g) => {
-        const isClosed = closed.includes(g.group);
+  const cats = filters.category || [];
+  const grps = filters.group || [];
+  const noCat = !cats.length && !grps.length;
+  const all = groups.reduce((s, g) => s + g.categories.reduce((a, c) => a + (c.category === 'Folder' ? 0 : cnt(c.category, c.count)), 0), 0);
+  const filterFor = (id: string): { f: SearchFilters; label: string; on: boolean } | null => {
+    if (id.startsWith('g:')) { const g = id.slice(2); return { f: { group: [g], category: [] }, label: g, on: grps.includes(g) }; }
+    if (id.startsWith('c:')) { const c = id.slice(2); return { f: { category: [c], group: [] }, label: c, on: cats.includes(c) }; }
+    return null;
+  };
+  const mark = (on: boolean) => (on && !noCat && cats.length + grps.length > 1 ? <span className="ax-nav-on" aria-label="in filter"><Check size={12} /></span> : null);
+  const sections: NavSection[] = [
+    { id: 'all', items: [{ id: 'all', label: 'All items', icon: <Layers />, count: fmtNum(all) }] },
+    {
+      id: 'cats', label: 'Categories',
+      items: groups.map<NavItem>((g) => {
         const gCount = g.categories.reduce((a, c) => a + cnt(c.category, c.count), 0);
-        return (
-          <div key={g.group} className="cat-group">
-            <div className={`cat-gh ${filters.group?.includes(g.group) ? 'active' : ''}`}>
-              <span onClick={() => setClosed(toggleIn(closed, g.group))} style={{ display: 'grid', placeItems: 'center' }}>{isClosed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}</span>
-              <span className="dot" style={{ background: groupColor(g.group) }} />
-              <span className="grow" onClick={(e) => onPick({ group: [g.group], category: [] }, e.ctrlKey || e.metaKey)}
-                onContextMenu={(e) => catMenu(e, { group: [g.group], category: [] }, g.group, !!filters.group?.includes(g.group))}>{g.group}</span>
-              <span className="cnt">{fmtNum(gCount)}</span>
-            </div>
-            {!isClosed && g.categories.map((c) => {
-              const n = cnt(c.category, c.count);
-              return (
-                <div key={c.category} className={`cat-row ${filters.category?.includes(c.category) ? 'active' : ''} ${n ? '' : 'zero'}`}
-                  title={`${c.category} · ${fmtBytes(c.bytes)}  (Ctrl-click to add)`} onClick={(e) => onPick({ category: [c.category], group: [] }, e.ctrlKey || e.metaKey)}
-                  onContextMenu={(e) => catMenu(e, { category: [c.category], group: [] }, c.category, !!filters.category?.includes(c.category))}>
-                  <CategoryIcon category={c.category} size={13} boxed={false} />
-                  <span className="ellipsis">{c.category}</span>
-                  <span className="cnt">{fmtNum(n)}</span>
-                </div>
-              );
-            })}
-          </div>
-        );
-      })}
+        return {
+          id: `g:${g.group}`,
+          label: <span className={cx('ax-navlbl', !gCount && 'is-zero')}>{g.group}{mark(grps.includes(g.group))}</span>,
+          icon: GROUP_ICON[g.group] ?? <Shapes />,
+          count: fmtNum(gCount),
+          children: g.categories.map<NavItem>((c) => {
+            const n = cnt(c.category, c.count);
+            return {
+              id: `c:${c.category}`,
+              label: <span className={cx('ax-navlbl', !n && 'is-zero')} title={`${c.category} · ${fmtBytes(c.bytes)} (Ctrl+click to add to the filter)`}>{c.category}{mark(cats.includes(c.category))}</span>,
+              icon: <CategoryIcon category={c.category} size={16} boxed={false} />,
+              count: fmtNum(n),
+            };
+          }),
+        };
+      }),
+    },
+  ];
+  const value = noCat ? 'all' : cats.length === 1 && !grps.length ? `c:${cats[0]}` : grps.length === 1 && !cats.length ? `g:${grps[0]}` : cats.length ? `c:${cats[0]}` : `g:${grps[0]}`;
+  const expanded = groups.map((g) => `g:${g.group}`).filter((id) => !closed.includes(id.slice(2)));
+  const select = (id: string) => {
+    const add = additive.current;
+    additive.current = false;
+    if (id === 'all') { onPick({ category: [], group: [] }, false); return; }
+    const t = filterFor(id);
+    if (t) onPick(t.f, add);
+  };
+  return (
+    <div className="cat-tree ax-cattree"
+      onClickCapture={(e) => { additive.current = e.ctrlKey || e.metaKey; }}
+      onKeyDownCapture={(e) => { additive.current = e.ctrlKey || e.metaKey; }}
+      onContextMenu={(e) => {
+        const id = (e.target as HTMLElement).closest<HTMLElement>('[data-nav-id]')?.dataset.navId;
+        if (!id) return;
+        if (id === 'all') { ctx(e, [{ label: 'Show all categories', onClick: () => onPick({ category: [], group: [] }, false) }]); return; }
+        const t = filterFor(id);
+        if (!t) return;
+        ctx(e, [
+          { label: <>Show only <b>{t.label}</b></>, onClick: () => onPick(t.f, false) },
+          { label: t.on ? 'Already in filter' : 'Add to filter', shortcut: 'Ctrl+Click', disabled: t.on, onClick: () => onPick(t.f, true) },
+          SEP,
+          { label: 'Show all categories', onClick: () => onPick({ category: [], group: [] }, false) },
+        ]);
+      }}>
+      <NavTree aria-label="Categories" sections={sections} value={value} onSelect={select} expanded={expanded}
+        onExpandedChange={(ids) => setClosed(groups.map((g) => g.group).filter((g) => !ids.includes(`g:${g}`)))} />
     </div>
   );
 }
@@ -106,27 +140,37 @@ function facetToggle(key: FacetKey, v: string, f: SearchFilters): SearchFilters 
     default: return { ...f, [key]: toggleIn((f as Record<string, unknown>)[key] as string[] | undefined, v) };
   }
 }
+const STATUS_LABEL: Record<string, string> = { ok: 'OK', corrupt: 'Damaged', encrypted: 'Encrypted', limit: 'Limit reached', unsupported: 'Unsupported', error: 'Error' };
 function FacetPanel({ k, label, facets, filters, onChange }: { k: FacetKey; label: string; facets: Facet[]; filters: SearchFilters; onChange: (f: SearchFilters) => void }) {
   const [open, setOpen] = useLocalStorage(`ca.facet.${k}`, k !== 'entity_type' && k !== 'size_band');
   const [more, setMore] = useState(false);
   if (!facets.length) return null;
   const shown = more ? facets : facets.slice(0, 8);
+  const active = facets.filter((f) => facetChecked(k, f.value, filters)).length;
   return (
-    <div className="facet">
-      <div className="facet-h" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}{label}<span className="cnt">{facets.length}</span></div>
+    <section className="facet ax-facet">
+      <button type="button" className="ax-facet__h" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="ui-micro">{label}</span>
+        {active > 0 && <Badge tone="dark" variant="solid" size="sm" shape="pill" caps={false}>{active}</Badge>}
+        <span className="ax-facet__n ui-tnum">{facets.length}</span>
+        <ChevronDown size={15} className={cx('ax-facet__chev', open && 'is-open')} aria-hidden />
+      </button>
       {open && (
-        <>
-          {shown.map((f) => (
-            <label key={f.value} className="facet-row">
-              <input type="checkbox" checked={facetChecked(k, f.value, filters)} onChange={() => onChange(facetToggle(k, f.value, filters))} />
-              <span className="lb">{f.label ?? (f.value || '(none)')}</span>
-              <span className="cnt">{fmtNum(f.count)}</span>
-            </label>
-          ))}
-          {facets.length > 8 && <button className="btn ghost sm" style={{ marginLeft: 22 }} onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${facets.length}`}</button>}
-        </>
+        <div className="ax-facet__pills" role="group" aria-label={label}>
+          {shown.map((f) => {
+            const on = facetChecked(k, f.value, filters);
+            const text = k === 'status' ? STATUS_LABEL[f.value] ?? f.value : f.label ?? (f.value || '(none)');
+            return (
+              <Chip key={f.value} tone="outline" size="sm" selected={on} onClick={() => onChange(facetToggle(k, f.value, filters))}
+                icon={on ? <Check /> : undefined} role="checkbox" aria-checked={on} title={`${text}: ${fmtNum(f.count)} items`}>
+                {text}<span className="ax-pill-n ui-tnum">{fmtNum(f.count)}</span>
+              </Chip>
+            );
+          })}
+          {facets.length > 8 && <Button size="sm" variant="ghost" onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${facets.length}`}</Button>}
+        </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -144,15 +188,15 @@ function useChipLabels(cid: string, f: SearchFilters) {
     entity: (id: number) => ents.find((e) => e.data?.entity.id === id)?.data?.entity.display ?? `#${id}`,
   };
 }
-interface Chip { key: string; k: string; v: string; remove: SearchFilters }
-function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Chip[] {
-  const chips: Chip[] = [];
+interface FilterChip { key: string; k: string; v: string; remove: SearchFilters }
+function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): FilterChip[] {
+  const chips: FilterChip[] = [];
   const arr = <T,>(key: keyof SearchFilters, label: string, fmt: (v: T) => string = (v) => String(v)) => {
     const vals = (f[key] as T[] | undefined) || [];
     vals.forEach((v) => chips.push({ key: `${key}:${v}`, k: label, v: fmt(v), remove: { ...f, [key]: vals.filter((x) => x !== v) } }));
   };
   arr<string>('group', 'Group'); arr<string>('category', 'Category'); arr<string>('ext', 'Ext'); arr<string>('custodian', 'Custodian');
-  arr<string>('status', 'Status'); arr<number>('tag', 'Tag', L.tag); arr<number>('entity', 'Entity', L.entity); arr<string>('entity_type', 'Has entity');
+  arr<string>('status', 'Status', (v) => STATUS_LABEL[v] ?? v); arr<number>('tag', 'Tag', L.tag); arr<number>('entity', 'Entity', L.entity); arr<string>('entity_type', 'Has entity');
   arr<number>('keyword', 'Keyword', L.keyword); arr<number>('keyword_list', 'Keyword list', L.list); arr<string>('from', 'From'); arr<string>('to', 'To');
   arr<number>('evidence', 'Evidence'); arr<string>('mime', 'MIME'); arr<string>('size_band', 'Size'); arr<string>('year', 'Year');
   if (f.ids?.length) chips.push({ key: 'ids', k: 'Items', v: `${f.ids.length} selected`, remove: { ...f, ids: undefined } });
@@ -169,6 +213,18 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Chip
   return chips;
 }
 
+// ---------------- sort ----------------
+const SORT_LABEL: Record<string, string> = {
+  'score:desc': 'Relevance', 'doc_time:desc': 'Newest first', 'doc_time:asc': 'Oldest first', 'name:asc': 'Name A–Z', 'name:desc': 'Name Z–A',
+  'size:desc': 'Largest first', 'size:asc': 'Smallest first', 'category:asc': 'Category', 'hits:desc': 'Most hits', 'mtime:desc': 'Recently modified',
+  'ext:asc': 'Extension',
+};
+function sortOptions(hasQuery: boolean, hasHits: boolean, current: string) {
+  const keys = [...(hasQuery ? ['score:desc'] : []), ...(hasHits ? ['hits:desc'] : []), 'doc_time:desc', 'doc_time:asc', 'mtime:desc', 'name:asc', 'name:desc', 'size:desc', 'size:asc', 'category:asc'];
+  if (!keys.includes(current)) keys.push(current);
+  return keys.map((k) => ({ value: k, label: SORT_LABEL[k] ?? k.replace(':', ' ') }));
+}
+
 // ---------------- page ----------------
 export default function Analyse() {
   const cid = useCaseId();
@@ -177,12 +233,12 @@ export default function Analyse() {
   useEffect(() => setQText(st.q), [st.q]);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [lastCheck, setLastCheck] = useState<number | null>(null);
-  const [leftW, startLeft, resetLeft] = usePaneSize('ca.leftW', 252, 180, 460);
-  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 540, 340, 1000);
+  const [leftW, startLeft, resetLeft] = usePaneSize('ca.leftW', 256, 200, 460);
+  const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 520, 360, 1000);
   const filtersKey = JSON.stringify(cleanFilters(st.filters));
   const reqKey = `${st.q}|${filtersKey}|${st.sort?.field}:${st.sort?.dir}`;
 
-  // which pages are needed (random access for the virtual table)
+  // which pages are needed (random access for the virtual list)
   const [pages, setPages] = useState<number[]>([1]);
   useEffect(() => { setPages([1]); setChecked(new Set()); }, [reqKey]);
   const results = useQueries({
@@ -213,11 +269,9 @@ export default function Analyse() {
     setPages((cur) => (need.every((p) => cur.includes(p)) ? cur : [...new Set([...cur, ...need])].sort((a, b) => a - b)));
   }, []);
 
-  const singleCat = st.filters.category?.length === 1 ? st.filters.category[0] : null;
   const hasHits = !!(st.filters.keyword?.length || st.filters.keyword_list?.length);
-  const columns = useMemo(() => columnsFor(singleCat, hasHits, !!st.q), [singleCat, hasHits, st.q]);
-  const isPictures = singleCat === 'Picture';
   const view = st.view === 'grid' ? 'grid' : 'table';
+  const singleCat = st.filters.category?.length === 1 ? st.filters.category[0] : null;
 
   const facetCounts = useMemo(() => {
     const active = st.q || Object.keys(cleanFilters({ ...st.filters, category: undefined, group: undefined })).length;
@@ -233,15 +287,17 @@ export default function Analyse() {
   const select = (id: number) => update({ item: id }, { replace: true });
   const openContainer = (id: number) => update({ filters: { parent_id: id }, q: '', item: null });
   const onOpen = (it: ItemSummary) => { if (it.is_container || it.is_dir) openContainer(it.id); };
-  const onSort = (field: SortField) => update({ sort: { field, dir: st.sort?.field === field && st.sort.dir === 'desc' ? 'asc' : 'desc' } }, { replace: true });
+  const sortValue = st.sort ? `${st.sort.field}:${st.sort.dir}` : st.q ? 'score:desc' : 'doc_time:desc';
+  const onSort = (v: string) => { const [field, dir] = v.split(':'); update({ sort: { field: field as SortField, dir: dir === 'asc' ? 'asc' : 'desc' } }, { replace: true }); };
 
-  // keyboard navigation
+  // keyboard navigation (list owns ↑/↓/j/k, Enter, Space, Esc, Ctrl+A unless a field/overlay has focus)
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.defaultPrevented || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.altKey) return;
-      if (t.closest('.cm, .modal, .menubar') || document.querySelector('.cm, .modal')) return;
+      if (e.defaultPrevented || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName) || t.isContentEditable || e.altKey) return;
+      if (t.closest('.cm, .modal, .menubar, [role="dialog"], [role="tablist"], [role="tree"], .ui-popover') || overlayOpen()) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !e.shiftKey) {
+        if (t.closest('.ax-textview, .dp-body')) return; // let Ctrl+A select text in the viewer
         e.preventDefault();
         setChecked(new Set(items.filter(Boolean).map((i) => i!.id)));
         return;
@@ -260,6 +316,7 @@ export default function Analyse() {
         e.preventDefault();
         const id = items[idx]!.id;
         setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+        setLastCheck(id);
       } else if (e.key === 'Escape') {
         setChecked(new Set());
       }
@@ -290,78 +347,91 @@ export default function Analyse() {
     onFilter: (f) => setFilters({ ...st.filters, ...f }),
   });
 
-  const sortLabel = st.sort ? `${st.sort.field} ${st.sort.dir}` : st.q ? 'relevance' : 'date desc';
+  const loaded = items.filter(Boolean) as ItemSummary[];
+  const allChecked = loaded.length > 0 && loaded.every((i) => checked.has(i.id));
+  const someChecked = checked.size > 0 && !allChecked;
+  const submit = () => update({ q: qText.trim() });
+
   return (
-    <div className="three" style={{ gridTemplateColumns: `${leftW}px minmax(360px, 1fr) ${detailW}px` }}>
-      <aside className="pane pane-left" aria-label="Categories and facets">
-        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="right" />
-        <CategoryTree facetCounts={facetCounts} filters={st.filters}
-          onPick={(f, add) => setFilters(add ? { ...st.filters, category: [...new Set([...(st.filters.category || []), ...(f.category || [])])], group: [...new Set([...(st.filters.group || []), ...(f.group || [])])] } : { ...st.filters, ...f })} />
-        {FACETS.map((fc) => <FacetPanel key={fc.key} k={fc.key} label={fc.label} facets={first?.facets?.[fc.key] || []} filters={st.filters} onChange={setFilters} />)}
+    <div className="ax-screen" style={{ ['--ax-left' as string]: `${leftW}px`, ['--ax-right' as string]: `${detailW}px` }}>
+      <aside className="ax-side" aria-label="Categories and facets">
+        <Splitter dir={1} onStart={startLeft} onReset={resetLeft} className="ax-split ax-split--right" />
+        <div className="ax-side__scroll ui-scroll">
+          <CategoryTree facetCounts={facetCounts} filters={st.filters}
+            onPick={(f, add) => setFilters(add ? { ...st.filters, category: [...new Set([...(st.filters.category || []), ...(f.category || [])])], group: [...new Set([...(st.filters.group || []), ...(f.group || [])])] } : { ...st.filters, ...f })} />
+          {first?.facets && <div className="ax-side__label ui-micro">Refine</div>}
+          {FACETS.map((fc) => <FacetPanel key={fc.key} k={fc.key} label={fc.label} facets={first?.facets?.[fc.key] || []} filters={st.filters} onChange={setFilters} />)}
+        </div>
       </aside>
 
-      <section className="pane" aria-label="Results">
-        <div className="qbar">
-          <form className="qrow" onSubmit={(e) => { e.preventDefault(); update({ q: qText.trim() }); }}>
-            <div className="qinput">
-              <Search size={15} className="lead" />
-              <input data-search-focus className="input" value={qText} onChange={(e) => setQText(e.target.value)} placeholder='Keyword search…  "bank transfer"  transf*  from:alice@x.test  ext:pdf  after:2024-01-01' aria-label="Search query" />
-            </div>
-            <QueryHelp onInsert={(s) => setQText((x) => (x ? x + ' ' : '') + s)} />
-            <button className="btn primary" type="submit">Search</button>
+      <section className="ax-main" aria-label="Results">
+        <header className="ax-main__head">
+          <form className="ax-qrow" role="search" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+            <SearchField data-search-focus className="ax-qfield" value={qText} onChange={setQText} label="Search query" variant="soft"
+              placeholder='Search…  "bank transfer"  transf*  from:alice@x.test  ext:pdf  after:2024-01-01'
+              onKeyDown={(e) => { if (e.key === 'Escape' && !qText && st.q) update({ q: '' }); }}
+              trailing={<span className="ax-qhelp"><QueryHelp onInsert={(s) => setQText((x) => (x ? x + ' ' : '') + s)} /></span>} />
+            <Button type="submit" variant="primary">Search</Button>
           </form>
           {(chips.length > 0 || st.q) && (
-            <div className="chips">
-              {st.q && <span className="chip"><span className="k">Query</span><span className="mono">{st.q}</span><button aria-label="Clear query" onClick={() => update({ q: '' })}><X size={12} /></button></span>}
-              {chips.map((c) => <span key={c.key} className="chip"><span className="k">{c.k}</span>{c.v}<button aria-label={`Remove ${c.k} filter`} onClick={() => setFilters(c.remove)}><X size={12} /></button></span>)}
-              <button className="btn ghost sm" onClick={() => update({ q: '', filters: {} })}>Clear all</button>
+            <div className="ax-chips" aria-label="Active filters">
+              {st.q && <Chip tone="lavender" size="sm" onRemove={() => update({ q: '' })} removeLabel="Clear query"><span className="ax-chip-k">Query</span><span className="ui-mono">{st.q}</span></Chip>}
+              {chips.map((c) => <Chip key={c.key} tone="lavender" size="sm" onRemove={() => setFilters(c.remove)} removeLabel={`Remove ${c.k} filter`}><span className="ax-chip-k">{c.k}</span>{c.v}</Chip>)}
+              <Button size="sm" variant="ghost" onClick={() => update({ q: '', filters: {} })}>Clear all</Button>
             </div>
           )}
-        </div>
-        {first?.query_error && <div className="qerror" style={{ marginTop: 8 }}><b>Query error:</b> {first.query_error}</div>}
-        <div className="resbar">
-          {checked.size > 0 ? (
-            <>
-              <b style={{ color: 'var(--text)' }}>{fmtNum(checked.size)} selected</b>
-              <TagPicker itemIds={[...checked]} label="Tag selected" />
-              <ExportButton label="Export selected" request={() => ({ item_ids: [...checked], include_natives: true, include_family: false, format: 'zip' })} />
-              <button className="btn sm ghost" onClick={() => setChecked(new Set())}>Clear</button>
-            </>
-          ) : (
-            <>
-              <span><b style={{ color: 'var(--text)' }}>{firstLoading ? '…' : fmtNum(total)}</b> items{first ? <span className="faint"> · {first.took_ms} ms</span> : null}</span>
-              {firstFetching && !firstLoading && <span className="faint">updating…</span>}
-              <span className="faint">· sorted by {sortLabel}</span>
-            </>
-          )}
-          <div style={{ flex: 1 }} />
-          {st.filters.parent_id !== undefined && <span className="badge info"><FolderOpen size={11} /> browsing container</span>}
-          <button className={`btn sm ${st.filters.hide_duplicates ? 'primary' : ''}`} onClick={() => setFilters({ ...st.filters, hide_duplicates: !st.filters.hide_duplicates })} title="Hide exact duplicates"><CopyMinus size={13} /> Dedup</button>
-          {total > 0 && checked.size === 0 && <ExportButton label="Export all" request={() => ({ search: toSearchRequest(st, 1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
-          <div className="seg">
-            <button className={view === 'table' ? 'on' : ''} onClick={() => update({ view: 'table' }, { replace: true })} title="Table"><List size={13} /></button>
-            <button className={view === 'grid' ? 'on' : ''} onClick={() => update({ view: 'grid' }, { replace: true })} title="Thumbnail grid"><LayoutGrid size={13} /></button>
+          <div className="ax-resbar">
+            <Checkbox checked={allChecked} indeterminate={someChecked} disabled={!loaded.length} aria-label="Select all loaded results"
+              onChange={(on) => setChecked(on ? new Set(loaded.map((i) => i.id)) : new Set())} />
+            <h2 className="ax-resbar__title">{st.filters.parent_id !== undefined ? 'Contents' : singleCat === 'Email' ? 'E-mails' : singleCat ?? 'Items'}</h2>
+            <span className="ax-resbar__meta ui-tnum" aria-live="polite">
+              {firstLoading ? '…' : <><b>{fmtNum(total)}</b> {total === 1 ? 'result' : 'results'}</>}
+              {first && <span className="ax-faint"> · {first.took_ms} ms</span>}
+              {firstFetching && !firstLoading && <span className="ax-faint"> · updating…</span>}
+            </span>
+            {st.filters.parent_id !== undefined && <Badge tone="info" variant="soft" size="sm" icon={<FolderOpen />}>container</Badge>}
+            <span className="ax-resbar__tools">
+              <Chip tone="outline" size="sm" selected={!!st.filters.hide_duplicates} onClick={() => setFilters({ ...st.filters, hide_duplicates: !st.filters.hide_duplicates })}
+                title="Hide exact duplicates (same SHA-256)" icon={st.filters.hide_duplicates ? <Check /> : undefined}>Dedup</Chip>
+              <PillSelect label="Sort" size="sm" value={sortValue} onChange={onSort} options={sortOptions(!!st.q, hasHits, sortValue)} />
+              <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
+                items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
+              {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: toSearchRequest(st, 1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
+            </span>
           </div>
-        </div>
-        {firstLoading ? <SkeletonRows n={16} /> : total === 0 ? (
-          <Empty icon={<Search size={22} />} title={first?.query_error ? 'Fix the query to see results' : 'No items match'}>
-            {st.q || chips.length ? 'Try removing a filter or broadening the query. Use OR between alternatives and * for prefixes.' : 'This case has no indexed items yet. Add evidence to get started.'}
-          </Empty>
-        ) : view === 'grid' || (isPictures && st.view === 'grid') ? (
+        </header>
+        {first?.query_error && <div className="ax-qerror" role="alert"><TriangleAlert size={15} aria-hidden /><span><b>Query error:</b> {first.query_error}</span></div>}
+        {firstLoading ? (
+          <SkeletonGroup className="ax-listskel">{Array.from({ length: 7 }, (_, i) => (
+            <div key={i} className="ax-skelrow"><Skeleton variant="rect" width={30} height={30} style={{ borderRadius: 10 }} /><div className="ax-skelrow__lines"><Skeleton width={`${40 + ((i * 17) % 40)}%`} /><Skeleton width={`${25 + ((i * 13) % 30)}%`} /></div></div>
+          ))}</SkeletonGroup>
+        ) : total === 0 ? (
+          <div className="ax-main__empty">
+            <EmptyState icon={<SearchX />} title={first?.query_error ? 'Fix the query to see results' : 'No items match'}
+              description={st.q || chips.length ? 'Try removing a filter or broadening the query. Use OR between alternatives and * for prefixes.' : 'This case has no indexed items yet. Add evidence in Case Processor to get started.'}
+              actions={st.q || chips.length ? <Button size="sm" onClick={() => update({ q: '', filters: {} })}>Clear query and filters</Button> : undefined} />
+          </div>
+        ) : view === 'grid' ? (
           <ThumbGrid cid={cid} items={items} selected={st.item} onSelect={(id) => select(id)} onOpen={onOpen} onContextMenu={(e, it) => itemMenu(e, it)}
-            onNeedMore={() => onNeedRange(0, Math.min(total - 1, pages.length * PAGE + 1))} />
+            checked={checked} onCheck={onCheck} onNeedMore={() => onNeedRange(0, Math.min(total - 1, pages.length * PAGE + 1))} />
         ) : (
-          <ResultsTable items={items} total={total} columns={columns} columnsKey={singleCat === 'Email' ? 'email' : 'default'} selected={st.item}
-            checked={checked} onSelect={(id) => select(id)} onOpen={onOpen} onCheck={onCheck}
-            onCheckAll={(all) => setChecked(all ? new Set(items.filter(Boolean).map((i) => i!.id)) : new Set())}
-            sort={st.sort ?? (st.q ? { field: 'score', dir: 'desc' } : { field: 'doc_time', dir: 'desc' })} onSort={onSort} onNeedRange={onNeedRange}
-            onContextMenu={(e, it) => itemMenu(e, it)} />
+          <ResultsTable items={items} total={total} selected={st.item} checked={checked} onSelect={(id) => select(id)} onOpen={onOpen} onCheck={onCheck}
+            showSnippet={!!st.q} onNeedRange={onNeedRange} onContextMenu={(e, it) => itemMenu(e, it)} aria-label="Search results" />
+        )}
+        {checked.size > 0 && (
+          <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">
+            <span className="ax-bulkbar__n ui-tnum"><b>{fmtNum(checked.size)}</b> selected</span>
+            <TagPicker itemIds={checkedIds} label="Tag" />
+            <ExportButton label="Export" request={() => ({ item_ids: [...checked], include_natives: true, include_family: false, format: 'zip' })} />
+            <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear</Button>
+          </div>
         )}
       </section>
 
-      <aside className="pane pane-right" aria-label="Item detail">
-        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="left" />
-        <DetailPane itemId={st.item} q={st.q} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter} />
+      <aside className="ax-detail" aria-label="Item detail">
+        <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="ax-split ax-split--left" />
+        <DetailPane itemId={st.item} q={st.q} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter}
+          onClose={st.item != null ? () => update({ item: null }, { replace: true }) : undefined} />
       </aside>
     </div>
   );

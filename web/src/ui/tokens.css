@@ -137,7 +137,7 @@
   --dur-3: 320ms;
 
   /* ---- layers ---- */
-  --z-popover: 900;
+  --z-popover: 1050;
   --z-dialog: 1000;
   --z-toast: 1100;
   --z-tooltip: 1200;

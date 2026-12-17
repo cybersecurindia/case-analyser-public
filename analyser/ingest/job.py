@@ -328,6 +328,10 @@ class Ingestor:
             self.set_phase("process")
             self.process()
             self.set_phase("finalise")
+            # the source manifest hash is fixed once processing ends; record it before the feature hooks
+            # (hash matching, automation) so findings created there carry it in their provenance
+            self.finish_evidence("running")
+            self.commit(force=True)
             from .finalise import finalise
             stats = finalise(self)
             self.finish_evidence("done")
@@ -404,7 +408,14 @@ class Ingestor:
         self.note(f"ev{self.ev_id}: removing {n} items from a previous attempt")
         sub = "SELECT id FROM items WHERE evidence_id=? AND id<>?"
         a = (self.ev_id, self.root_id or -1)
-        for sql in (f"DELETE FROM keyword_hits WHERE item_id IN ({sub})",
+        for sql in (f"DELETE FROM finding_links WHERE item_id IN ({sub}) OR artifact_id IN "
+                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub})) OR finding_id IN "
+                    f"(SELECT id FROM findings WHERE item_id IN ({sub}) OR artifact_id IN "
+                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub})))",
+                    f"DELETE FROM findings WHERE item_id IN ({sub}) OR artifact_id IN "
+                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub}))",
+                    f"DELETE FROM hash_hits WHERE item_id IN ({sub})",
+                    f"DELETE FROM keyword_hits WHERE item_id IN ({sub})",
                     f"DELETE FROM entity_hits WHERE item_id IN ({sub})",
                     f"DELETE FROM item_tags WHERE item_id IN ({sub})",
                     f"DELETE FROM comms WHERE item_id IN ({sub})",
@@ -413,7 +424,7 @@ class Ingestor:
                     f"DELETE FROM emails WHERE item_id IN ({sub})",
                     f"DELETE FROM fts_items WHERE rowid IN ({sub})",
                     "DELETE FROM items WHERE evidence_id=? AND id<>?"):
-            db.execute(sql, a)
+            db.execute(sql, a * (sql.count("?") // 2))
         db.commit()
 
     def _insert_root(self):

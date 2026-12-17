@@ -1,10 +1,11 @@
 """Case overview statistics and auto-generated insights."""
 from __future__ import annotations
 
+import sqlite3
 
 from analyser.core.categories import GROUP_OF
 
-from .util import human_size, iso
+from .util import human_size, iso, jloads
 
 LEVEL_ORDER = {"alert": 0, "warn": 1, "info": 2}
 ENTITY_LABEL = {"card": "Payment card numbers", "iban": "IBANs", "btc": "Bitcoin addresses",
@@ -65,6 +66,9 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
         if action:
             d["action"] = action
         out.append(d)
+
+    _hash_insights(con, add, files)          # most significant first (stable sort keeps the order within a level)
+    _automation_insights(con, add)
 
     st = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM items WHERE is_dir=0 GROUP BY status")}
     if st.get("encrypted"):
@@ -206,6 +210,74 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
         add("info", "Nothing tagged yet", "Tag relevant items while reviewing; tags drive reports and exports.")
     out.sort(key=lambda d: LEVEL_ORDER[d["level"]])
     return out[:20]
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _hash_insights(con, add, files: int):
+    """Hash-set hits (docs/FEATURES_B1.md §3): known-bad / alert / custom matches and the known-good share."""
+    try:
+        rows = con.execute("SELECT category, set_uid, MAX(set_name), COUNT(DISTINCT item_id) FROM hash_hits "
+                           "GROUP BY category, set_uid").fetchall()
+    except sqlite3.OperationalError:       # case database without the v2 tables
+        return
+    by_cat: dict[str, list] = {}
+    for cat, _uid, name, n in rows:
+        by_cat.setdefault(cat, []).append((name, n))
+    for cat, level, word in (("known_bad", "alert", "known-bad"), ("alert", "alert", "alert"),
+                             ("custom", "info", "custom")):
+        sets = sorted(by_cat.get(cat, []), key=lambda x: (-x[1], str(x[0]).lower()))
+        if not sets:
+            continue
+        n = con.execute("SELECT COUNT(DISTINCT item_id) FROM hash_hits WHERE category=?", (cat,)).fetchone()[0]
+        verb = "matches" if n == 1 else "match"
+        if len(sets) == 1:
+            title = f"{_plural(n, 'item')} {verb} {word} set '{sets[0][0]}'"
+        else:
+            title = f"{_plural(n, 'item')} {verb} {len(sets)} {word} hash sets"
+        listed = ", ".join(f"'{name}' ({k})" for name, k in sets[:5]) + (" …" if len(sets) > 5 else "")
+        add(level, title, f"Exact hash matches (SHA-256 / SHA-1 / MD5) against {listed}. A hash match identifies "
+                          f"content, not who created or viewed it - review every hit.",
+            _search({"hash_category": [cat]}))
+    if by_cat.get("known_good"):
+        hidden = con.execute("SELECT COUNT(*) FROM (SELECT item_id FROM hash_hits WHERE category='known_good' "
+                             "EXCEPT SELECT item_id FROM hash_hits WHERE category<>'known_good')").fetchone()[0]
+        if hidden:
+            names = ", ".join(f"'{nm}'" for nm, _ in sorted(by_cat["known_good"], key=lambda x: -x[1])[:3])
+            add("info", f"{_plural(hidden, 'item')} ({100 * hidden // max(1, files)}%) "
+                        f"{'is known-good - hide it' if hidden == 1 else 'are known-good - hide them'} "
+                        f"to focus the review",
+                f"Matched known-good reference set(s) {names} (e.g. NSRL operating-system and application files). "
+                f"Items that also match any other set are never hidden.", _search({"hide_known_good": True}))
+
+
+def _automation_insights(con, add):
+    """Automation rules with an 'alert' action (docs/FEATURES_B1.md §4): latest run of each enabled rule."""
+    try:
+        rows = con.execute(
+            "SELECT r.id, r.name, r.condition, r.action, ar.at, ar.matched, ar.trigger FROM automation_rules r "
+            "JOIN automation_runs ar ON ar.id = (SELECT MAX(id) FROM automation_runs WHERE rule_id = r.id) "
+            "WHERE r.enabled = 1 ORDER BY r.id").fetchall()
+    except sqlite3.OperationalError:
+        return
+    for rid, name, cond, action, at, matched, trigger in rows:
+        act = jloads(action, {}) or {}
+        if act.get("type") != "alert" or not matched:
+            continue
+        level = act.get("level") if act.get("level") in LEVEL_ORDER else "warn"
+        msg = str(act.get("message") or name).replace("{count}", str(matched))
+        target = None
+        try:
+            from analyser.features.automation import condition_request
+            req = condition_request(jloads(cond, {}) or {})
+            target = _search(req.get("filters") or {}, req.get("q"))
+        except Exception:  # noqa: BLE001 - an unreadable rule must not break the overview
+            target = None
+        add(level, msg, f"Automation rule '{name}' matched {_plural(matched, 'item')} "
+                        f"(last run {iso(at)}, {'after processing' if trigger == 'after_ingest' else 'on demand'}).",
+            target)
 
 
 def _top_senders(con) -> list[dict]:

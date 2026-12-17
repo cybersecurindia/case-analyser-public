@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { CircleCheck, FolderOpen, FolderPlus, TriangleAlert } from 'lucide-react';
+import { CircleCheck, FolderOpen, FolderPlus, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { joinPath, useDesktop } from '../../lib/desktop';
-import { useDebounced } from '../bits';
+import { Button, Card } from '../../ui';
+import { Field, Note, TextArea, TextInput, useDebounced } from '../bits';
 import { papi, type FolderCheck } from '../api';
 
 export interface CaseForm {
   name: string; case_number: string; examiner: string; agency: string; unit: string; description: string; location: string;
 }
 
-const slug = (s: string) => s.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'case';
+export const caseSlug = (s: string) => s.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'case';
 
 export default function CaseStep({ form, setForm, onLocationChecked }: {
   form: CaseForm; setForm: (f: CaseForm) => void; onLocationChecked: (ok: boolean | null) => void;
@@ -18,16 +19,19 @@ export default function CaseStep({ form, setForm, onLocationChecked }: {
   const loc = useDebounced(form.location.trim(), 350);
   const [check, setCheck] = useState<FolderCheck | null>(null);
   const [checkErr, setCheckErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (!loc) { setCheck(null); setCheckErr(null); onLocationChecked(null); return; }
     let cancelled = false;
+    setChecking(true);
     papi.checkFolder(loc).then((r) => {
       if (cancelled) return;
       setCheck(r); setCheckErr(null);
       onLocationChecked(r.is_dir && r.writable);
-    }).catch((e) => { if (!cancelled) { setCheck(null); setCheckErr((e as Error).message); onLocationChecked(false); } });
+    }).catch((e) => { if (!cancelled) { setCheck(null); setCheckErr((e as Error).message); onLocationChecked(false); } })
+      .finally(() => { if (!cancelled) setChecking(false); });
     return () => { cancelled = true; };
   }, [loc, onLocationChecked]);
 
@@ -44,51 +48,57 @@ export default function CaseStep({ form, setForm, onLocationChecked }: {
     } catch (e) { setCheckErr((e as Error).message); } finally { setCreating(false); }
   };
 
+  const locState = checkErr ? <Note tone="alert" icon={<TriangleAlert size={15} />}>{checkErr}</Note>
+    : check && !check.exists ? (
+      <Note tone="warn" icon={<TriangleAlert size={15} />}>
+        Folder does not exist.{' '}
+        <Button size="sm" variant="secondary" leadingIcon={<FolderPlus size={14} />} onClick={create} loading={creating}>Create folder</Button>
+      </Note>
+    )
+      : check && !check.is_dir ? <Note tone="alert" icon={<TriangleAlert size={15} />}>This is a file, not a folder.</Note>
+        : check && !check.writable ? <Note tone="alert" icon={<TriangleAlert size={15} />}>Folder is not writable.</Note>
+          : check ? (
+            <Note tone="ok" icon={<CircleCheck size={15} />}>
+              Case folder: <span className="ui-mono pp-break">{joinPath(check.path, `${caseSlug(form.name || 'case')}.case`)}</span>{check.created && ' (folder created)'}
+            </Note>
+          )
+            : <span className="ui-small ui-muted">Choose a folder on a drive with enough free space — natives are copied into the case.</span>;
+
   return (
-    <div className="col" style={{ gap: 16 }}>
-      <div className="pp-step-h">
-        <h2>Case details</h2>
-        <p className="muted">These details are stored in the case and printed on processing and examination reports.</p>
-      </div>
-      <div className="card pp-form">
-        <div className="pp-grid2">
-          <label className="field span2">Case name <span className="req">*</span>
-            <input className="input lg" autoFocus value={form.name} onChange={set('name')} placeholder="e.g. Operation Silver Harbour" maxLength={200} />
-          </label>
-          <label className="field">Case number / reference
-            <input className="input" value={form.case_number} onChange={set('case_number')} placeholder="e.g. CR-2024-00412" />
-          </label>
-          <label className="field">Examiner
-            <input className="input" value={form.examiner} onChange={set('examiner')} placeholder="Name / badge number" />
-          </label>
-          <label className="field">Agency
-            <input className="input" value={form.agency} onChange={set('agency')} placeholder="e.g. Metropolitan Police" />
-          </label>
-          <label className="field">Unit
-            <input className="input" value={form.unit} onChange={set('unit')} placeholder="e.g. Digital Forensics Unit" />
-          </label>
-          <label className="field span2">Description
-            <textarea className="textarea pp-plain" rows={3} value={form.description} onChange={set('description')} placeholder="Offence, scope of the examination, authority…" />
-          </label>
+    <div className="pp-stack">
+      <Card title="Case" subtitle="Printed on the processing report and every examination report" padding="lg">
+        <div className="pp-form">
+          <Field label="Case name" required className="pp-span2" htmlFor="pp-case-name">
+            <TextInput id="pp-case-name" big autoFocus value={form.name} onChange={set('name')} placeholder="e.g. Operation Silver Harbour" maxLength={200} />
+          </Field>
+          <Field label="Case number / reference" htmlFor="pp-case-no">
+            <TextInput id="pp-case-no" value={form.case_number} onChange={set('case_number')} placeholder="e.g. CR-2024-00412" />
+          </Field>
+          <Field label="Examiner" htmlFor="pp-case-ex">
+            <TextInput id="pp-case-ex" value={form.examiner} onChange={set('examiner')} placeholder="Name / badge number" />
+          </Field>
+          <Field label="Agency" htmlFor="pp-case-ag">
+            <TextInput id="pp-case-ag" value={form.agency} onChange={set('agency')} placeholder="e.g. Metropolitan Police" />
+          </Field>
+          <Field label="Unit" htmlFor="pp-case-unit">
+            <TextInput id="pp-case-unit" value={form.unit} onChange={set('unit')} placeholder="e.g. Digital Forensics Unit" />
+          </Field>
+          <Field label="Description" className="pp-span2" htmlFor="pp-case-desc">
+            <TextArea id="pp-case-desc" rows={3} value={form.description} onChange={set('description')} placeholder="Offence, scope of the examination, authority…" />
+          </Field>
         </div>
-      </div>
-      <div className="card pp-form">
-        <div className="pp-sec-h" style={{ padding: 0, marginBottom: 10 }}><span className="t">Case location</span><span className="sub">a new <span className="mono">.case</span> folder is created inside this folder</span></div>
-        <div className="row">
-          <input className="input mono grow" value={form.location} onChange={set('location')} placeholder={desk.api ? 'C:\\Users\\…\\Documents\\Cases' : 'Folder on the processing machine'} />
-          {desk.api && <button className="btn" onClick={browse}><FolderOpen size={14} /> Browse…</button>}
-        </div>
-        <div className="pp-locinfo">
-          {checkErr ? <span className="bad"><TriangleAlert size={14} /> {checkErr}</span>
-            : check && !check.exists ? <span className="warn"><TriangleAlert size={14} /> Folder does not exist.
-              <button className="btn sm" onClick={create} disabled={creating}><FolderPlus size={13} /> {creating ? 'Creating…' : 'Create folder'}</button></span>
-            : check && !check.is_dir ? <span className="bad"><TriangleAlert size={14} /> This is a file, not a folder.</span>
-            : check && !check.writable ? <span className="bad"><TriangleAlert size={14} /> Folder is not writable.</span>
-            : check ? <span className="good"><CircleCheck size={14} /> Case folder: <span className="mono">{joinPath(check.path, `${slug(form.name || 'case')}.case`)}</span>{check.created && ' (folder created)'}</span>
-            : <span className="faint">Choose a folder on a drive with enough free space — natives are copied into the case.</span>}
-        </div>
-        {!desk.api && <div className="faint small" style={{ marginTop: 6 }}>Running in a browser: paths refer to the machine running the processing service.</div>}
-      </div>
+      </Card>
+      <Card title="Case location" subtitle={<>A new <span className="ui-mono">.case</span> folder is created inside this folder</>} padding="lg">
+        <Field label="Folder" htmlFor="pp-case-loc"
+          hint={!desk.api ? 'Running in a browser: paths refer to the machine running the processing service.' : undefined}>
+          <div className="pp-picker">
+            <span className="pp-picker__icon" aria-hidden="true">{checking ? <LoaderCircle size={16} className="pp-spin" /> : <FolderOpen size={16} />}</span>
+            <TextInput id="pp-case-loc" mono value={form.location} onChange={set('location')} placeholder={desk.api ? 'C:\\Users\\…\\Documents\\Cases' : 'Folder on the processing machine'} />
+            {desk.api && <Button variant="secondary" size="sm" onClick={browse}>Browse…</Button>}
+          </div>
+        </Field>
+        <div className="pp-locstate" aria-live="polite">{locState}</div>
+      </Card>
     </div>
   );
 }

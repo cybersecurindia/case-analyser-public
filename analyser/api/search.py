@@ -5,7 +5,9 @@ Query language (docs/API.md):
   column scopes name: content: meta: (aliases filename:, body:, text:), -term (exclude),
   shortcuts turned into SQL filters: ext: cat:/category: from: to: custodian: tag: status:
   size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment
-  has:ocr (OCR'd) is:scanned is:needs_ocr (scanned, no OCR engine).
+  has:ocr (OCR'd) is:scanned is:needs_ocr (scanned, no OCR engine)
+  hash:known_bad|known_good|alert|custom|any|none (hash-set hits, docs/FEATURES_B1.md §3).
+  A shortcut preceded by '-' or NOT excludes instead of filters (-ext:pdf, NOT hash:known_good).
 Every user token is quoted before reaching FTS5, so punctuation (emails, hyphens, dots,
 URLs) can never produce a syntax error; FTS operators are only recognised in upper case.
 """
@@ -25,14 +27,19 @@ from fastapi import HTTPException
 
 from analyser.core.categories import CATEGORIES, GROUP_OF, GROUPS
 
-from .items import summaries
+from .items import hash_cat_order, summaries
 from .util import int_list, parse_size, parse_time, qmarks, str_list, time_param
 
 BM25 = "bm25(fts_items, 10.0, 1.0, 2.0)"
 COLUMN_SCOPES = {"name": "name", "filename": "name", "file": "name", "content": "content", "body": "content",
                  "text": "content", "meta": "meta", "metadata": "meta"}
 SHORTCUTS = {"ext", "cat", "category", "from", "to", "custodian", "tag", "status", "dup", "after", "before",
-             "lang", "in", "has", "is"}
+             "lang", "in", "has", "is", "hash"}
+HASH_CATEGORIES = ("known_bad", "known_good", "alert", "custom")
+HASH_CATEGORY_LABEL = {"known_bad": "Known bad", "known_good": "Known good", "alert": "Alert", "custom": "Custom"}
+_HASH_ALIASES = {"known_bad": "known_bad", "knownbad": "known_bad", "bad": "known_bad",
+                 "known_good": "known_good", "knowngood": "known_good", "good": "known_good", "nsrl": "known_good",
+                 "alert": "alert", "alerts": "alert", "custom": "custom"}
 _SIZE_RE = re.compile(r"^size(>=|<=|>|<|=|:)(\d+(?:\.\d+)?)(b|kb?|mb?|gb?|tb?)?$", re.I)
 _HAS_WORD = re.compile(r"\w", re.U)
 SNIP_START, SNIP_END = "\x02", "\x03"
@@ -60,6 +67,8 @@ class ParsedQuery:
     terms: list = field(default_factory=list)   # [(text, is_prefix)] for highlighting
     shortcuts: dict = field(default_factory=dict)  # key -> list of values
     size_ops: list = field(default_factory=list)   # [(op, bytes)]
+    neg_shortcuts: dict = field(default_factory=dict)  # excluded shortcuts (-ext:pdf / NOT hash:known_good)
+    neg_size_ops: list = field(default_factory=list)
 
     @property
     def match(self) -> str:
@@ -273,20 +282,26 @@ def parse_query(q: str) -> ParsedQuery:
             out.append(")")
             depth = max(0, depth - 1)
             continue
-        if kind == "size":
-            try:
-                pq.size_ops.append((t[1], parse_size(t[2], t[3])))
-            except (KeyError, ValueError):
-                raise QueryError(f"Invalid size: {t[2]}{t[3]}")
+        if kind == "size" or (kind == "kv" and t[1].lower() in SHORTCUTS):
+            neg = negate_next
+            if not neg and out and out[-1] == "NOT":      # binary NOT before a filter: "invoice NOT ext:pdf"
+                out.pop()
+                neg = True
+            negate_next = False
+            if kind == "size":
+                try:
+                    (pq.neg_size_ops if neg else pq.size_ops).append((t[1], parse_size(t[2], t[3])))
+                except (KeyError, ValueError):
+                    raise QueryError(f"Invalid size: {t[2]}{t[3]}")
+                continue
+            key, val, quoted = t[1].lower(), t[2], t[3]
+            target = pq.neg_shortcuts if neg else pq.shortcuts
+            for v in ([val] if quoted else [x for x in val.split(",") if x]):
+                target.setdefault("category" if key == "cat" else key, []).append(v)
             continue
         if kind == "kv":
             key, val, quoted, prefix = t[1].lower(), t[2], t[3], t[4]
-            if key in SHORTCUTS:
-                for v in ([val] if quoted else [x for x in val.split(",") if x]):
-                    pq.shortcuts.setdefault("category" if key == "cat" else key, []).append(v)
-                negate_next = False
-                continue
-            scope = COLUMN_SCOPES[key]
+            scope = COLUMN_SCOPES.get(key)   # unknown field (e.g. subject:"...") -> search the phrase everywhere
             atom = _phrase(val, prefix, scope)
             if atom:
                 pq.terms.append((val.strip("*"), prefix)) if not negate_next else None
@@ -436,6 +451,14 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
         p.append(1 if f["ext_mismatch"] else 0)
     if f.get("hide_duplicates"):
         w.append("i.is_duplicate = 0")
+    hcats = str_list(f.get("hash_category"))
+    if hcats:
+        w.append(f"i.id IN (SELECT item_id FROM hash_hits WHERE category IN ({qmarks(len(hcats))}))")
+        p.extend(hcats)
+    if f.get("hide_known_good"):
+        # known-good (e.g. NSRL) items are hidden - unless they also hit any other set (never hide known-bad)
+        w.append("i.id NOT IN (SELECT item_id FROM hash_hits WHERE category = 'known_good' "
+                 "EXCEPT SELECT item_id FROM hash_hits WHERE category <> 'known_good')")
     for key, col in (("family_id", "i.family_id"), ("parent_id", "i.parent_id"),
                      ("near_dup_group", "i.near_dup_group")):
         if f.get(key) is not None:
@@ -467,7 +490,39 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
 
 
 def _shortcut_where(con, pq: ParsedQuery, w: list, p: list):
-    sc = pq.shortcuts
+    _shortcut_clauses(con, pq.shortcuts, pq.size_ops, w, p)
+    # excluded filters: each value separately, NULL-safe (an item without the attribute is kept)
+    negs = [({k: [v]}, []) for k, vals in pq.neg_shortcuts.items() for v in vals] + \
+        [({}, [op]) for op in pq.neg_size_ops]
+    for sc, ops in negs:
+        w2: list = []
+        p2: list = []
+        _shortcut_clauses(con, sc, ops, w2, p2)
+        if w2:
+            w.append("NOT COALESCE((" + " AND ".join(w2) + "), 0)")
+            p.extend(p2)
+
+
+def _hash_clause(values: list[str], w: list, p: list):
+    cats: list[str] = []
+    for v in values:
+        lv = v.lower().strip().replace("-", "_")
+        if lv in ("any", "yes", "true", "all", "hit", "hits"):
+            cats = list(HASH_CATEGORIES)
+            break
+        if lv in ("none", "no", "false"):
+            w.append("i.id NOT IN (SELECT item_id FROM hash_hits)")
+            continue
+        if lv not in _HASH_ALIASES:
+            raise QueryError(f"hash: expects known_bad, known_good, alert, custom, any or none - got {v!r}")
+        if _HASH_ALIASES[lv] not in cats:
+            cats.append(_HASH_ALIASES[lv])
+    if cats:
+        w.append(f"i.id IN (SELECT item_id FROM hash_hits WHERE category IN ({qmarks(len(cats))}))")
+        p.extend(cats)
+
+
+def _shortcut_clauses(con, sc: dict, size_ops: list, w: list, p: list):
     cats, groups = _cat_lookup()
     if "ext" in sc:
         exts = [e.lower().lstrip(".") for e in sc["ext"]]
@@ -568,7 +623,9 @@ def _shortcut_where(con, pq: ParsedQuery, w: list, p: list):
                 raise QueryError(f"Invalid date in {key}:{v}")
             w.append(f"COALESCE(i.doc_time, i.mtime) {op} ?")
             p.append(t)
-    for op, n in pq.size_ops:
+    if "hash" in sc:
+        _hash_clause(sc["hash"], w, p)
+    for op, n in size_ops:
         w.append(f"i.size {'=' if op in ('=', ':') else op} ?")
         p.append(n)
 
@@ -619,6 +676,14 @@ def _facets(con: sqlite3.Connection) -> dict:
         "JOIN entities e ON e.id = h.entity_id GROUP BY e.type ORDER BY 2 DESC")]
     fac["size_band"] = [{"value": v, "label": lab, "count": agg["band"][i]}
                         for i, (v, lab, _, _) in enumerate(SIZE_BANDS) if i in agg["band"]]
+    try:   # present only when the result has hash-set hits (absent = none)
+        hc = [{"value": r[0], "label": HASH_CATEGORY_LABEL.get(r[0], r[0]), "count": r[1]} for r in con.execute(
+            "SELECT h.category, COUNT(DISTINCT h.item_id) FROM temp._m m JOIN hash_hits h ON h.item_id = m.id "
+            f"GROUP BY h.category ORDER BY {hash_cat_order('h.category')}")]
+    except sqlite3.OperationalError:     # case database without the v2 tables
+        hc = []
+    if hc:
+        fac["hash_category"] = hc
     return fac
 
 

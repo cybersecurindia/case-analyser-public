@@ -1,8 +1,8 @@
 // App-level state for Case Examiner: opening/closing cases, recent cases, app info, app dialogs.
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, FolderOpen, Keyboard, Search } from 'lucide-react';
+import { Briefcase, FolderOpen, Keyboard, ScanSearch } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseSummary } from '../api/types';
 import { bridge, useDesktop, whenBridge, type AppInfo } from '../lib/desktop';
@@ -11,6 +11,7 @@ import { setExaminerName, useExaminerName, useTheme } from '../lib/hooks';
 import { setZoom, useZoom, ZOOM_STEPS } from '../lib/zoom';
 import { QueryHelpTable } from '../components/QueryHelp';
 import { Modal, toast } from '../components/ui';
+import { Badge, ListRow, PillTabs } from '../ui';
 
 export interface RecentEntry { path: string | null; name: string; opened_at: string | null; id?: string; items?: number; bytes?: number; error?: string }
 type AppDialog = 'open' | 'about' | 'options' | 'shortcuts' | 'query' | null;
@@ -151,13 +152,12 @@ function OpenCaseDialog({ onClose }: { onClose: () => void }) {
       {!!data?.length && (
         <div>
           <div className="section-title" style={{ marginBottom: 6 }}>Known cases</div>
-          <div className="card" style={{ maxHeight: 260, overflow: 'auto' }}>
+          <div className="ex-known">
             {data.map((c) => (
-              <div key={c.id} className="mini-item" onDoubleClick={() => { shell.openId(c.id, 'last', c.path); onClose(); }} onClick={() => setPath(c.path || '')} title={c.path || c.id}>
-                <Briefcase size={14} color="var(--accent)" />
-                <div className="grow"><div className="ellipsis">{c.name}</div><div className="faint tiny ellipsis mono">{c.path || c.id}</div></div>
-                <button className="btn sm" onClick={(e) => { e.stopPropagation(); shell.openId(c.id, 'last', c.path); onClose(); }}>Open</button>
-              </div>
+              <ListRow key={c.id} dense title={c.name} secondary={<span className="mono">{c.path || c.id}</span>}
+                leading={<span className="ex-recent-ic" style={{ width: 32, height: 32, borderRadius: 10 }}><Briefcase size={15} /></span>}
+                metrics={[<button key="o" className="btn sm" onClick={(e) => { e.stopPropagation(); shell.openId(c.id, 'last', c.path); onClose(); }}>Open</button>]}
+                onClick={() => setPath(c.path || '')} onDoubleClick={() => { shell.openId(c.id, 'last', c.path); onClose(); }} />
             ))}
           </div>
         </div>
@@ -171,20 +171,20 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
   const { status } = useDesktop();
   return (
     <Modal title="About Case Examiner" onClose={onClose} width={460} footer={<button className="btn primary" onClick={onClose}>OK</button>}>
-      <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
-        <span className="brand-logo" style={{ width: 48, height: 48, borderRadius: 12 }}><Search size={24} strokeWidth={2.6} /></span>
+      <div className="ex-about">
+        <span className="brand-logo"><ScanSearch size={28} strokeWidth={2.3} /></span>
         <div className="col" style={{ gap: 2 }}>
-          <b style={{ fontSize: 16 }}>Case Examiner</b>
+          <span className="ui-title">Case Examiner</span>
           <span className="muted">Version {info?.version ?? '…'}</span>
-          <span className="faint small">Part of Case Analyser — review, search and report on processed cases.</span>
+          <span className="muted small">Part of Case Analyser — review, search and report on processed cases.</span>
         </div>
       </div>
-      <div className="kv" style={{ border: '1px solid var(--border)', borderRadius: 8, gridTemplateColumns: '130px 1fr' }}>
+      <div className="ex-kv">
         <div>Mode</div><div>{status === 'desktop' ? 'Desktop application' : 'Browser (developer mode)'}</div>
-        <div>Data folder</div><div className="mono small" style={{ userSelect: 'text' }}>{info?.data_dir ?? '—'}</div>
-        <div>Default cases</div><div className="mono small" style={{ userSelect: 'text' }}>{info?.default_case_dir ?? '—'}</div>
+        <div>Data folder</div><div className="mono small selectable">{info?.data_dir ?? '—'}</div>
+        <div>Default cases</div><div className="mono small selectable">{info?.default_case_dir ?? '—'}</div>
       </div>
-      <div className="faint small">Evidence is opened read-only. Every view, export and report is recorded in the case audit log.</div>
+      <div className="muted small">Evidence is opened read-only. Every view, export and report is recorded in the case audit log.</div>
     </Modal>
   );
 }
@@ -199,23 +199,22 @@ function OptionsDialog({ onClose }: { onClose: () => void }) {
       <label className="field">Examiner name (recorded in the audit log)
         <input className="input" autoFocus value={examiner} placeholder="e.g. DS Kerr" onChange={(e) => setExaminerName(e.target.value)} />
       </label>
-      <div className="field">Timestamps
-        <div className="seg" style={{ marginTop: 4, alignSelf: 'flex-start' }}>
-          <button className={tz === 'utc' ? 'on' : ''} onClick={() => setTzMode('utc')}>UTC</button>
-          <button className={tz === 'local' ? 'on' : ''} onClick={() => setTzMode('local')}>Local time</button>
+      <div className="ex-opts">
+        <div className="ex-opt">
+          <span className="ex-opt__l">Timestamps<span>How dates are shown everywhere</span></span>
+          <PillTabs aria-label="Timestamps" size="sm" value={tz} onChange={(v) => setTzMode(v as 'utc' | 'local')} items={[{ id: 'utc', label: 'UTC' }, { id: 'local', label: 'Local time' }]} />
+        </div>
+        <div className="ex-opt">
+          <span className="ex-opt__l">Theme<span>Ctrl+Shift+L toggles</span></span>
+          <PillTabs aria-label="Theme" size="sm" value={theme} onChange={(v) => setTheme(v as 'light' | 'dark')} items={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
+        </div>
+        <div className="ex-opt">
+          <span className="ex-opt__l">Zoom<span>Ctrl+Plus / Ctrl+Minus / Ctrl+0</span></span>
+          <select className="select" aria-label="Zoom" style={{ width: 120 }} value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+            {ZOOM_STEPS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          </select>
         </div>
       </div>
-      <div className="field">Theme
-        <div className="seg" style={{ marginTop: 4, alignSelf: 'flex-start' }}>
-          <button className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}>Dark</button>
-          <button className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}>Light</button>
-        </div>
-      </div>
-      <label className="field">Zoom
-        <select className="select" style={{ width: 140 }} value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
-          {ZOOM_STEPS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
-        </select>
-      </label>
     </Modal>
   );
 }
@@ -223,6 +222,7 @@ function OptionsDialog({ onClose }: { onClose: () => void }) {
 export const SHORTCUTS: [string, string][] = [
   ['Ctrl+O', 'Open case…'], ['Ctrl+F4', 'Close case'], ['Ctrl+F', 'Search (focus the search box)'], ['/', 'Search (when not typing)'],
   ['Ctrl+1 … Ctrl+9', 'Switch view (Overview, Analyse, File Tree, Keywords, Entities, Communications, Timeline, Artifacts, Tags)'],
+  ['Ctrl+Shift+1 … Ctrl+Shift+8', 'Feature pages (Findings, Conversations, Connections, Locations, Reports, Hash sets, Search term report, Automation)'],
   ['F5', 'Refresh data'], ['Alt+← / Alt+→', 'Back / forward'], ['Ctrl+E', 'Export selected items…'], ['Ctrl+T', 'Tag selected items…'],
   ['Ctrl+S', 'Save native of the current item as…'], ['Ctrl+Shift+N', 'Open current item in a new window'],
   ['↑ ↓ / J K', 'Move through results'], ['Space', 'Check / uncheck the current item'], ['Enter', 'Open container'], ['Esc', 'Clear checked items'],
@@ -232,23 +232,20 @@ export const SHORTCUTS: [string, string][] = [
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={<span className="row"><Keyboard size={16} /> Keyboard shortcuts</span>} onClose={onClose} width={620} footer={<button className="btn primary" onClick={onClose}>Close</button>}>
-      <table className="tbl"><tbody>{SHORTCUTS.map(([k, v]) => <tr key={k}><td style={{ width: 210 }}>{k.split(' / ').map((x, i) => <span key={x}>{i > 0 && ' / '}<span className="kbd">{x}</span></span>)}</td><td className="muted">{v}</td></tr>)}</tbody></table>
+      <div className="ex-shortcuts">{SHORTCUTS.map(([k, v]) => <Fragment key={k}><div>{k.split(' / ').map((x, i) => <span key={x}>{i > 0 && ' / '}<span className="kbd">{x}</span></span>)}</div><div>{v}</div></Fragment>)}</div>
     </Modal>
   );
 }
 
 export function RecentRow({ r, onOpen, onContext }: { r: RecentEntry; onOpen: () => void; onContext?: (e: React.MouseEvent) => void }) {
   return (
-    <div className="recent-row" role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === 'Enter' && onOpen()} onContextMenu={onContext} title={r.path || r.name}>
-      <span className="caticon" style={{ width: 30, height: 30, background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent)' }}><Briefcase size={15} /></span>
-      <div className="grow">
-        <div className="ellipsis" style={{ fontWeight: 600 }}>{r.name}</div>
-        <div className="faint tiny ellipsis mono">{r.path || r.id}</div>
-      </div>
-      <div className="faint tiny" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-        {r.items != null && <div>{fmtNum(r.items)} items · {fmtBytes(r.bytes ?? 0)}</div>}
-        {r.error ? <span className="badge bad">unavailable</span> : <div>{fmtDate(r.opened_at, { seconds: false })}</div>}
-      </div>
-    </div>
+    <ListRow className="recent-row" title={r.name} onClick={onOpen} onContextMenu={onContext} aria-label={`Open ${r.name}`}
+      leading={<span className="ex-recent-ic"><Briefcase size={17} /></span>}
+      badge={r.error ? <Badge tone="alert" variant="soft" size="sm">Unavailable</Badge> : undefined}
+      metrics={[
+        ...(r.items != null ? [`${fmtNum(r.items)} items`, fmtBytes(r.bytes ?? 0)] : []),
+        ...(r.opened_at ? [fmtDate(r.opened_at, { seconds: false })] : []),
+      ]}
+      secondary={<span title={r.path || r.id}>{r.path || r.id}</span>} />
   );
 }

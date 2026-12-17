@@ -1,0 +1,19 @@
+/* Category glyphs and tiles — tones come from the v2 accent tokens (theme-aware). */
+.ax-tone-lavender { --_tbg: var(--lavender-soft); --_tfg: var(--lavender-text); }
+.ax-tone-cyan { --_tbg: var(--cyan-soft); --_tfg: var(--cyan-text); }
+.ax-tone-orange { --_tbg: var(--orange-soft); --_tfg: var(--orange-text); }
+.ax-tone-lime { --_tbg: var(--lime-soft); --_tfg: var(--lime-text); }
+.ax-tone-red { --_tbg: var(--red-soft); --_tfg: var(--red-text); }
+.ax-tone-neutral { --_tbg: var(--fill); --_tfg: var(--ink-2); }
+
+.ax-catglyph { color: var(--_tfg); flex: none; }
+.ax-caticon {
+  flex: none; display: inline-grid; place-items: center; border-radius: 7px;
+  background: var(--_tbg); color: var(--_tfg);
+}
+.ax-cattile {
+  flex: none; display: inline-grid; place-items: center; background: var(--_tbg); color: var(--_tfg);
+}
+.ax-cattile--sm { width: 30px; height: 30px; border-radius: 10px; }
+.ax-cattile--md { width: 38px; height: 38px; border-radius: 12px; }
+.ax-cattile--lg { width: 46px; height: 46px; border-radius: 14px; }

@@ -1,13 +1,16 @@
-// Case Processor shell: start screen → new-case wizard / open case → processing dashboard.
+// Case Processor shell: ref3 sidebar (NavTree) + quiet top bar; start screen → new-case wizard / open case → dashboard.
 // URL contract (docs/DESKTOP.md): /process/?case=<id> opens that case's dashboard directly.
 // Also: ?new=1 (new-case wizard), ?case=<id>&add=1 (add evidence), ?case=<id>&tab=<tab>, ?path=<case folder>.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Cog, Moon, Sun } from 'lucide-react';
-import { whenBridge, bridge } from '../lib/desktop';
-import { useToast } from '../components/ui';
+import { ChevronRight, Moon, Sun } from 'lucide-react';
+import { whenBridge, bridge, useDesktop } from '../lib/desktop';
+import { Badge, Button, Chip, Dialog, IconButton } from '../ui';
 import { papi } from './api';
 import { rememberRecent } from './recent';
+import { useNotify } from './notify';
+import { Field, TextInput, useKey } from './bits';
+import Sidebar from './Sidebar';
 import StartScreen from './StartScreen';
 import Wizard from './wizard/Wizard';
 import Dashboard, { type DashTab } from './dashboard/Dashboard';
@@ -19,6 +22,7 @@ export type View =
   | { kind: 'case'; cid: string; tab: DashTab };
 
 const TABS: DashTab[] = ['processing', 'evidence', 'issues', 'log'];
+export const TAB_TITLE: Record<DashTab, string> = { processing: 'Processing', evidence: 'Evidence & activity', issues: 'Problem items', log: 'Processing log' };
 
 function viewFromUrl(): View {
   const u = new URLSearchParams(window.location.search);
@@ -44,27 +48,48 @@ function urlFor(v: View): string {
 
 export type Go = (v: View, opts?: { replace?: boolean }) => void;
 
+const THEME_KEY = 'cp.theme.v2';
 function useTheme() {
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem('ca.theme', theme); } catch { /* ignore */ }
-  }, [theme]);
+  const [theme, setThemeState] = useState<'dark' | 'light'>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  const setTheme = useCallback((t: 'dark' | 'light') => {
+    setThemeState(t);
+    try { localStorage.setItem(THEME_KEY, t); } catch { /* ignore */ }
+  }, []);
   return [theme, setTheme] as const;
+}
+
+function OpenByPath({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: (p: string) => void }) {
+  const [path, setPath] = useState('');
+  const submit = () => path.trim() && onOpen(path.trim());
+  return (
+    <Dialog open={open} onClose={onClose} title="Open case" size="md"
+      description="Running in a browser — type the full path on the machine running the processing service."
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!path.trim()} onClick={submit}>Open case</Button></>}>
+      <Field label={<>Case folder (<span className="ui-mono">*.case</span>) or its <span className="ui-mono">case.db</span></>} htmlFor="pp-open-path">
+        <TextInput id="pp-open-path" mono autoFocus value={path} onChange={(e) => setPath(e.target.value)} placeholder="D:\Cases\Operation-Nightjar.case"
+          onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
+      </Field>
+    </Dialog>
+  );
 }
 
 export default function App() {
   const [view, setView] = useState<View>(viewFromUrl);
   const [theme, setTheme] = useTheme();
   const [opening, setOpening] = useState<string | null>(null);
-  const toast = useToast();
+  const [byPath, setByPath] = useState(false);
+  const [focusEv, setFocusEv] = useState<number | null>(null);
+  const notify = useNotify();
+  const desk = useDesktop();
+  const scroller = useRef<HTMLDivElement>(null);
 
   const go: Go = useCallback((v, opts) => {
     const url = urlFor(v);
     if (opts?.replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
     setView(v);
-    window.scrollTo(0, 0);
+    scroller.current?.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -80,12 +105,21 @@ export default function App() {
       rememberRecent({ path: c.path, name: c.name, id: c.id });
       go({ kind: 'case', cid: c.id, tab: 'processing' }, { replace });
     } catch (e) {
-      toast('error', 'Could not open case', (e as Error).message);
+      notify('error', 'Could not open case', (e as Error).message);
       if (replace) go({ kind: 'start' }, { replace: true });
     } finally {
       setOpening(null);
     }
-  }, [go, toast]);
+  }, [go, notify]);
+
+  const openCase = useCallback(async () => {
+    if (desk.api) {
+      try {
+        const p = await desk.api.pick_case();
+        if (p) void openPath(p);
+      } catch (e) { notify('error', 'Could not open the folder picker', (e as Error).message); }
+    } else setByPath(true);
+  }, [desk.api, openPath, notify]);
 
   // ?path=<case folder> or the desktop shell's initial case (double-click on case.db / "Open with").
   useEffect(() => {
@@ -104,8 +138,20 @@ export default function App() {
     return () => { cancelled = true; };
   }, [openPath]);
 
+  // Ctrl+N new case, Ctrl+O open case (not while a dialog is open)
+  useKey((e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return false;
+    if (document.querySelector('.ui-dialog')) return false;
+    const k = e.key.toLowerCase();
+    if (k === 'n') { go({ kind: 'new' }); return true; }
+    if (k === 'o') { void openCase(); return true; }
+    return false;
+  });
+
   const cid = view.kind === 'case' || view.kind === 'add' ? view.cid : null;
   const info = useQuery({ queryKey: ['pinfo', cid], queryFn: () => papi.info(cid!), enabled: !!cid, staleTime: 30_000, retry: false, meta: { silent: true } });
+  const status = useQuery({ queryKey: ['pstatus', cid], queryFn: () => papi.status(cid!), enabled: !!cid, staleTime: 5_000, meta: { silent: true } });
+  const s = status.data && status.data.case.id === cid ? status.data : undefined;
 
   useEffect(() => {
     const title = info.data && cid ? `${info.data.name} — Case Processor` : 'Case Processor';
@@ -113,32 +159,45 @@ export default function App() {
     void bridge()?.set_title(title)?.catch?.(() => undefined);
   }, [info.data, cid]);
 
+  const caseName = s?.case.name || info.data?.name || cid || '';
+  const caseNo = s?.case.case_number || info.data?.case_number;
+  const crumbs: string[] = view.kind === 'start' ? ['Start'] : view.kind === 'new' ? ['New case'] : view.kind === 'add' ? [caseName, 'Add evidence'] : [caseName, TAB_TITLE[view.tab]];
+  const bg = s?.background_jobs || [];
+
   return (
-    <div className="pp-app">
-      <header className="pp-top">
-        <button className="pp-brand" onClick={() => go({ kind: 'start' })} title="Start screen">
-          <span className="pp-logo"><Cog size={15} strokeWidth={2.4} /></span>
-          <span>Case Processor</span>
-        </button>
-        {cid && (
-          <div className="pp-crumb">
-            <ChevronRight size={14} className="faint" />
-            <button className="pp-crumb-b" onClick={() => go({ kind: 'case', cid, tab: 'processing' })}>{info.data?.name || cid}</button>
-            {info.data?.case_number && <span className="pp-casenum">{info.data.case_number}</span>}
-            {view.kind === 'add' && <><ChevronRight size={14} className="faint" /><span className="muted">Add evidence</span></>}
+    <div className="pp-app ui-app">
+      <Sidebar view={view} go={go} status={s} caseName={caseName} caseNo={caseNo} onOpenCase={openCase} openPath={openPath} opening={opening}
+        focusEv={focusEv} onFocusEv={(id) => { setFocusEv(id); if (cid) go({ kind: 'case', cid, tab: 'evidence' }); }} />
+      <div className="pp-frame">
+        <header className="pp-top">
+          <nav className="pp-crumbs" aria-label="Breadcrumb">
+            <span className="pp-crumbs__root">Case Processor</span>
+            {crumbs.map((c, i) => (
+              <span key={i} className="pp-crumbs__part">
+                <ChevronRight size={14} aria-hidden="true" className="pp-crumbs__sep" />
+                {i === 0 && cid && crumbs.length > 1
+                  ? <button type="button" className="pp-crumbs__link" onClick={() => go({ kind: 'case', cid, tab: 'processing' })}>{c}</button>
+                  : <span className={i === crumbs.length - 1 ? 'pp-crumbs__cur' : ''}>{c}</span>}
+              </span>
+            ))}
+            {cid && caseNo && <Badge tone="neutral" variant="outline" size="sm" caps={false}>{caseNo}</Badge>}
+          </nav>
+          <div className="pp-top__right">
+            {s?.active && <Chip tone="cyan" size="sm" dot="cyan">Processing</Chip>}
+            {bg.length > 0 && <Chip tone="neutral" size="sm" title="Other case jobs (keyword search, exports…)">{bg.map((j) => j.kind).join(', ')} job running</Chip>}
+            <IconButton label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} variant="ghost" size="md"
+              icon={theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
           </div>
-        )}
-        {view.kind === 'new' && <div className="pp-crumb"><ChevronRight size={14} className="faint" /><span className="muted">New case</span></div>}
-        <div className="grow" />
-        <button className="btn ghost sm icon" aria-label="Toggle theme" title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
-      </header>
-      <div className="pp-body">
-        {view.kind === 'start' && <StartScreen go={go} openPath={openPath} opening={opening} />}
-        {view.kind === 'new' && <Wizard mode="new" go={go} />}
-        {view.kind === 'add' && <Wizard mode="add" cid={view.cid} go={go} />}
-        {view.kind === 'case' && <Dashboard key={view.cid} cid={view.cid} tab={view.tab} go={go} />}
+        </header>
+        <div className="pp-content ui-scroll" ref={scroller}>
+          {view.kind === 'start' && <StartScreen go={go} openPath={openPath} onOpenCase={openCase} opening={opening} />}
+          {view.kind === 'new' && <Wizard mode="new" go={go} />}
+          {view.kind === 'add' && <Wizard key={view.cid} mode="add" cid={view.cid} go={go} />}
+          {view.kind === 'case' && <Dashboard key={view.cid} cid={view.cid} tab={view.tab} go={go} focusEv={focusEv} onFocusEv={setFocusEv} />}
+        </div>
       </div>
+      <OpenByPath open={byPath} onClose={() => setByPath(false)} onOpen={(p) => { setByPath(false); void openPath(p); }} />
     </div>
   );
 }

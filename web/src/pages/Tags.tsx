@@ -1,18 +1,53 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Plus, Tags as TagsIcon, Trash2, ArrowRight, FileOutput } from 'lucide-react';
+import { ArrowRight, BookMarked, Download, FileOutput, FileText, Plus, Save, Tags as TagsIcon, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
-import { fmtNum } from '../lib/format';
-import { qk, useCaseId } from '../lib/hooks';
+import type { ExportRequest, Tag } from '../api/types';
+import { fmtBytes, fmtNum, pct } from '../lib/format';
+import { qk, useCaseId, useTrackJob } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
 import { TAG_COLORS } from '../lib/palette';
-import ExportButton from '../components/ExportButton';
-import { Empty, SkeletonRows } from '../components/ui';
+import { useToast } from '../components/ui';
 import { SEP, useContextMenu } from '../components/Menu';
 import { useDesktop } from '../lib/desktop';
-import { reportFileName, saveReport } from '../lib/files';
+import { reportFileName, saveExportFile, saveReport } from '../lib/files';
 import { useWorkbench } from '../examine/workbench';
+import { Button, Card, EmptyState, IconButton, Skeleton, SkeletonGroup, StatNumber, cx } from '../ui';
+import { Field, Page, PageHead, TextInput } from './screenKit';
+import './Tags.css';
+
+/** Starts an export job for a request; once finished offers Save… (desktop) or Download (browser). */
+function ExportAction({ request, disabled }: { request: () => ExportRequest; disabled?: boolean }) {
+  const cid = useCaseId();
+  const toast = useToast();
+  const { api: desk } = useDesktop();
+  const { data: cs } = useQuery({ queryKey: qk.sub(cid, 'detail'), queryFn: () => api.getCase(cid) });
+  const [jobId, setJobId] = useState<number | null>(null);
+  const m = useMutation({
+    mutationFn: () => api.exportItems(cid, request()),
+    onSuccess: (r) => { setJobId(r.job_id); toast('info', 'Export started', 'Natives, items.csv, manifest and report are being packaged.'); },
+  });
+  const { data: job } = useTrackJob(jobId);
+  const file = job?.status === 'done' ? (job.result?.file as string | undefined) : undefined;
+  if (file) {
+    const name = file.split(/[\\/]/).pop()!;
+    return (
+      <Button size="sm" variant="accent" leadingIcon={desk ? <Save /> : <Download />}
+        title={`${name} · ${job?.result?.count ?? ''} items · ${fmtBytes(job?.result?.bytes as number)}`}
+        onClick={() => { saveExportFile(cid, cs?.path, name).then(() => setJobId(null)); }}>
+        {desk ? 'Save export…' : 'Download export'}
+      </Button>
+    );
+  }
+  if (jobId && job && (job.status === 'running' || job.status === 'queued')) {
+    return <Button size="sm" variant="secondary" loading disabled>Exporting {job.total ? `${Math.round(pct(job.done, job.total))}%` : '…'}</Button>;
+  }
+  if (jobId && job && job.status !== 'done') {
+    return <Button size="sm" variant="danger" title={job.message || ''} onClick={() => { setJobId(null); m.mutate(); }}>Export {job.status} — retry</Button>;
+  }
+  return <Button size="sm" variant="secondary" leadingIcon={<FileOutput />} disabled={disabled || m.isPending} onClick={() => m.mutate()}>Export</Button>;
+}
 
 export default function Tags() {
   const cid = useCaseId();
@@ -32,64 +67,78 @@ export default function Tags() {
     mutationFn: (tagId?: number) => saveReport(cid, { tag_id: tagId, title: title.trim() || undefined },
       reportFileName(wb?.caseInfo?.name, tagId ? `tag-${tags?.find((t) => t.id === tagId)?.name ?? tagId}` : 'report')),
   });
+  const review = (t: Tag) => nav(analyseHref(cid, { filters: { tag: [t.id] } }));
+  const confirmDelete = (t: Tag) => { if (confirm(`Delete tag “${t.name}”? Items are not deleted.`)) del.mutate(t.id); };
+
   return (
-    <div className="page">
-      <div className="page-h"><h1>Tags, reports & export</h1><span className="sub">Organise findings; produce a report or a verified export package.</span></div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 14, alignItems: 'start' }}>
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <form className="row" style={{ padding: 12, borderBottom: '1px solid var(--border)' }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-            <input className="input grow" placeholder="New tag name, e.g. Relevant" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="row" style={{ gap: 4 }}>{TAG_COLORS.map((c) => <button type="button" key={c} aria-label={`Colour ${c}`} onClick={() => setColor(c)} style={{ width: 18, height: 18, borderRadius: 9, background: c, border: color === c ? '2px solid var(--text)' : '2px solid transparent', cursor: 'pointer', padding: 0 }} />)}</div>
-            <button className="btn primary" type="submit" disabled={!name.trim()}><Plus size={14} /> Add tag</button>
-          </form>
-          {isLoading ? <SkeletonRows /> : !tags?.length ? <Empty icon={<TagsIcon size={22} />} title="No tags yet">Create tags here or from the Analyse view (select items → Tag).</Empty> : (
-            <table className="tbl">
-              <thead><tr><th>Tag</th><th className="num">Items</th><th style={{ width: 420 }} /></tr></thead>
-              <tbody>{tags.map((t) => (
-                <tr key={t.id} onContextMenu={(e) => ctx(e, [
-                  { label: 'Review tagged items', icon: <ArrowRight size={14} />, disabled: !t.count, onClick: () => nav(analyseHref(cid, { filters: { tag: [t.id] } })) },
-                  { label: 'Generate report…', icon: <FileText size={14} />, disabled: !t.count, onClick: () => report.mutate(t.id) },
-                  { label: 'Export…', icon: <FileOutput size={14} />, disabled: !t.count, onClick: () => wb?.openExport('tag') },
-                  SEP,
-                  { label: 'Delete tag…', icon: <Trash2 size={14} />, danger: true, onClick: () => { if (confirm(`Delete tag “${t.name}”? Items are not deleted.`)) del.mutate(t.id); } },
-                ])}>
-                  <td><span className="row"><span className="dot" style={{ background: t.color || 'var(--text-3)', width: 10, height: 10 }} /><b>{t.name}</b></span></td>
-                  <td className="num">{fmtNum(t.count)}</td>
-                  <td>
-                    <div className="row" style={{ justifyContent: 'flex-end' }}>
-                      <button className="btn sm" onClick={() => nav(analyseHref(cid, { filters: { tag: [t.id] } }))} disabled={!t.count}>Review <ArrowRight size={12} /></button>
-                      <button className="btn sm" onClick={() => report.mutate(t.id)} disabled={!t.count || report.isPending}><FileText size={12} /> Report{desk ? '…' : ''}</button>
-                      <ExportButton disabled={!t.count} request={() => ({ tag_id: t.id, include_natives: true, include_family: true, format: 'zip' })} />
-                      <button className="btn sm icon danger" title="Delete tag" onClick={() => confirm(`Delete tag “${t.name}”? Items are not deleted.`) && del.mutate(t.id)}><Trash2 size={12} /></button>
+    <Page className="tags-page">
+      <PageHead title="Tags, reports & export" subtitle="Organise findings; produce a report or a verified export package." />
+
+      <div className="tags-layout">
+        <div className="xs-stack">
+          <Card padding="sm" className="tags-new">
+            <form className="tags-new__form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
+              <TextInput placeholder="New tag name, e.g. Relevant" value={name} onChange={(e) => setName(e.target.value)} aria-label="New tag name" />
+              <div className="tags-swatches" role="radiogroup" aria-label="Tag colour">
+                {TAG_COLORS.map((c) => (
+                  <button type="button" key={c} role="radio" aria-checked={color === c} aria-label={`Colour ${c}`} title={c}
+                    className={cx('tags-swatch', color === c && 'is-on')} style={{ ['--_c' as string]: c }} onClick={() => setColor(c)} />
+                ))}
+              </div>
+              <Button type="submit" variant="primary" leadingIcon={<Plus />} disabled={!name.trim() || create.isPending}>Add tag</Button>
+            </form>
+          </Card>
+
+          {isLoading ? <SkeletonGroup className="tags-grid"><Skeleton variant="card" height={190} /><Skeleton variant="card" height={190} /></SkeletonGroup>
+            : !tags?.length ? <Card><EmptyState icon={<TagsIcon />} title="No tags yet" description="Create tags here or from the Analyse view (select items → Tag)." /></Card> : (
+              <div className="tags-grid">
+                {tags.map((t) => (
+                  <Card key={t.id} className="tags-card" style={{ ['--_c' as string]: t.color || 'var(--ink-3)' }}
+                    onContextMenu={(e) => ctx(e, [
+                      { label: 'Review tagged items', icon: <ArrowRight size={14} />, disabled: !t.count, onClick: () => review(t) },
+                      { label: 'Generate report…', icon: <FileText size={14} />, disabled: !t.count, onClick: () => report.mutate(t.id) },
+                      { label: 'Export…', icon: <FileOutput size={14} />, disabled: !t.count, onClick: () => wb?.openExport('tag') },
+                      SEP,
+                      { label: 'Delete tag…', icon: <Trash2 size={14} />, danger: true, onClick: () => confirmDelete(t) },
+                    ])}
+                    title={<span className="tags-card__title"><span className="tags-dot" aria-hidden="true" />{t.name}</span>}
+                    action={<IconButton size="sm" variant="ghost" label={`Delete tag ${t.name}`} className="tags-del"
+                      icon={<Trash2 size={15} strokeWidth={1.75} />} onClick={() => confirmDelete(t)} />}>
+                    <div className="tags-card__stat">
+                      <StatNumber size="xl" value={fmtNum(t.count)} label={<>item{t.count === 1 ? '' : 's'}<br />tagged</>} labelPosition="right" />
                     </div>
-                  </td>
-                </tr>
-              ))}</tbody>
-            </table>
-          )}
+                    <div className="tags-card__actions">
+                      <Button size="sm" variant="secondary" trailingIcon={<ArrowRight />} disabled={!t.count} onClick={() => review(t)}>Review</Button>
+                      <Button size="sm" variant="secondary" leadingIcon={<FileText />} disabled={!t.count || report.isPending} onClick={() => report.mutate(t.id)}>Report{desk ? '…' : ''}</Button>
+                      <ExportAction disabled={!t.count} request={() => ({ tag_id: t.id, include_natives: true, include_family: true, format: 'zip' })} />
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
         </div>
-        <div className="col" style={{ gap: 14 }}>
-          <div className="card">
-            <div className="card-h"><FileText size={14} /> Case report</div>
-            <div className="card-b col">
-              <div className="muted small">HTML report with the case summary, evidence manifest hashes and all tagged items (metadata, hashes, paths).</div>
-              <label className="field">Report title<input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Interim findings — Operation Nightjar" /></label>
-              <button className="btn primary" onClick={() => report.mutate(undefined)} disabled={report.isPending}>{report.isPending ? 'Generating…' : desk ? 'Generate report & save… (all tags)' : 'Generate report (all tags)'}</button>
-            </div>
-          </div>
-          <div className="card">
-            <div className="card-h">Export package contents</div>
-            <div className="card-b small muted col" style={{ gap: 4 }}>
-              <div><span className="mono">natives/</span> — original files, named <span className="mono">&lt;id&gt;_&lt;name&gt;</span></div>
-              <div><span className="mono">items.csv</span> — path, category, dates, MD5/SHA-256, custodian, tags</div>
-              <div><span className="mono">manifest.json</span> — SHA-256 of every exported file</div>
-              <div><span className="mono">report.html</span> — human-readable summary</div>
-              <div className="faint" style={{ marginTop: 6 }}>Every export and native download is recorded in the audit log.</div>
-              <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 8 }} onClick={() => wb?.openExport()}><FileOutput size={13} /> Export… (Ctrl+E)</button>
-            </div>
-          </div>
+
+        <div className="xs-stack">
+          <Card variant="dark" className="tags-findings" title={<span className="tags-card__title"><BookMarked size={20} aria-hidden="true" />Findings report</span>} subtitle="Court-ready report from bookmarked findings: provenance tables, excerpts, linked data and file hashes (HTML, PDF, DOCX).">
+            <Button variant="accent" trailingIcon={<ArrowRight />} onClick={() => nav(`/cases/${encodeURIComponent(cid)}/reports`)}>Build a findings report</Button>
+          </Card>
+          <Card title="Case report" subtitle="HTML report with the case summary, evidence manifest hashes and all tagged items (metadata, hashes, paths).">
+            <Field label="Report title"><TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Interim findings — Operation Nightjar" /></Field>
+            <Button variant="primary" leadingIcon={<FileText />} loading={report.isPending} disabled={report.isPending} onClick={() => report.mutate(undefined)}>
+              {report.isPending ? 'Generating…' : desk ? 'Generate report & save… (all tags)' : 'Generate report (all tags)'}
+            </Button>
+          </Card>
+          <Card title="Export package" subtitle="Every export and native download is recorded in the audit log."
+            footer={<Button size="sm" variant="secondary" leadingIcon={<FileOutput />} onClick={() => wb?.openExport()}>Export… (Ctrl+E)</Button>}>
+            <dl className="tags-pkg">
+              <dt className="ui-mono">natives/</dt><dd>original files, named <span className="ui-mono">&lt;id&gt;_&lt;name&gt;</span></dd>
+              <dt className="ui-mono">items.csv</dt><dd>path, category, dates, MD5/SHA-256, custodian, tags</dd>
+              <dt className="ui-mono">manifest.json</dt><dd>SHA-256 of every exported file</dd>
+              <dt className="ui-mono">report.html</dt><dd>human-readable summary</dd>
+            </dl>
+          </Card>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

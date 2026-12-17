@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AppWindow, Copy, CornerUpLeft, Eye, Filter, FolderOpen, FolderTree, Plus, Save, Search, Tag as TagIcon, Users,
+  AppWindow, Bookmark, Copy, CornerUpLeft, Eye, Filter, FolderOpen, FolderTree, Plus, Save, Search, Tag as TagIcon, Users,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { SearchFilters } from '../api/types';
@@ -17,6 +17,7 @@ import { SEP, useContextMenu, type MenuItem } from '../components/Menu';
 import { useTagItems } from '../components/TagPicker';
 import { toast } from '../components/ui';
 import { useWorkbench } from './workbench';
+import { openBookmarkDialog } from '../features';
 
 export interface ItemLike {
   id: number;
@@ -95,6 +96,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       { label: 'Show in File Tree', icon: <FolderTree size={14} />, onClick: () => nav(`/cases/${encodeURIComponent(cid)}/tree?node=${it.parent_id ?? it.id}&item=${it.id}`) },
       ...(it.family_id != null ? [{ label: 'Show family', icon: <Users size={14} />, onClick: () => filter({ family_id: it.family_id! }) }] : []),
       SEP,
+      { label: 'Add to findings…', icon: <Bookmark size={14} />, shortcut: 'Ctrl+B', onClick: () => openBookmarkDialog(cid, { kind: 'item', item_id: it.id }) },
       {
         label: many ? `Tag ${ids.length} checked items` : 'Tag', icon: <TagIcon size={14} />,
         submenu: [

@@ -140,7 +140,7 @@ export const papi = {
     req<IssuesPage>('GET', `${c(cid)}/process/issues${q(o)}`),
   report: (cid: string) => req<ReportFile>('POST', `${c(cid)}/process/report`, {}),
   addEvidence: (cid: string, b: { path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
-    req<{ evidence_id: number; job_id: number }>('POST', `${c(cid)}/evidence`, b),
+    req<{ evidence_id: number; job_id: number; queued?: boolean }>('POST', `${c(cid)}/evidence`, b),
   cancelJob: (cid: string, id: number) => req<Job>('POST', `${c(cid)}/jobs/${id}/cancel`, {}),
   keywordLists: (cid: string) => req<KeywordList[]>('GET', `${c(cid)}/keyword-lists`),
   createKeywordList: (cid: string, b: { name: string; terms: string }) => req<KeywordList>('POST', `${c(cid)}/keyword-lists`, b),

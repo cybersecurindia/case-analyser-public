@@ -1,55 +1,106 @@
 // Evidence (read-only in Case Examiner): sources, status, manifest hashes and background jobs.
 // Evidence is added and processed in Case Processor.
+import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Boxes, CircleCheck, CircleX, Clock, Copy, Download, HardDrive, LoaderCircle, Lock, Save, ShieldCheck } from 'lucide-react';
+import { Boxes, Download, FileOutput, HardDrive, KeyRound, Lock, Save, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import type { Evidence, Job } from '../api/types';
-import { fmtBytes, fmtDate, fmtDay, fmtDuration, fmtNum, pct } from '../lib/format';
+import { fmtBytes, fmtDate, fmtDay, fmtDuration, fmtNum, pct, tzLabel } from '../lib/format';
 import { qk, useCaseId, useJobs } from '../lib/hooks';
 import { useDesktop } from '../lib/desktop';
 import { saveExportFile } from '../lib/files';
 import { copyText } from '../lib/clipboard';
 import { useContextMenu } from '../components/Menu';
-import { Empty, Progress, SkeletonRows, StatusBadge, useToast } from '../components/ui';
+import { useToast } from '../components/ui';
 import { copyItem } from '../examine/itemMenu';
 import { useShell } from '../examine/shell';
+import {
+  Avatar, Badge, Button, Card, EmptyState, ListRow, Skeleton, SkeletonGroup, StatNumber, StripedProgress, TaskTree,
+  type StatusTone, type TaskStatus,
+} from '../ui';
+import { HashText, Page, PageHead } from './screenKit';
+import './EvidenceJobs.css';
 
-const JOB_ICON = (j: Job) => j.status === 'done' ? <CircleCheck size={16} color="var(--good)" /> : j.status === 'failed' ? <CircleX size={16} color="var(--bad)" /> : j.status === 'cancelled' ? <Ban size={16} color="var(--text-3)" /> : j.status === 'queued' ? <Clock size={16} color="var(--text-3)" /> : <LoaderCircle size={16} className="spin" color="var(--accent)" />;
-const PHASES = ['scan', 'process', 'finalise', 'done'];
+const STATUS_TONE: Record<string, StatusTone> = {
+  ok: 'success', done: 'success', ready: 'success', processed: 'success',
+  running: 'info', processing: 'info', queued: 'neutral', pending: 'neutral',
+  failed: 'alert', error: 'alert', cancelled: 'neutral', partial: 'warn',
+};
+const tone = (s: string | null | undefined): StatusTone => STATUS_TONE[s || ''] ?? 'neutral';
+const PHASES = ['scan', 'process', 'finalise'] as const;
+const PHASE_LABEL: Record<string, string> = { scan: 'Scan', process: 'Process', finalise: 'Finalise' };
 
-function JobCard({ j, casePath }: { j: Job; casePath?: string | null }) {
+/** Seconds → "2h 15m" / "4m 03s" / "1.3s". */
+function secs(s: unknown): string | undefined {
+  const n = Number(s);
+  if (!isFinite(n) || n < 0) return undefined;
+  if (n < 0.01) return '<0.01s';
+  if (n < 10) return `${n.toFixed(n < 1 ? 2 : 1)}s`;
+  if (n < 60) return `${Math.round(n)}s`;
+  const m = Math.floor(n / 60), h = Math.floor(m / 60);
+  return h ? `${h}h ${String(m % 60).padStart(2, '0')}m` : `${m}m ${String(Math.round(n % 60)).padStart(2, '0')}s`;
+}
+const active = (j: Job) => j.status === 'running' || j.status === 'queued';
+const RESULT_KEYS = ['items', 'errors', 'duplicates', 'bytes', 'hits', 'count', 'checked', 'ok', 'failed', 'keyword_hits', 'seconds'];
+
+/** Ingest jobs as a phase tree (Scan → Process → Finalise) with the durations recorded by the job. */
+function IngestTree({ jobs, evidence }: { jobs: Job[]; evidence: Evidence[] }) {
+  const groups = jobs.map((j) => {
+    const evId = Number((j.params as { evidence_id?: number } | null)?.evidence_id ?? (j.result as { evidence_id?: number } | null)?.evidence_id);
+    const ev = evidence.find((e) => e.id === evId);
+    const phases = (j.result?.phases ?? {}) as Record<string, number>;
+    const cur = PHASES.indexOf((j.phase || '') as (typeof PHASES)[number]);
+    const failed = j.status === 'failed' || j.status === 'cancelled';
+    return {
+      id: String(j.id),
+      title: <span className="evd-jobtitle">{ev?.label ?? `Evidence ${Number.isFinite(evId) ? evId : '?'}`} <span className="evd-jobid">ingest #{j.id}</span></span>,
+      icon: <HardDrive size={15} />,
+      iconTone: (j.status === 'done' ? 'lime' : failed ? 'red' : 'lavender') as 'lime' | 'red' | 'lavender',
+      progress: active(j) ? (j.total ? pct(j.done, j.total) / 100 : 0) : undefined,
+      duration: fmtDuration(j.started_at, j.finished_at),
+      children: PHASES.map((p, i) => {
+        let status: TaskStatus = 'pending';
+        if (j.status === 'done' || phases[p] != null) status = 'done';
+        else if (active(j) && i === cur) status = 'active';
+        else if (failed && (i === cur || (cur < 0 && i === 0))) status = 'error';
+        else if (active(j) && i < cur) status = 'done';
+        const meta = p === 'process' && j.result?.items != null ? `${fmtNum(Number(j.result.items))} items${j.result.items_per_sec ? ` · ${Number(j.result.items_per_sec).toFixed(1)} items/s` : ''}`
+          : p === 'finalise' && j.result?.duplicates != null ? `${fmtNum(Number(j.result.duplicates))} duplicates · ${fmtNum(Number(j.result.keyword_hits ?? 0))} keyword hits`
+            : status === 'active' ? (j.message || 'Working…') : status === 'error' ? (j.message || j.status) : undefined;
+        return { id: p, title: PHASE_LABEL[p], status, duration: secs(phases[p]), meta };
+      }),
+    };
+  });
+  return <TaskTree mode="status" groups={groups} className="evd-tree" />;
+}
+
+const JOB_ICON: Record<string, ReactNode> = { keywords: <KeyRound size={15} />, verify: <ShieldCheck size={15} />, export: <FileOutput size={15} /> };
+
+function JobRow({ j, casePath }: { j: Job; casePath?: string | null }) {
   const cid = useCaseId();
   const qc = useQueryClient();
   const { api: desk } = useDesktop();
   const cancel = useMutation({ mutationFn: () => api.cancelJob(cid, j.id), onSuccess: () => qc.invalidateQueries({ queryKey: qk.sub(cid, 'jobs') }) });
-  const active = j.status === 'running' || j.status === 'queued';
+  const run = active(j);
   const file = j.kind === 'export' && j.status === 'done' ? String(j.result?.file || '').split(/[\\/]/).pop() : '';
+  const result = !run && j.result ? Object.entries(j.result).filter(([k, v]) => typeof v !== 'object' && RESULT_KEYS.includes(k)) : [];
   return (
-    <div className="card" style={{ padding: 12, borderColor: active ? 'color-mix(in srgb, var(--accent) 50%, var(--border))' : undefined }}>
-      <div className="row">
-        {JOB_ICON(j)}
-        <b style={{ textTransform: 'capitalize' }}>{j.kind}</b><span className="faint">#{j.id}</span>
-        <StatusBadge status={j.status} />
-        <span className="faint small" style={{ marginLeft: 'auto' }}>{fmtDate(j.started_at)} · {fmtDuration(j.started_at, j.finished_at)}</span>
-        {active && j.kind !== 'ingest' && <button className="btn sm danger" onClick={() => cancel.mutate()}>Cancel</button>}
-        {file && <button className="btn sm" onClick={() => saveExportFile(cid, casePath, file)}>{desk ? <Save size={12} /> : <Download size={12} />} {desk ? 'Save…' : 'Download'}</button>}
-      </div>
-      {j.kind === 'ingest' && active && (
-        <div className="row small" style={{ gap: 6, margin: '10px 0 6px' }}>
-          {PHASES.map((p, i) => {
-            const cur = PHASES.indexOf(j.phase || '');
-            return <span key={p} className={`badge ${i < cur ? 'good' : i === cur ? 'info' : ''}`}>{i + 1}. {p}</span>;
-          })}
-        </div>
-      )}
-      {active && <div style={{ marginTop: 8 }}><Progress value={pct(j.done, j.total)} indeterminate={!j.total} /></div>}
-      <div className="row small muted" style={{ marginTop: 6 }}>
-        <span className="ellipsis grow">{j.message || (active ? 'Working…' : '')}</span>
-        {j.total > 0 && <span>{fmtNum(j.done)} / {fmtNum(j.total)}{active ? ` · ${Math.round(pct(j.done, j.total))}%` : ''}</span>}
-      </div>
-      {!active && j.result && Object.keys(j.result).length > 0 && (
-        <div className="row tiny faint" style={{ marginTop: 4, flexWrap: 'wrap', gap: 10 }}>
-          {Object.entries(j.result).filter(([k, v]) => typeof v !== 'object' && ['items', 'errors', 'duplicates', 'bytes', 'hits', 'count', 'file', 'checked', 'ok', 'keyword_hits', 'seconds'].includes(k)).map(([k, v]) => <span key={k}>{k}: <b className="muted">{k.includes('bytes') ? fmtBytes(Number(v)) : String(v)}</b></span>)}
+    <div className="evd-job">
+      <ListRow dense
+        leading={<span className={`evd-jobicon evd-jobicon--${tone(j.status)}`} aria-hidden="true">{JOB_ICON[j.kind] ?? <Boxes size={15} />}</span>}
+        title={<span className="evd-jobkind">{j.kind}</span>}
+        badge={<Badge size="sm" tone={tone(j.status)} variant={run ? 'soft' : 'solid'} dot={run}>{j.status}</Badge>}
+        adornment={<span className="evd-jobid">#{j.id}</span>}
+        metrics={[<span key="d" title={fmtDate(j.started_at)}>{fmtDuration(j.started_at, j.finished_at)}</span>,
+          ...(j.total > 0 ? [<span key="n">{fmtNum(j.done)} / {fmtNum(j.total)}</span>] : [])]}
+        secondary={j.message || (run ? 'Working…' : fmtDate(j.started_at))} />
+      {run && <StripedProgress tone="lavender" height={10} animated label={`${j.kind} progress`} value={j.total ? pct(j.done, j.total) : undefined} valueText={j.total ? `${Math.round(pct(j.done, j.total))}%` : undefined} showValue={!!j.total} />}
+      {(result.length > 0 || file || (run && j.kind !== 'ingest')) && (
+        <div className="evd-job__foot">
+          {result.map(([k, v]) => <span key={k} className="evd-kv">{k.replace(/_/g, ' ')} <b className="ui-tnum">{k.includes('bytes') ? fmtBytes(Number(v)) : k === 'seconds' ? secs(v) : typeof v === 'number' ? fmtNum(v) : String(v)}</b></span>)}
+          <span className="xs-grow" />
+          {run && j.kind !== 'ingest' && <Button size="sm" variant="danger" onClick={() => cancel.mutate()}>Cancel</Button>}
+          {file && <Button size="sm" variant="secondary" leadingIcon={desk ? <Save /> : <Download />} onClick={() => saveExportFile(cid, casePath, file)}>{desk ? 'Save…' : 'Download'}</Button>}
         </div>
       )}
     </div>
@@ -59,31 +110,25 @@ function JobCard({ j, casePath }: { j: Job; casePath?: string | null }) {
 function EvidenceRow({ e }: { e: Evidence }) {
   const ctx = useContextMenu();
   const toast = useToast();
+  const copyHash = async (v: string) => { if (await copyText(v)) toast('info', 'Manifest SHA-256 copied'); };
   return (
-    <tr onContextMenu={(ev) => ctx(ev, [
-      copyItem('Copy source path', () => e.source_root),
-      copyItem('Copy manifest SHA-256', () => e.manifest_sha256),
-      copyItem('Copy label', () => e.label),
-    ])}>
-      <td className="faint">{e.id}</td>
-      <td>
-        <div style={{ fontWeight: 600 }}>{e.label}</div>
-        <div className="mono faint tiny ellipsis selectable" style={{ maxWidth: 240 }} title={e.source_root}>{e.source_root}</div>
-      </td>
-      <td>{e.custodian || '—'}</td>
-      <td><StatusBadge status={e.status} /></td>
-      <td className="num">{fmtNum(e.item_count)}</td>
-      <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtBytes(e.total_bytes)}</td>
-      <td className="small" style={{ whiteSpace: 'nowrap' }} title={fmtDate(e.added_at)}>{fmtDay(e.added_at)}</td>
-      <td>
-        {e.manifest_sha256 ? (
-          <span className="mono tiny hash selectable" title="Manifest SHA-256 (hash of the per-file manifest written at ingest) — click to copy"
-            onClick={async () => { if (await copyText(e.manifest_sha256!)) toast('info', 'Manifest SHA-256 copied'); }}>
-            {e.manifest_sha256.slice(0, 16)}…{e.manifest_sha256.slice(-8)} <Copy size={10} style={{ verticalAlign: -1, opacity: .5 }} />
-          </span>
-        ) : <span className="faint">—</span>}
-      </td>
-    </tr>
+    <ListRow className="ev-row"
+      onContextMenu={(ev) => ctx(ev, [
+        copyItem('Copy source path', () => e.source_root),
+        copyItem('Copy manifest SHA-256', () => e.manifest_sha256),
+        copyItem('Copy label', () => e.label),
+      ])}
+      leading={e.custodian ? <Avatar name={e.custodian} size="md" /> : <span className="evd-drive" aria-hidden="true"><HardDrive size={18} /></span>}
+      title={e.label}
+      badge={<Badge size="sm" tone={tone(e.status)}>{e.status}</Badge>}
+      adornment={<span className="evd-jobid">#{e.id}</span>}
+      metrics={[<span key="i">{fmtNum(e.item_count)} items</span>, <span key="b">{fmtBytes(e.total_bytes)}</span>, <span key="a" title={fmtDate(e.added_at)}>{fmtDay(e.added_at)}</span>]}
+      secondary={<span className="ui-mono evd-path" title={e.source_root}>{e.source_root}</span>}
+      tertiary={<span className="evd-hashline">
+        <span className="evd-custodian">{e.custodian || 'No custodian'}</span>
+        <span className="evd-hashlabel ui-micro" title="SHA-256 of the per-file manifest written at ingest">Manifest SHA-256</span>
+        {e.manifest_sha256 ? <HashText value={e.manifest_sha256} label="Copy manifest SHA-256" onCopy={copyHash} /> : <span className="xs-muted">—</span>}
+      </span>} />
   );
 }
 
@@ -96,37 +141,52 @@ export default function EvidenceJobs() {
   const jobs = useJobs();
   const verify = useMutation({ mutationFn: () => api.verify(cid), onSuccess: () => { toast('info', 'Integrity verification started', 'Every stored native is being re-hashed.'); qc.invalidateQueries({ queryKey: qk.sub(cid, 'jobs') }); } });
   const ev = cs?.evidence || [];
+  const ingest = (jobs.data || []).filter((j) => j.kind === 'ingest');
+  const other = (jobs.data || []).filter((j) => j.kind !== 'ingest');
+  const openProcessor = () => shell.openProcessor(cs?.path);
+  const custodians = new Set(ev.map((e) => e.custodian).filter(Boolean)).size;
+
   return (
-    <div className="page">
-      <div className="page-h">
-        <h1>Evidence</h1>
-        <span className="badge"><Lock size={11} /> read-only</span>
-        <span className="sub">Sources in this case. Evidence is added and processed in Case Processor.</span>
-        <div style={{ flex: 1 }} />
-        <button className="btn" onClick={() => verify.mutate()} disabled={!ev.length}><ShieldCheck size={14} /> Verify case integrity</button>
-        <button className="btn primary" onClick={() => shell.openProcessor(cs?.path)}><Boxes size={14} /> Add evidence in Case Processor</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2.2fr) minmax(300px, 1fr)', gap: 14, alignItems: 'start' }}>
-        <div className="card">
-          <div className="card-h"><HardDrive size={15} /> Evidence sources <span className="sub">{ev.length} source{ev.length === 1 ? '' : 's'} · {fmtNum(ev.reduce((s, e) => s + e.item_count, 0))} items · {fmtBytes(ev.reduce((s, e) => s + e.total_bytes, 0))}</span></div>
-          <div className="card-b" style={{ padding: 0, marginTop: 8, overflowX: 'auto' }}>
-            {isLoading ? <SkeletonRows n={3} /> : !ev.length ? (
-              <Empty title="No evidence yet" action={<button className="btn primary" onClick={() => shell.openProcessor(cs?.path)}><Boxes size={14} /> Add evidence in Case Processor</button>}>
-                Case Examiner opens cases read-only. Use Case Processor to add evidence folders and run processing; press F5 here to refresh.
-              </Empty>
+    <Page className="evd-page">
+      <PageHead title="Evidence" badge={<Badge tone="neutral" variant="outline" icon={<Lock size={11} />}>Read-only</Badge>}
+        subtitle="Sources in this case. Evidence is added and processed in Case Processor."
+        actions={<>
+          <Button variant="secondary" leadingIcon={<ShieldCheck />} disabled={!ev.length || verify.isPending} onClick={() => verify.mutate()}>Verify case integrity</Button>
+          <Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>
+        </>} />
+
+      <div className="evd-layout">
+        <div className="xs-stack">
+          <Card title="Evidence sources" action={!isLoading && ev.length ? (
+            <div className="evd-totals">
+              <StatNumber size="s" value={fmtNum(ev.length)} label="sources" labelPosition="right" />
+              <StatNumber size="s" value={fmtNum(custodians)} label="custodians" labelPosition="right" />
+              <StatNumber size="s" value={fmtNum(ev.reduce((s, e) => s + e.item_count, 0))} label="items ingested" labelPosition="right" />
+              <StatNumber size="s" value={fmtBytes(ev.reduce((s, e) => s + e.total_bytes, 0))} labelPosition="right" />
+            </div>) : undefined}>
+            {isLoading ? <SkeletonGroup><Skeleton lines={6} /></SkeletonGroup> : !ev.length ? (
+              <EmptyState icon={<HardDrive />} title="No evidence yet"
+                description="Case Examiner opens cases read-only. Use Case Processor to add evidence folders and run processing; press F5 here to refresh."
+                actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>} />
             ) : (
-              <table className="tbl">
-                <thead><tr><th>#</th><th>Label / source</th><th>Custodian</th><th>Status</th><th className="num">Items</th><th className="num">Size</th><th>Added</th><th>Manifest SHA-256</th></tr></thead>
-                <tbody>{ev.map((e) => <EvidenceRow key={e.id} e={e} />)}</tbody>
-              </table>
+              <div className="evd-rows">{ev.map((e) => <EvidenceRow key={e.id} e={e} />)}</div>
             )}
-          </div>
+          </Card>
         </div>
-        <div className="col" style={{ gap: 10 }}>
-          <div className="section-title">Background jobs</div>
-          {jobs.isLoading ? <SkeletonRows n={4} /> : !jobs.data?.length ? <div className="card"><Empty title="No jobs yet">Keyword, verify and export jobs appear here with live progress.</Empty></div> : jobs.data.map((j) => <JobCard key={j.id} j={j} casePath={cs?.path} />)}
+
+        <div className="xs-stack">
+          <Card title="Processing" subtitle="Ingest phases per evidence source, with recorded durations">
+            {jobs.isLoading ? <SkeletonGroup><Skeleton lines={5} /></SkeletonGroup> : !ingest.length
+              ? <EmptyState size="sm" title="No processing runs" description="Ingest runs from Case Processor appear here." />
+              : <IngestTree jobs={ingest} evidence={ev} />}
+          </Card>
+          <Card title="Background jobs" subtitle={`Keyword, verify and export jobs with live progress · times in ${tzLabel()}`}>
+            {jobs.isLoading ? <SkeletonGroup><Skeleton lines={4} /></SkeletonGroup> : !other.length
+              ? <EmptyState size="sm" title="No jobs yet" description="Keyword, verify and export jobs appear here with live progress." />
+              : <div className="evd-jobs">{other.map((j) => <JobRow key={j.id} j={j} casePath={cs?.path} />)}</div>}
+          </Card>
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

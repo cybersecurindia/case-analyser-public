@@ -1,5 +1,5 @@
 import type {
-  ArtifactsResponse, AuditEntry, Bucket, CaseDetail, CaseSummary, CategoryGroup, EntitiesResponse, EntityDetail,
+  ArtifactsResponse, AuditEntry, Bucket, CaseDetail, CaseInfo, FindingsSummary, HashHitsSummary, CaseSummary, CategoryGroup, EntitiesResponse, EntityDetail,
   EvidenceOptions, ExportRequest, Graph, Health, SavedFile, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
   KeywordList, KeywordMatrix, Overview, Paged, SavedSearch, SearchRequest, SearchResponse, SystemInfo, Tag, TimelineEvent,
   TimelineResponse, TreeNode,
@@ -72,6 +72,11 @@ export const api = {
   openCase: (path: string) => post<CaseSummary>('/cases/open', { path }),
   getCase: (cid: string) => get<CaseDetail>(c(cid)),
   overview: (cid: string) => get<Overview>(`${c(cid)}/overview`),
+  /** Case record: number, agency, unit… (also written by Case Processor). */
+  caseInfo: (cid: string) => get<CaseInfo>(`${c(cid)}/process/info`),
+  /** Feature bundle 1 counts for the shell (404 until the feature backend is present — callers treat that as "not available"). */
+  findingsSummary: (cid: string, significance?: string) => get<FindingsSummary>(`${c(cid)}/findings`, { significance }),
+  hashHitsSummary: (cid: string, category?: string) => get<HashHitsSummary>(`${c(cid)}/hashsets/hits`, { category, page: 1 }),
 
   // evidence & jobs
   addEvidence: (cid: string, b: { path: string; label?: string; custodian?: string; options?: EvidenceOptions }) =>
@@ -140,5 +145,5 @@ export const api = {
   // desktop: write straight to a path chosen in the native Save dialog
   saveNative: (cid: string, id: number, dst: string) => post<SavedFile>(`${c(cid)}/items/${id}/save`, { dst }),
   saveReport: (cid: string, b: { dst: string; tag_id?: number; title?: string }) => post<SavedFile>(`${c(cid)}/report/save`, b),
-  audit: (cid: string, page = 1) => get<Paged<AuditEntry>>(`${c(cid)}/audit`, { page }),
+  audit: (cid: string, page = 1, action?: string) => get<Paged<AuditEntry>>(`${c(cid)}/audit`, { page, action }),
 };

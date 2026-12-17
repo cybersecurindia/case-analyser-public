@@ -1,9 +1,9 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, HardDrive, History, Plus, ScrollText, TriangleAlert } from 'lucide-react';
-import { StatusBadge } from '../../components/ui';
 import { fmtBytes, fmtDate, fmtNum } from '../../lib/format';
+import { Button, Card, Chip, EmptyState, ListRow, TaskTree } from '../../ui';
 import type { ProcStatus } from '../api';
-import { PhaseTrack, SectionCard, fmtRate, fmtSecs } from '../bits';
+import { KV, RunBadge, STATUS_LABEL, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, type RunState } from '../bits';
 
 const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
   store_natives: (v) => (v === false ? 'index only' : 'natives copied'),
@@ -19,101 +19,107 @@ const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
   use_external_tools: (v) => (v === false ? 'no external tools' : null),
 };
 
-export default function EvidenceTab({ status, onIssues, onLog, onAdd }: {
+const evState = (status: string, js: RunState | null): RunState => js ?? (status === 'done' ? 'done' : status === 'failed' ? 'failed' : status === 'running' ? 'running' : status === 'queued' ? 'waiting' : 'unknown');
+
+export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
   status: ProcStatus; onIssues: (f: { evidence_id?: number; status?: string }) => void; onLog: (id: number | null) => void; onAdd: () => void;
+  focus?: number | null;
 }) {
-  const [open, setOpen] = useState<Record<number, boolean>>({});
+  const [open, setOpen] = useState<Record<number, boolean>>(() => (focus != null ? { [focus]: true } : {}));
+  const refs = useRef<Record<number, HTMLDivElement | null>>({});
   const jobs = new Map(status.jobs.map((j) => [j.id, j]));
+
+  useEffect(() => {
+    if (focus == null) return;
+    setOpen((o) => ({ ...o, [focus]: true }));
+    requestAnimationFrame(() => refs.current[focus]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }, [focus]);
+
   return (
-    <div className="pp-page">
-      <div className="pp-page-h">
-        <h1>Evidence & activity</h1><span className="faint">{status.evidence.length} evidence source{status.evidence.length === 1 ? '' : 's'} in this case</span>
-        <div className="grow" /><button className="btn" onClick={onAdd}><Plus size={14} /> Add evidence</button>
-      </div>
-      <SectionCard title="Evidence" icon={<HardDrive size={15} />} bodyClass="flush">
-        <table className="tbl">
-          <thead><tr>
-            <th style={{ width: 28 }} /><th>#</th><th>Evidence / source folder</th><th>Custodian</th><th>Status</th>
-            <th className="num">Items</th><th className="num">Nested</th><th className="num">Size</th><th className="num">Problems</th><th>Duration</th><th className="num">Items/s</th><th>Added</th>
-          </tr></thead>
-          <tbody>
-            {status.evidence.length === 0 && <tr><td colSpan={12} className="faint" style={{ padding: 20, textAlign: 'center' }}>No evidence yet.</td></tr>}
+    <div className="pp-stack">
+      <Card padding="md" title="Evidence" subtitle={`${status.evidence.length} evidence source${status.evidence.length === 1 ? '' : 's'} in this case — click a row for hashes, options and phases`}
+        action={<Button variant="secondary" size="sm" leadingIcon={<Plus size={14} />} onClick={onAdd}>Add evidence</Button>}>
+        {status.evidence.length === 0 ? (
+          <EmptyState icon={<HardDrive size={22} />} title="No evidence yet" actions={<Button variant="primary" leadingIcon={<Plus size={15} />} onClick={onAdd}>Add evidence</Button>} />
+        ) : (
+          <div className="pp-rows">
             {status.evidence.map((e) => {
               const j = e.job_id != null ? jobs.get(e.job_id) : undefined;
               const st = e.stats || {};
-              const problems = st.by_status ? Object.entries(st.by_status).reduce((a, [k, v]) => a + (k === 'ok' ? 0 : v), 0) : 0;
+              const problems = problemCount(st.by_status);
               const isOpen = !!open[e.id];
+              const state = evState(e.status, j ? jobState(j, status.jobs) : null);
               const opts = Object.entries(e.options || {}).map(([k, v]) => OPT_LABEL[k]?.(v)).filter(Boolean) as string[];
+              const reasons = st.by_status ? Object.entries(st.by_status).filter(([k, v]) => k !== 'ok' && v) : [];
               return (
                 <Fragment key={e.id}>
-                  <tr className="click" onClick={() => setOpen((o) => ({ ...o, [e.id]: !o[e.id] }))}>
-                    <td className="faint">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
-                    <td className="faint">{e.id}</td>
-                    <td style={{ maxWidth: 360 }}><b>{e.label}</b><div className="mono faint tiny ellipsis" title={e.source_root}>{e.source_root}</div></td>
-                    <td>{e.custodian || <span className="faint">—</span>}</td>
-                    <td><StatusBadge status={e.status} /></td>
-                    <td className="num">{fmtNum(e.item_count || st.items)}</td>
-                    <td className="num">{fmtNum(st.nested)}</td>
-                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtBytes(e.total_bytes || st.source_bytes)}</td>
-                    <td className="num">{problems ? <button className="pp-linkbtn warn" onClick={(ev) => { ev.stopPropagation(); onIssues({ evidence_id: e.id }); }}><TriangleAlert size={12} /> {fmtNum(problems)}</button> : <span className="faint">0</span>}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{fmtSecs(j?.elapsed)}</td>
-                    <td className="num">{fmtRate(j?.items_per_sec)}</td>
-                    <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(e.added_at, { seconds: false })}</td>
-                  </tr>
+                  <ListRow ref={(el) => { refs.current[e.id] = el; }} selected={isOpen} onClick={() => setOpen((o) => ({ ...o, [e.id]: !o[e.id] }))}
+                    aria-expanded={isOpen}
+                    leading={<span className="pp-chev" aria-hidden="true">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>}
+                    title={<>#{e.id} {e.label}</>}
+                    badge={<RunBadge state={state} />}
+                    metrics={[`${fmtNum(e.item_count || st.items)} items`, fmtBytes(e.total_bytes || st.source_bytes), fmtSecs(j?.elapsed)]}
+                    secondary={<span className="ui-mono pp-path" title={e.source_root}>{e.source_root}</span>}
+                    tertiary={e.custodian || <span className="ui-muted">No custodian</span>}
+                    status={`Added ${fmtDate(e.added_at, { seconds: false })}`}
+                    warning={problems ? {
+                      text: reasons.map(([k, v]) => `${STATUS_LABEL[k] || k} ${fmtNum(v)}`).join(' · '),
+                      trailing: `${fmtNum(problems)} problem item${problems === 1 ? '' : 's'}`,
+                      tone: (st.by_status?.corrupt || st.by_status?.error) ? 'alert' : 'warn',
+                    } : undefined}
+                  />
                   {isOpen && (
-                    <tr><td /><td colSpan={11}>
-                      <div className="pp-evgrid">
-                        <div className="pp-kv">
-                          <div>Added by</div><div>{e.added_by || '—'}</div>
-                          <div>Manifest SHA-256</div><div className="mono small" style={{ wordBreak: 'break-all' }}>{e.manifest_sha256 || '—'}</div>
-                          <div>Options</div><div>{opts.length ? opts.join(' · ') : 'defaults'}</div>
-                          {e.notes && <><div>Notes</div><div className="pre">{e.notes}</div></>}
-                        </div>
-                        <div className="col" style={{ gap: 8 }}>
-                          {j && <PhaseTrack phase={j.phase} status={j.status} compact />}
-                          {j && <div className="small faint">Job #{j.id} · {j.status} · {j.message || ''}</div>}
-                          {j && Object.keys(j.phases || {}).length > 0 && (
-                            <div className="small">{Object.entries(j.phases).map(([k, v]) => `${k} ${fmtSecs(v)}`).join(' · ')}</div>
-                          )}
-                          <div className="row" style={{ gap: 6 }}>
-                            {j && <button className="btn sm" onClick={() => onLog(j.id)}><ScrollText size={13} /> View log</button>}
-                            {problems > 0 && <button className="btn sm" onClick={() => onIssues({ evidence_id: e.id })}><TriangleAlert size={13} /> Problem items</button>}
-                          </div>
+                    <div className="pp-evdetail">
+                      <KV rows={[
+                        ['Added by', e.added_by || '—'],
+                        ['Manifest SHA-256', <span key="m" className="ui-mono pp-break">{e.manifest_sha256 || '—'}</span>],
+                        ['Nested items', fmtNum(st.nested)],
+                        ['Containers', fmtNum(st.containers)],
+                        ['Duplicates', fmtNum(st.duplicates)],
+                        ['Throughput', j?.items_per_sec != null ? `${fmtRate(j.items_per_sec)} items/s` : '—'],
+                        ['Options', opts.length ? <span key="o" className="pp-chips">{opts.map((x) => <Chip key={x} tone="neutral" size="sm">{x}</Chip>)}</span> : 'defaults'],
+                        ...(e.notes ? [['Notes', <span key="n" className="pp-pre">{e.notes}</span>] as [string, JSX.Element]] : []),
+                      ]} />
+                      <div className="pp-evdetail__side">
+                        {j && (
+                          <TaskTree mode="status" groups={[{
+                            id: `j${j.id}`, title: `Job #${j.id}`, icon: <History />, iconTone: 'lavender', duration: fmtSecs(j.elapsed),
+                            children: phaseNodes(j, { queuedText: 'Waiting — will start automatically' }),
+                          }]} />
+                        )}
+                        {j && <div className="ui-small ui-muted">{j.status}{j.message ? ` · ${j.message}` : ''}</div>}
+                        <div className="pp-inline">
+                          {j && <Button size="sm" variant="secondary" leadingIcon={<ScrollText size={14} />} onClick={() => onLog(j.id)}>View log</Button>}
+                          {problems > 0 && <Button size="sm" variant="secondary" leadingIcon={<TriangleAlert size={14} />} onClick={() => onIssues({ evidence_id: e.id })}>Problem items</Button>}
                         </div>
                       </div>
-                    </td></tr>
+                    </div>
                   )}
                 </Fragment>
               );
             })}
-          </tbody>
-        </table>
-      </SectionCard>
-      <SectionCard title="Processing jobs" icon={<History size={15} />} sub="newest first" className="mt" bodyClass="flush">
-        <table className="tbl">
-          <thead><tr><th>Job</th><th>Evidence</th><th>Status</th><th>Phase</th><th>Started</th><th>Finished</th><th>Duration</th><th className="num">Items/s</th><th>Message</th><th /></tr></thead>
-          <tbody>
-            {status.jobs.length === 0 && <tr><td colSpan={10} className="faint" style={{ padding: 20, textAlign: 'center' }}>No processing jobs yet.</td></tr>}
+          </div>
+        )}
+      </Card>
+
+      <Card padding="md" title="Processing jobs" subtitle="Newest first — click a job to open its log">
+        {status.jobs.length === 0 ? <div className="ui-small ui-muted">No processing jobs yet.</div> : (
+          <div className="pp-rows">
             {status.jobs.map((j) => {
               const ev = status.evidence.find((e) => e.id === j.evidence_id);
               return (
-                <tr key={j.id}>
-                  <td className="faint">#{j.id}</td>
-                  <td>{ev?.label || '—'}</td>
-                  <td><StatusBadge status={j.status} /></td>
-                  <td>{j.phase || '—'}</td>
-                  <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(j.started_at)}</td>
-                  <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDate(j.finished_at)}</td>
-                  <td>{fmtSecs(j.elapsed)}</td>
-                  <td className="num">{fmtRate(j.items_per_sec)}</td>
-                  <td className="small ellipsis" style={{ maxWidth: 300 }} title={j.message || ''}>{j.message || ''}</td>
-                  <td><button className="btn ghost sm" onClick={() => onLog(j.id)}><ScrollText size={13} /> Log</button></td>
-                </tr>
+                <ListRow key={j.id} dense onClick={() => onLog(j.id)}
+                  title={<>Job #{j.id} · {ev?.label || '—'}</>}
+                  badge={<RunBadge state={jobState(j, status.jobs)} />}
+                  metrics={[j.phase || '—', fmtSecs(j.elapsed), `${fmtRate(j.items_per_sec)} items/s`]}
+                  secondary={<span className="ui-tnum">{fmtDate(j.started_at)} → {j.finished_at ? fmtDate(j.finished_at) : 'running'}</span>}
+                  tertiary={j.message ? <span className="ui-muted" title={j.message}>{j.message}</span> : undefined}
+                />
               );
             })}
-          </tbody>
-        </table>
-      </SectionCard>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

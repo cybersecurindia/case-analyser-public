@@ -38,6 +38,12 @@ if os.path.isdir(static) and os.listdir(static):
     datas.append((static, os.path.join("analyser", "api", "static")))
 else:
     print("WARNING: analyser/api/static is empty - the UI is not built (npm run build in web/)")
+# feature data: offline gazetteer + licences, report fonts
+for f in glob.glob(os.path.join(ROOT, "analyser", "data", "*.csv")) + glob.glob(os.path.join(ROOT, "analyser", "data", "*.txt")):
+    datas.append((f, os.path.join("analyser", "data")))
+_fonts = os.path.join(ROOT, "analyser", "features", "report_render", "fonts")
+if os.path.isdir(_fonts):
+    datas.append((_fonts, os.path.join("analyser", "features", "report_render", "fonts")))
 for f in glob.glob(os.path.join(ROOT, "demo", "*.txt")) + glob.glob(os.path.join(ROOT, "demo", "*.md")):
     datas.append((f, "demo"))
 
@@ -58,7 +64,7 @@ hiddenimports += collect_submodules("demo")
 
 # packages with data files / lazily imported submodules
 for pkg in ("pypdfium2", "pypdfium2_raw", "extract_msg", "RTFDE", "fpdf", "py7zr", "compressed_rtf", "msoffcrypto",
-            "olefile", "tzlocal", "ebcdic"):
+            "olefile", "tzlocal", "ebcdic", "reportlab", "docx", "uharfbuzz"):
     try:
         d, b, h = collect_all(pkg)
     except Exception as e:  # noqa: BLE001 - optional package missing in this environment

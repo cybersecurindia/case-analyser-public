@@ -4,39 +4,49 @@ import { useQuery } from '@tanstack/react-query';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
-import { Crosshair, Maximize2, Network, X, Mail, MessageSquare } from 'lucide-react';
+import { Crosshair, Mail, Maximize2, MessageSquare, Network, Search, Share2 } from 'lucide-react';
 import { api } from '../api/client';
 import type { GraphEdge, GraphNode } from '../api/types';
 import { fmtDate, fmtNum } from '../lib/format';
 import { qk, useCaseId } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
-import { Empty, Pager, SkeletonRows } from '../components/ui';
 import { SEP, useContextMenu } from '../components/Menu';
 import { copyItem, useItemMenu } from '../examine/itemMenu';
 import { useTip } from '../components/charts';
+import {
+  Avatar, AvatarStack, Badge, Button, Card, Chip, EmptyState, IconButton, ListRow, PillTabs, RowList, Skeleton, SkeletonGroup,
+  StatNumber, avatarSlot, initials,
+} from '../ui';
+import { Page, PageHead, Pager, SectionLabel } from './screenKit';
+import './Communications.css';
 
-type N = GraphNode & SimulationNodeDatum & { r: number };
+/** Graph node as returned by /graph (identity-resolved; `aliases` = the person's other identifiers). */
+type GNode = GraphNode & { aliases?: string[] };
+type N = GNode & SimulationNodeDatum & { r: number };
 type E = Omit<GraphEdge, 'source' | 'target'> & SimulationLinkDatum<N> & { source: N; target: N };
 
-const TYPE_COLOR: Record<string, string> = { email: 'var(--s1)', phone: 'var(--s3)', name: 'var(--s7)' };
 const W = 1200, H = 800;
+const TYPE_LABEL: Record<string, string> = { email: 'E-mail address', phone: 'Phone number', name: 'Name / handle' };
+const CHANNEL_LABEL: Record<string, string> = { email: 'E-mail', chat: 'Chat', call: 'Calls', sms: 'SMS' };
 
-function layout(nodes: GraphNode[], edges: GraphEdge[]) {
+function layout(nodes: GNode[], edges: GraphEdge[]) {
   const maxC = Math.max(1, ...nodes.map((n) => n.count));
-  const ns: N[] = nodes.map((n) => ({ ...n, r: 5 + Math.sqrt(n.count / maxC) * 22 }));
+  const ns: N[] = nodes.map((n) => ({ ...n, r: 11 + Math.sqrt(n.count / maxC) * 30 }));
   const byId = new Map(ns.map((n) => [n.id, n]));
   const es = edges.filter((e) => byId.has(e.source) && byId.has(e.target)).map((e) => ({ ...e, source: byId.get(e.source)!, target: byId.get(e.target)! })) as E[];
   const maxW = Math.max(1, ...es.map((e) => e.weight));
   const sim = forceSimulation<N>(ns)
-    .force('link', forceLink<N, E>(es).id((d) => d.id).distance((e) => 90 + 120 * (1 - e.weight / maxW)).strength(0.6))
-    .force('charge', forceManyBody<N>().strength((d) => -180 - d.r * 14))
-    .force('collide', forceCollide<N>().radius((d) => d.r + 6))
+    .force('link', forceLink<N, E>(es).id((d) => d.id).distance((e) => 100 + 120 * (1 - e.weight / maxW)).strength(0.6))
+    .force('charge', forceManyBody<N>().strength((d) => -200 - d.r * 14))
+    .force('collide', forceCollide<N>().radius((d) => d.r + 10))
     .force('center', forceCenter(W / 2, H / 2))
     .force('x', forceX(W / 2).strength(0.04)).force('y', forceY(H / 2).strength(0.06))
     .stop();
   for (let i = 0; i < 320; i++) sim.tick();
   return { ns, es, maxW };
 }
+
+const people = (...ns: GraphNode[]) => ns.map((n) => ({ name: n.label, seed: n.id }));
 
 function MessagesPanel({ a, b, onClose }: { a: GraphNode; b: GraphNode; onClose: () => void }) {
   const cid = useCaseId();
@@ -45,33 +55,30 @@ function MessagesPanel({ a, b, onClose }: { a: GraphNode; b: GraphNode; onClose:
   useEffect(() => setPage(1), [a.id, b.id]);
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'graph-msgs', a.id, b.id, page), queryFn: () => api.graphMessages(cid, a.id, b.id, page) });
   const itemMenu = useItemMenu();
+  const who = (id: string) => (id === a.id ? a.label : id === b.id ? b.label : id);
   return (
-    <div>
-      <div className="dp-h" style={{ paddingBottom: 12 }}>
-        <div className="row"><b className="grow">Messages between</b><button className="btn ghost sm icon" onClick={onClose} aria-label="Close"><X size={14} /></button></div>
-        <div className="small" style={{ marginTop: 6 }}><b>{a.label}</b> <span className="faint mono">{a.id !== a.label ? a.id : ''}</span></div>
-        <div className="faint small">⇄</div>
-        <div className="small"><b>{b.label}</b> <span className="faint mono">{b.id !== b.label ? b.id : ''}</span></div>
-        <div className="faint small" style={{ marginTop: 6 }}>{fmtNum(data?.total ?? 0)} messages</div>
+    <Card className="comms-panel" eyebrow="Messages between" title={<span className="comms-pair"><AvatarStack size="sm" people={people(a, b)} label="Parties" />{a.label} ⇄ {b.label}</span>}
+      subtitle={<span className="ui-tnum">{isLoading ? '…' : `${fmtNum(data?.total ?? 0)} message${data?.total === 1 ? '' : 's'}`}</span>}
+      action={<IconButton glyph="close" label="Close messages" size="sm" onClick={onClose} />}>
+      <div className="comms-ids">
+        <span className="ui-mono" title={a.id}>{a.id}</span>
+        <span className="ui-mono" title={b.id}>{b.id}</span>
       </div>
-      {isLoading ? <SkeletonRows /> : (
-        <div className="mini-list">
-          {(data?.items || []).map((m, i) => (
-            <div key={i} className="mini-item" style={{ alignItems: 'flex-start' }} onClick={() => m.item_id && nav(analyseHref(cid, { filters: { ids: [m.item_id] }, item: m.item_id }))}
-              onContextMenu={(e) => { if (m.item_id) itemMenu(e, { id: m.item_id, name: m.title || `Item ${m.item_id}` }); }}
-              title={m.item_id ? 'Open source item in Analyse' : undefined}>
-              {m.channel === 'email' ? <Mail size={13} color="var(--s1)" style={{ marginTop: 2 }} /> : <MessageSquare size={13} color="var(--s3)" style={{ marginTop: 2 }} />}
-              <div className="grow">
-                <div className="row small"><b className="ellipsis">{m.sender === a.id ? a.label : m.sender === b.id ? b.label : m.sender}</b><span className="faint">→</span><span className="ellipsis muted">{m.recipient === a.id ? a.label : m.recipient === b.id ? b.label : m.recipient}</span></div>
-                <div className="ellipsis">{m.title || <span className="faint">(no text)</span>}</div>
-                <div className="faint tiny">{fmtDate(m.ts)} · {m.channel}</div>
-              </div>
-            </div>
+      {isLoading ? <SkeletonGroup><Skeleton lines={6} /></SkeletonGroup> : !data?.items.length ? <EmptyState size="sm" title="No messages" /> : (
+        <RowList aria-label="Messages" className="comms-msgs">
+          {data.items.map((m, i) => (
+            <ListRow key={i} dense className="comms-msg"
+              leading={<span className={`comms-chan comms-chan--${m.channel === 'email' ? 'email' : 'chat'}`} aria-hidden="true">{m.channel === 'email' ? <Mail size={14} /> : <MessageSquare size={14} />}</span>}
+              title={m.title || <span className="xs-muted">(no text)</span>}
+              secondary={<>{who(m.sender)} <span aria-label="to">→</span> {who(m.recipient)}</>}
+              tertiary={<span className="ui-tnum">{fmtDate(m.ts)} · {m.channel}</span>}
+              onClick={() => { if (m.item_id) nav(analyseHref(cid, { filters: { ids: [m.item_id] }, item: m.item_id })); }}
+              onContextMenu={(e) => { if (m.item_id) itemMenu(e, { id: m.item_id, name: m.title || `Item ${m.item_id}` }); }} />
           ))}
-        </div>
+        </RowList>
       )}
-      {data && data.total > 100 && <div style={{ padding: '0 12px' }}><Pager page={page} pageSize={100} total={data.total} onPage={setPage} /></div>}
-    </div>
+      {data && data.total > 100 && <Pager page={page} pageSize={100} total={data.total} onPage={setPage} />}
+    </Card>
   );
 }
 
@@ -96,8 +103,8 @@ export default function Communications() {
     queryFn: () => api.graph(cid, { channel: channel || undefined, min_weight: minW, limit: 150, focus: focus || undefined }),
     placeholderData: (p) => p,
   });
-  const lay = useMemo(() => (data ? layout(data.nodes, data.edges) : null), [data]);
-  const channels = useMemo(() => [...new Set((data?.edges || []).flatMap((e) => e.channels))].sort(), [data]);
+  const lay = useMemo(() => (data ? layout(data.nodes as GNode[], data.edges) : null), [data]);
+  const channels = useMemo(() => [...new Set(['email', 'chat', 'call', 'sms', ...(data?.edges || []).flatMap((e) => e.channels)])].sort(), [data]);
   const neighbours = useMemo(() => {
     const m = new Map<string, Set<string>>();
     lay?.es.forEach((e) => {
@@ -117,7 +124,7 @@ export default function Communications() {
   const fit = () => {
     if (!lay || !svgRef.current || !zoomRef.current || !lay.ns.length) return;
     const xs = lay.ns.map((n) => n.x!), ys = lay.ns.map((n) => n.y!);
-    const [x0, x1, y0, y1] = [Math.min(...xs) - 60, Math.max(...xs) + 60, Math.min(...ys) - 60, Math.max(...ys) + 60];
+    const [x0, x1, y0, y1] = [Math.min(...xs) - 70, Math.max(...xs) + 70, Math.min(...ys) - 70, Math.max(...ys) + 70];
     const k = Math.min(W / (x1 - x0), H / (y1 - y0), 2);
     select(svgRef.current).call(zoomRef.current.transform, zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
   };
@@ -129,11 +136,13 @@ export default function Communications() {
   const nodeById = (id: string) => lay?.ns.find((n) => n.id === id);
   const selNode = nodeSel ? nodeById(nodeSel) : null;
   const partyQuery = (n: GraphNode) => (n.type === 'email' ? `from:${n.id} OR to:${n.id}` : `"${n.id.replace(/"/g, '')}"`);
+  const connectionsHref = (n: GraphNode) => `/cases/${encodeURIComponent(cid)}/connections?identity=${encodeURIComponent(n.id)}`;
   const nodeMenu = (e: React.MouseEvent, n: GraphNode) => {
     setNodeSel(n.id); setEdgeSel(null);
     ctx(e, [
       { label: 'Focus ego network', onClick: () => setParam('focus', n.id) },
       ...(focus ? [{ label: 'Clear focus', onClick: () => setParam('focus', '') }] : []),
+      { label: 'Show connections', onClick: () => nav(connectionsHref(n)) },
       { label: n.type === 'email' ? 'Show messages from / to this address' : 'Search items for this party', onClick: () => nav(analyseHref(cid, { q: partyQuery(n) })) },
       SEP,
       { label: 'Copy', submenu: [copyItem('Identifier', () => n.id), copyItem('Label', () => n.label)] },
@@ -149,119 +158,170 @@ export default function Communications() {
       { label: 'Copy', submenu: [copyItem('Parties', () => `${ed.source.id} <-> ${ed.target.id}`)] },
     ]);
   };
+  const totalMsgs = (lay?.es || []).reduce((s, e) => s + e.weight, 0);
+  const strongest = (lay?.es || []).slice().sort((a, b) => b.weight - a.weight).slice(0, 8);
+  const topParties = (lay?.ns || []).slice().sort((a, b) => b.count - a.count).slice(0, 6);
+  const edgeA = edgeSel ? nodeById(edgeSel[0]) : null;
+  const edgeB = edgeSel ? nodeById(edgeSel[1]) : null;
 
   return (
-    <div className="graph-wrap">
-      <div className="graph-canvas">
-        <div className="graph-toolbar">
-          <Network size={14} color="var(--accent)" />
-          <select className="select" style={{ height: 26 }} value={channel} onChange={(e) => setParam('channel', e.target.value)} aria-label="Channel">
-            <option value="">All channels</option>
-            {[...new Set(['email', 'chat', 'call', 'sms', ...channels])].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <label className="row small muted" style={{ gap: 6 }}>Min messages
-            <input type="range" min={1} max={Math.max(10, lay?.maxW ?? 10)} value={minW} onChange={(e) => setMinW(Number(e.target.value))} />
-            <b style={{ color: 'var(--text)', width: 22 }}>{minW}</b>
-          </label>
-          {focus && <span className="chip"><span className="k">Focus</span>{nodeById(focus)?.label ?? focus}<button onClick={() => setParam('focus', '')} aria-label="Clear focus"><X size={12} /></button></span>}
-          <button className="btn sm icon" title="Fit to screen" onClick={fit}><Maximize2 size={13} /></button>
-        </div>
-        <div className="legend" style={{ position: 'absolute', bottom: 12, left: 12, background: 'var(--panel)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', zIndex: 2 }}>
-          <span className="li"><span className="sw" style={{ background: TYPE_COLOR.email, borderRadius: 5 }} />Email address</span>
-          <span className="li"><span className="sw" style={{ background: TYPE_COLOR.phone, borderRadius: 5 }} />Phone</span>
-          <span className="li"><span className="sw" style={{ background: TYPE_COLOR.name, borderRadius: 5 }} />Name</span>
-          <span className="li"><span className="sw" style={{ border: '2px solid var(--text)', background: 'transparent', borderRadius: 5 }} />Custodian</span>
-          <span className="faint">· size = messages · click edge for messages</span>
-        </div>
-        {isLoading && !lay ? <div style={{ padding: 80 }}><SkeletonRows /></div> : !lay?.ns.length ? (
-          <Empty icon={<Network size={22} />} title="No communications">No email or chat traffic matches these filters. Lower the minimum message count or clear the focus.</Empty>
-        ) : (
-          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" onClick={(e) => { if (e.target === svgRef.current) { setNodeSel(null); setEdgeSel(null); } }}>
-            <g ref={gRef}>
-              {lay.es.map((e) => {
-                const lit = !active || e.source.id === active || e.target.id === active;
-                const sel = edgeSel && ((edgeSel[0] === e.source.id && edgeSel[1] === e.target.id) || (edgeSel[1] === e.source.id && edgeSel[0] === e.target.id));
-                return (
-                  <g key={`${e.source.id}|${e.target.id}`} style={{ cursor: 'pointer' }}
-                    onClick={(ev) => { ev.stopPropagation(); setEdgeSel([e.source.id, e.target.id]); }}
-                    onContextMenu={(ev) => { hide(); edgeMenu(ev, e); }}
-                    onMouseMove={(ev) => show(ev, <><b>{e.source.label}</b> ⇄ <b>{e.target.label}</b><div className="muted">{fmtNum(e.weight)} messages · {e.channels.join(', ')}</div><div className="faint">{fmtDate(e.first, { seconds: false })} → {fmtDate(e.last, { seconds: false })}</div></>)}
-                    onMouseLeave={hide}>
-                    <line x1={e.source.x} y1={e.source.y} x2={e.target.x} y2={e.target.y} stroke="transparent" strokeWidth={12} />
-                    <line x1={e.source.x} y1={e.source.y} x2={e.target.x} y2={e.target.y}
-                      stroke={sel ? 'var(--accent)' : 'var(--text-3)'} strokeOpacity={sel ? 1 : lit ? 0.55 : 0.08}
-                      strokeWidth={1 + (e.weight / lay.maxW) * 9} strokeLinecap="round" />
-                  </g>
-                );
-              })}
-              {lay.ns.map((n) => {
-                const lit = isLit(n.id);
-                return (
-                  <g key={n.id} transform={`translate(${n.x},${n.y})`} style={{ cursor: 'pointer', opacity: lit ? 1 : 0.15, transition: 'opacity .15s' }}
-                    onMouseEnter={() => setHover(n.id)} onMouseLeave={() => { setHover(null); hide(); }}
-                    onMouseMove={(ev) => show(ev, <><b>{n.label}</b>{n.label !== n.id && <div className="mono faint">{n.id}</div>}<div className="muted">{fmtNum(n.count)} messages · {neighbours.get(n.id)?.size ?? 0} contacts</div></>)}
-                    onClick={(ev) => { ev.stopPropagation(); setNodeSel(n.id); setEdgeSel(null); }}
-                    onContextMenu={(ev) => { hide(); nodeMenu(ev, n); }}
-                    onDoubleClick={(ev) => { ev.stopPropagation(); setParam('focus', n.id); }}>
-                    <circle r={n.r + 2} fill="var(--bg)" />
-                    <circle r={n.r} fill={TYPE_COLOR[n.type] ?? 'var(--s8)'} fillOpacity={0.9}
-                      stroke={n.custodian_owner ? 'var(--text)' : nodeSel === n.id ? 'var(--accent)' : 'none'} strokeWidth={n.custodian_owner || nodeSel === n.id ? 3 : 0} />
-                    {(n.r > 11 || lit && active) && <text y={n.r + 14} textAnchor="middle" fontSize={12} fill="var(--text)" style={{ paintOrder: 'stroke', stroke: 'var(--bg)', strokeWidth: 3, pointerEvents: 'none' }}>{n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label}</text>}
-                  </g>
-                );
-              })}
-            </g>
-          </svg>
-        )}
-        {tipNode}
-      </div>
-      <aside className="graph-side">
-        {edgeSel && nodeById(edgeSel[0]) && nodeById(edgeSel[1]) ? (
-          <MessagesPanel a={nodeById(edgeSel[0])!} b={nodeById(edgeSel[1])!} onClose={() => setEdgeSel(null)} />
-        ) : selNode ? (
-          <div>
-            <div className="dp-h" style={{ paddingBottom: 12 }}>
-              <div className="row"><span className="dot" style={{ background: TYPE_COLOR[selNode.type], width: 10, height: 10 }} /><b className="grow">{selNode.label}</b><button className="btn ghost sm icon" onClick={() => setNodeSel(null)} aria-label="Close"><X size={14} /></button></div>
-              <div className="mono faint small" style={{ marginTop: 4 }}>{selNode.id}</div>
-              <div className="row" style={{ marginTop: 10, gap: 6 }}>
-                <button className="btn sm primary" onClick={() => setParam('focus', selNode.id)}><Crosshair size={13} /> Focus ego network</button>
-                {selNode.type === 'email' && <button className="btn sm" onClick={() => nav(analyseHref(cid, { q: `from:${selNode.id} OR to:${selNode.id}` }))}>Items</button>}
-              </div>
-            </div>
-            <div className="kv-sec section-title">Contacts ({neighbours.get(selNode.id)?.size ?? 0})</div>
-            <div className="mini-list">
-              {lay!.es.filter((e) => e.source.id === selNode.id || e.target.id === selNode.id).sort((a, b) => b.weight - a.weight).map((e) => {
-                const o = e.source.id === selNode.id ? e.target : e.source;
-                return (
-                  <div key={o.id} className="mini-item" onClick={() => setEdgeSel([selNode.id, o.id])} onContextMenu={(ev) => nodeMenu(ev, o)}>
-                    <span className="dot" style={{ background: TYPE_COLOR[o.type] }} />
-                    <span className="grow ellipsis">{o.label}</span>
-                    <span className="badge">{fmtNum(e.weight)}</span>
+    <Page fill className="comms-page">
+      <PageHead title="Communications"
+        subtitle="Parties from e-mail headers and chat messages, merged per person. Hover a party to light its contacts, click a line to read the messages, double-click to focus." />
+      <div className="comms-layout">
+        <Card padding="none" className="comms-graph graph-canvas" aria-label="Communication network">
+          <div className="comms-toolbar">
+            <Network size={16} className="comms-toolbar__icon" aria-hidden="true" />
+            <PillTabs aria-label="Channel" size="sm" value={channel || 'all'} onChange={(id) => setParam('channel', id === 'all' ? '' : id)}
+              items={[{ id: 'all', label: 'All channels' }, ...channels.map((c) => ({ id: c, label: CHANNEL_LABEL[c] ?? c }))]} />
+            <label className="comms-slider">
+              <span>Min messages</span>
+              <input type="range" min={1} max={Math.max(10, lay?.maxW ?? 10)} value={minW} onChange={(e) => setMinW(Number(e.target.value))} aria-label="Minimum messages per link" />
+              <b className="ui-tnum">{minW}</b>
+            </label>
+            {focus && <Chip tone="lavender" size="sm" onRemove={() => setParam('focus', '')} removeLabel="Clear focus">Focus: {nodeById(focus)?.label ?? focus}</Chip>}
+            <IconButton label="Fit to screen" size="sm" variant="card" icon={<Maximize2 size={15} strokeWidth={1.75} />} onClick={fit} />
+          </div>
+          {isLoading && !lay ? <div className="comms-empty"><SkeletonGroup><Skeleton variant="circle" width={120} height={120} /></SkeletonGroup></div> : !lay?.ns.length ? (
+            <div className="comms-empty"><EmptyState icon={<Network />} title="No communications" description="No e-mail or chat traffic matches these filters. Lower the minimum message count or clear the focus." /></div>
+          ) : (
+            <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="comms-svg"
+              onClick={(e) => { if (e.target === svgRef.current) { setNodeSel(null); setEdgeSel(null); } }}>
+              <g ref={gRef}>
+                {lay.es.map((e) => {
+                  const touches = !!active && (e.source.id === active || e.target.id === active);
+                  const sel = edgeSel && ((edgeSel[0] === e.source.id && edgeSel[1] === e.target.id) || (edgeSel[1] === e.source.id && edgeSel[0] === e.target.id));
+                  const cls = sel ? 'comms-edge is-selected' : touches ? 'comms-edge is-lit' : active ? 'comms-edge is-dim' : 'comms-edge';
+                  return (
+                    <g key={`${e.source.id}|${e.target.id}`} className={cls}
+                      onClick={(ev) => { ev.stopPropagation(); setEdgeSel([e.source.id, e.target.id]); setNodeSel(null); }}
+                      onContextMenu={(ev) => { hide(); edgeMenu(ev, e); }}
+                      onMouseMove={(ev) => show(ev, <><b>{e.source.label}</b> ⇄ <b>{e.target.label}</b><div className="xs-tip__sub">{fmtNum(e.weight)} messages · {e.channels.join(', ')}</div><div className="xs-tip__sub">{fmtDate(e.first, { seconds: false })} → {fmtDate(e.last, { seconds: false })}</div></>)}
+                      onMouseLeave={hide}>
+                      <line x1={e.source.x} y1={e.source.y} x2={e.target.x} y2={e.target.y} className="comms-edge__hit" />
+                      <line x1={e.source.x} y1={e.source.y} x2={e.target.x} y2={e.target.y} className="comms-edge__line" strokeWidth={1.25 + (e.weight / lay.maxW) * 8} />
+                    </g>
+                  );
+                })}
+                {lay.ns.map((n) => {
+                  const lit = isLit(n.id);
+                  const slot = avatarSlot(n.id);
+                  const selected = nodeSel === n.id || (!!edgeSel && edgeSel.includes(n.id));
+                  const showLabel = n.r > 18 || (lit && !!active) || selected;
+                  return (
+                    <g key={n.id} transform={`translate(${n.x},${n.y})`} className={`comms-node${lit ? '' : ' is-dim'}${selected ? ' is-selected' : ''}`}
+                      onMouseEnter={() => setHover(n.id)} onMouseLeave={() => { setHover(null); hide(); }}
+                      onMouseMove={(ev) => show(ev, <><b>{n.label}</b>{n.label !== n.id && <div className="ui-mono xs-tip__sub">{n.id}</div>}<div className="xs-tip__sub">{fmtNum(n.count)} messages · {neighbours.get(n.id)?.size ?? 0} contacts{n.aliases?.length ? ` · ${n.aliases.length} alias${n.aliases.length === 1 ? '' : 'es'}` : ''}</div>{n.custodian_owner && <div className="xs-tip__sub">Custodian (device / mailbox owner)</div>}</>)}
+                      onClick={(ev) => { ev.stopPropagation(); setNodeSel(n.id); setEdgeSel(null); }}
+                      onContextMenu={(ev) => { hide(); nodeMenu(ev, n); }}
+                      onDoubleClick={(ev) => { ev.stopPropagation(); setParam('focus', n.id); }}>
+                      <circle r={n.r + 9} className="comms-node__halo" />
+                      <circle r={n.r} className="comms-node__disc" fill={`var(--av-${slot}-bg)`} stroke={`var(--av-${slot}-fg)`} />
+                      {n.custodian_owner && <circle r={n.r + 3.5} className="comms-node__owner" />}
+                      {n.r >= 13 && <text className="comms-node__initials" fill={`var(--av-${slot}-fg)`} fontSize={Math.max(11, Math.min(22, n.r * 0.7))} dy="0.35em" textAnchor="middle">{initials(n.label)}</text>}
+                      {showLabel && <text y={n.r + 22} textAnchor="middle" className="comms-node__label">{n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label}</text>}
+                    </g>
+                  );
+                })}
+              </g>
+            </svg>
+          )}
+          <div className="comms-legend" aria-label="Legend">
+            <span><i className="comms-lg comms-lg--owner" />Custodian</span>
+            <span><i className="comms-lg comms-lg--sel" />Selected</span>
+            <span><i className="comms-lg comms-lg--edge" />Line width = messages</span>
+            <span className="xs-muted">Circle size = messages · colours identify people</span>
+          </div>
+          {tipNode}
+        </Card>
+
+        <aside className="comms-side ui-scroll" aria-label="Details">
+          {edgeSel && edgeA && edgeB ? (
+            <MessagesPanel a={edgeA} b={edgeB} onClose={() => setEdgeSel(null)} />
+          ) : selNode ? (
+            <>
+              <Card className="comms-panel comms-person"
+                action={<IconButton glyph="close" label="Close details" size="sm" onClick={() => setNodeSel(null)} />}>
+                <div className="comms-person__head">
+                  <Avatar name={selNode.label} seed={selNode.id} size={56} />
+                  <div className="comms-person__titles">
+                    <h2 className="ui-title comms-person__name">{selNode.label}</h2>
+                    <span className="ui-mono comms-person__id" title={selNode.id}>{selNode.id}</span>
+                    <span className="comms-person__badges">
+                      <Badge size="sm" tone="neutral" variant="soft">{TYPE_LABEL[selNode.type] ?? selNode.type}</Badge>
+                      {selNode.custodian_owner && <Badge size="sm" tone="dark">Custodian</Badge>}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div style={{ padding: 16 }}>
-            <div className="section-title" style={{ marginBottom: 8 }}>Communication network</div>
-            <div className="muted small" style={{ marginBottom: 12 }}>Parties from email headers and chat messages. Hover to highlight a party's contacts, click a party for details, double-click to focus its ego network, click a line to read the messages.</div>
-            <div className="kv" style={{ border: '1px solid var(--border)', borderRadius: 8 }}>
-              <div>Parties</div><div>{fmtNum(lay?.ns.length ?? 0)}</div>
-              <div>Links</div><div>{fmtNum(lay?.es.length ?? 0)}</div>
-              <div>Messages</div><div>{fmtNum((lay?.es || []).reduce((s, e) => s + e.weight, 0))}</div>
-            </div>
-            <div className="section-title" style={{ margin: '16px 0 6px' }}>Strongest links</div>
-            <div className="mini-list" style={{ margin: '0 -16px' }}>
-              {(lay?.es || []).slice().sort((a, b) => b.weight - a.weight).slice(0, 10).map((e) => (
-                <div key={`${e.source.id}|${e.target.id}`} className="mini-item" onClick={() => setEdgeSel([e.source.id, e.target.id])}>
-                  <span className="grow ellipsis small">{e.source.label} ⇄ {e.target.label}</span><span className="badge">{fmtNum(e.weight)}</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </aside>
-    </div>
+                <div className="comms-person__stats">
+                  <StatNumber size="m" value={fmtNum(selNode.count)} label="messages" />
+                  <StatNumber size="m" value={fmtNum(neighbours.get(selNode.id)?.size ?? 0)} label="contacts" />
+                </div>
+                {!!selNode.aliases?.length && (
+                  <div className="comms-aliases">
+                    <SectionLabel>Also known as ({selNode.aliases.length})</SectionLabel>
+                    <div className="comms-aliases__chips">{selNode.aliases.map((a) => <Chip key={a} tone="neutral" size="sm" title={a}>{a}</Chip>)}</div>
+                  </div>
+                )}
+                <div className="comms-actions">
+                  <Button size="sm" variant="primary" leadingIcon={<Crosshair />} onClick={() => setParam('focus', selNode.id)}>Focus ego network</Button>
+                  <Button size="sm" variant="secondary" leadingIcon={<Share2 />} onClick={() => nav(connectionsHref(selNode))}>Show connections</Button>
+                  <Button size="sm" variant="secondary" leadingIcon={<Search />} onClick={() => nav(analyseHref(cid, { q: partyQuery(selNode) }))}>Items</Button>
+                </div>
+              </Card>
+              <Card className="comms-panel" title="Contacts" subtitle={`${fmtNum(neighbours.get(selNode.id)?.size ?? 0)} parties, strongest first`}>
+                <RowList aria-label="Contacts" className="comms-list">
+                  {lay!.es.filter((e) => e.source.id === selNode.id || e.target.id === selNode.id).sort((a, b) => b.weight - a.weight).map((e) => {
+                    const o = e.source.id === selNode.id ? e.target : e.source;
+                    return (
+                      <ListRow key={o.id} dense leading={<Avatar name={o.label} seed={o.id} size="sm" />} title={o.label}
+                        secondary={<span className="ui-ellipsis">{e.channels.join(', ')} · {fmtDate(e.last, { seconds: false })}</span>}
+                        metrics={[<Badge key="n" tone="lavender" variant="soft" size="sm" caps={false}>{fmtNum(e.weight)}</Badge>]}
+                        onClick={() => setEdgeSel([selNode.id, o.id])} onContextMenu={(ev) => nodeMenu(ev, o)} />
+                    );
+                  })}
+                </RowList>
+              </Card>
+            </>
+          ) : (
+            <>
+              <Card className="comms-panel" title="Network" subtitle={focus ? `Ego network of ${nodeById(focus)?.label ?? focus}` : channel ? `${channel} only` : 'All channels'}>
+                <div className="comms-stats">
+                  <StatNumber size="l" value={fmtNum(lay?.ns.length ?? 0)} label="parties" />
+                  <StatNumber size="l" value={fmtNum(lay?.es.length ?? 0)} label="links" />
+                  <StatNumber size="l" value={fmtNum(totalMsgs)} label="messages" />
+                </div>
+              </Card>
+              <Card className="comms-panel" title="Strongest links" subtitle="Click to read the messages">
+                {!strongest.length ? <EmptyState size="sm" title="No links" /> : (
+                  <RowList aria-label="Strongest links" className="comms-list">
+                    {strongest.map((e) => (
+                      <ListRow key={`${e.source.id}|${e.target.id}`} dense
+                        leading={<AvatarStack size="sm" people={people(e.source, e.target)} label={`${e.source.label} and ${e.target.label}`} />}
+                        title={<span className="ui-ellipsis">{e.source.label} ⇄ {e.target.label}</span>}
+                        secondary={<span className="ui-ellipsis">{e.channels.join(', ')} · {fmtDate(e.first, { seconds: false }).slice(0, 10)} → {fmtDate(e.last, { seconds: false }).slice(0, 10)}</span>}
+                        metrics={[<Badge key="n" tone="lavender" variant="soft" size="sm" caps={false}>{fmtNum(e.weight)}</Badge>]}
+                        onClick={() => { setEdgeSel([e.source.id, e.target.id]); setNodeSel(null); }}
+                        onContextMenu={(ev) => edgeMenu(ev, e)} />
+                    ))}
+                  </RowList>
+                )}
+              </Card>
+              <Card className="comms-panel" title="Most active parties">
+                <RowList aria-label="Most active parties" className="comms-list">
+                  {topParties.map((n) => (
+                    <ListRow key={n.id} dense leading={<Avatar name={n.label} seed={n.id} size="sm" />}
+                      title={n.label} badge={n.custodian_owner ? <Badge size="sm" tone="dark">Custodian</Badge> : undefined}
+                      secondary={<span className="ui-mono ui-ellipsis">{n.id}</span>}
+                      metrics={[<span key="n" className="ui-tnum">{fmtNum(n.count)} msgs</span>]}
+                      onClick={() => { setNodeSel(n.id); setEdgeSel(null); }} onContextMenu={(ev) => nodeMenu(ev, n)} />
+                  ))}
+                </RowList>
+              </Card>
+            </>
+          )}
+        </aside>
+      </div>
+    </Page>
   );
 }

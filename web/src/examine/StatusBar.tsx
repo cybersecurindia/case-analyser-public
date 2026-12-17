@@ -13,14 +13,14 @@ import { useShell } from './shell';
 function JobStatus({ jobs, cid }: { jobs: Job[]; cid: string }) {
   const nav = useNavigate();
   const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
-  if (!running.length) return <span className="sb-item faint" title="No background jobs">Ready</span>;
+  if (!running.length) return <span className="sb-item" title="No background jobs"><span className="sb-ready" aria-hidden="true" />Ready</span>;
   const j = running[0];
   return (
     <button className="sb-item sb-btn" onClick={() => nav(`/cases/${encodeURIComponent(cid)}/evidence`)} title={`${running.length} background job(s) — click for details`}>
-      <LoaderCircle size={12} className="spin" color="var(--accent)" />
+      <LoaderCircle size={12} className="spin" />
       <span style={{ textTransform: 'capitalize' }}>{j.kind}</span>
       <span className="sb-prog"><span style={{ width: `${j.total ? pct(j.done, j.total) : 30}%` }} className={j.total ? '' : 'indet'} /></span>
-      <span className="faint">{j.total ? `${Math.round(pct(j.done, j.total))}%` : j.phase || 'queued'}{running.length > 1 ? ` +${running.length - 1}` : ''}</span>
+      <span>{j.total ? `${Math.round(pct(j.done, j.total))}%` : j.phase || 'queued'}{running.length > 1 ? ` +${running.length - 1}` : ''}</span>
     </button>
   );
 }
@@ -42,15 +42,15 @@ export function StatusBar({ caseInfo, jobs }: { caseInfo?: CaseDetail; jobs?: Jo
           <span className="sb-item sb-case" title={caseInfo.path || caseInfo.id}
             onContextMenu={(e) => ctx(e, [copyItem('Copy case path', () => caseInfo.path), ...(status === 'desktop' && caseInfo.path ? [{ label: 'Show case folder', onClick: () => { bridge()?.reveal(caseInfo.path!); } }] : [])])}>
             <Briefcase size={12} /> <b>{caseInfo.name}</b>
-            {caseInfo.path && <span className="faint mono ellipsis sb-path">{caseInfo.path}</span>}
+            {caseInfo.path && <span className="mono ellipsis sb-path">{caseInfo.path}</span>}
           </span>
           <span className="sb-item" title="Indexed items in the case"><Files size={12} /> {fmtNum(caseInfo.items)} items</span>
           {stats && stats.results != null && <span className="sb-item" title="Items matching the current view">{fmtNum(stats.results)} shown</span>}
-          {stats && <span className={`sb-item ${stats.filters ? '' : 'faint'}`} title="Active filters"><Filter size={12} /> {stats.filters} filter{stats.filters === 1 ? '' : 's'}</span>}
-          <span className={`sb-item ${sel ? '' : 'faint'}`} title="Checked items"><CheckSquare size={12} /> {fmtNum(sel)} selected</span>
+          {stats && <span className={`sb-item ${stats.filters ? 'sb-on' : ''}`} title="Active filters"><Filter size={12} /> {stats.filters} filter{stats.filters === 1 ? '' : 's'}</span>}
+          <span className={`sb-item ${sel ? 'sb-on' : ''}`} title="Checked items"><CheckSquare size={12} /> {fmtNum(sel)} selected</span>
           {jobs && <JobStatus jobs={jobs} cid={caseInfo.id} />}
         </>
-      ) : <span className="sb-item faint">No case open</span>}
+      ) : <span className="sb-item">No case open</span>}
       <span style={{ flex: 1 }} />
       {caseInfo && <span className="sb-item sb-ro" title="Evidence is opened read-only. Tags, notes, keyword lists and exports are stored in the case; source evidence is never modified."><Lock size={11} /> Evidence read-only</span>}
       <button className="sb-item sb-btn" onClick={() => shell.dialog('options')} title="Examiner name (audit log) — click to change"><User size={12} /> {examiner || 'Set examiner…'}</button>

@@ -1,0 +1,46 @@
+Bundled offline gazetteer: analyser/data/places.csv
+=====================================================
+
+Source dataset
+  Natural Earth 1:10m Cultural Vectors - Populated Places (simple)
+  File:        geojson/ne_10m_populated_places_simple.geojson
+  Repository:  https://github.com/nvkelso/natural-earth-vector (VERSION file: 5.2.0-pre)
+  Commit:      ca96624a56bd078437bca8184e78163e5039ad19
+  URL:         https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_populated_places_simple.geojson
+  Retrieved:   2026-12-17 (UTC)
+  SHA-256 of the downloaded GeoJSON:
+               fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f
+  Features:    7342
+
+Licence
+  Natural Earth data is in the PUBLIC DOMAIN. From the repository's LICENSE.md:
+
+    "All versions of Natural Earth raster + vector map data found on this website are in the
+    public domain. You may use the maps in any manner, including modifying the content and design,
+    electronic dissemination, and offset printing. The primary authors, Tom Patterson and
+    Nathaniel Vaughn Kelso, and all other contributors renounce all financial claim to the maps
+    and invites you to use them for personal, educational, and commercial purposes.
+    No permission is needed to use Natural Earth. Crediting the authors is unnecessary."
+
+  Terms of use: https://www.naturalearthdata.com/about/terms-of-use/
+  Attribution (voluntary): Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
+
+Conversion (reproducible with analyser/data/_build_places.py)
+  One row per feature, sorted by ne_id. Columns:
+    ne_id        Natural Earth feature id (traceable to the source record)
+    name         properties.name
+    admin1       properties.adm1name (first-level administrative division, as published)
+    country_code properties.iso_a2 ('-99' written as empty)
+    country      properties.adm0name
+    lat, lon     the feature's point geometry, WGS 84 decimal degrees, as published (no rounding)
+    population   properties.pop_max
+  SHA-256 of the resulting places.csv (UTF-8, LF line endings):
+               08311fcba5a3d14e86b781fbe2fcd9b2b93eeef3edfbf674dae57a4d53de517e
+
+How Case Analyser uses it
+  For each GPS fix the nearest populated place is computed (great-circle / haversine distance,
+  mean Earth radius 6371.0088 km) and reported together with its distance in km (rounded to
+  0.1 km). This is a derived, approximate orientation aid only: the gazetteer lists ~7,300 towns
+  and cities worldwide (mostly population > 10,000 or administrative capitals), so the nearest
+  listed place can be tens of kilometres away from the fix. The coordinates recorded in the
+  evidence are always reported unchanged alongside it.

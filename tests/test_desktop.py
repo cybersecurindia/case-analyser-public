@@ -260,7 +260,7 @@ def test_recent_cases(tmp_path, data_dir):
 def test_bridge_is_safe_to_expose():
     """pywebview exposes every public attribute: only the contract methods may be public."""
     public = {n for n in dir(bridge.Bridge) if not n.startswith("_")}
-    assert public == {"pick_folder", "pick_case", "save_file", "copy_file", "reveal", "open_external",
+    assert public == {"pick_folder", "pick_file", "pick_case", "save_file", "copy_file", "reveal", "open_external",
                       "open_examiner", "open_processor", "recent_cases", "add_recent", "app_info", "set_title",
                       "open_window", "close_window", "exit"}
     b = bridge.Bridge(object())

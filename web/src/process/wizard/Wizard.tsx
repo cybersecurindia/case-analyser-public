@@ -1,19 +1,21 @@
 // New-case / add-evidence wizard: Case details → Evidence sources → Processing options → Review & start.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Check, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Play, TriangleAlert } from 'lucide-react';
 import { useDesktop } from '../../lib/desktop';
 import { fmtBytes, fmtNum } from '../../lib/format';
-import { useToast } from '../../components/ui';
+import { Button } from '../../ui';
 import { papi, type ScanResult } from '../api';
 import { DEFAULT_OPTIONS, PRESETS, lastProfileId, loadProfiles, parsePasswords, toIngestOptions, type ProcOptions } from '../options';
 import { enqueue, getQueue, newKey, setQueue, type QueueItem } from '../queue';
 import { rememberRecent } from '../recent';
+import { useNotify } from '../notify';
 import type { Go } from '../App';
 import CaseStep, { type CaseForm } from './CaseStep';
 import SourcesStep from './SourcesStep';
 import OptionsStep from './OptionsStep';
 import ReviewStep from './ReviewStep';
+import WizardSteps from './WizardSteps';
 
 export interface SourceDraft {
   key: string;
@@ -38,11 +40,11 @@ export interface WizardState {
 }
 
 type StepId = 'case' | 'sources' | 'options' | 'review';
-const STEP_META: Record<StepId, { title: string; hint: string }> = {
-  case: { title: 'Case details', hint: 'Name, reference, examiner, location' },
-  sources: { title: 'Evidence sources', hint: 'Folders to process' },
-  options: { title: 'Processing options', hint: 'Containers, OCR, keywords' },
-  review: { title: 'Review & start', hint: 'Check and start processing' },
+const STEP_META: Record<StepId, { title: string; hint: string; lead: string }> = {
+  case: { title: 'Case details', hint: 'Name, reference, location', lead: 'These details are stored in the case and printed on processing and examination reports.' },
+  sources: { title: 'Evidence sources', hint: 'Folders to process', lead: 'Add each pre-extracted logical folder (one per device or custodian). Each is pre-scanned so you can see what will be processed; processing runs them one after another.' },
+  options: { title: 'Processing options', hint: 'Containers, OCR, keywords', lead: 'Choose what processing extracts. Options apply to every evidence source added in this run.' },
+  review: { title: 'Review & start', hint: 'Check and start', lead: 'Processing runs in the background — you can close this window; it continues and the dashboard picks it up again when you reopen the case.' },
 };
 
 function initialState(): WizardState {
@@ -69,7 +71,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
   const [startError, setStartError] = useState<string | null>(null);
   const [locationOk, setLocationOk] = useState<boolean | null>(null);
   const desk = useDesktop();
-  const toast = useToast();
+  const toast = useNotify();
   const qc = useQueryClient();
 
   const defaults = useQuery({ queryKey: ['pdefaults'], queryFn: papi.defaults, staleTime: Infinity });
@@ -122,6 +124,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
     }
     setIdx(i);
     setMaxIdx((m) => Math.max(m, i));
+    document.querySelector('.pp-content')?.scrollTo(0, 0);
   };
 
   const start = async () => {
@@ -190,65 +193,47 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
     }
     return STEP_META.review.hint;
   };
+  const cancel = () => (cid ? go({ kind: 'case', cid, tab: 'processing' }) : go({ kind: 'start' }));
 
   return (
-    <div className="pp-split">
-      <aside className="pp-rail">
-        <div className="pp-rail-h">
-          <div className="section-title">{mode === 'new' ? 'New case' : 'Add evidence'}</div>
-          {mode === 'add' && caseStatus.data && (
-            <div className="pp-rail-case">
-              <b className="ellipsis">{caseStatus.data.case.name}</b>
-              {caseStatus.data.case.case_number && <span className="faint small">{caseStatus.data.case.case_number}</span>}
-              <span className="faint small">{caseStatus.data.evidence.length} evidence source{caseStatus.data.evidence.length === 1 ? '' : 's'} already in case</span>
-            </div>
-          )}
-        </div>
-        <nav className="pp-steps">
-          {steps.map((s, i) => {
-            const state = i < idx ? 'done' : i === idx ? 'cur' : 'todo';
-            return (
-              <button key={s} className={`pp-step ${state}`} onClick={() => (i <= maxIdx || i === idx + 1 ? goto(i) : undefined)} disabled={i > maxIdx + 1}>
-                <span className="num">{state === 'done' ? <Check size={13} strokeWidth={3} /> : i + 1}</span>
-                <span className="grow" style={{ minWidth: 0 }}>
-                  <span className="t">{STEP_META[s].title}</span>
-                  <span className="h ellipsis">{stepSummary(s)}</span>
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-        <div className="grow" />
-        <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => (cid ? go({ kind: 'case', cid, tab: 'processing' }) : go({ kind: 'start' }))}>
-          <ArrowLeft size={14} /> Cancel
-        </button>
-      </aside>
-      <div className="pp-wiz">
-        <div className="pp-wiz-scroll">
-          <div className="pp-wiz-inner">
-            {step === 'case' && <CaseStep form={st.form} setForm={(f) => update('form', f)} onLocationChecked={setLocationOk} />}
-            {step === 'sources' && <SourcesStep sources={st.sources} setSources={(f) => update('sources', f)}
-              existing={caseStatus.data?.evidence || []} problems={sourceProblems} />}
-            {step === 'options' && <OptionsStep st={st} update={update} existingLists={existingLists.data || []} />}
-            {step === 'review' && <ReviewStep mode={mode} st={st} caseName={caseStatus.data?.case.name}
-              casePath={caseStatus.data?.case.path} existingLists={existingLists.data || []} cpu={defaults.data?.cpu_count}
-              error={startError} onEdit={(s) => goto(steps.indexOf(s as StepId))} />}
+    <div className="pp-page pp-wiz">
+      <header className="pp-pagehead">
+        <div className="pp-pagehead__titles">
+          <div className="ui-micro ui-muted">
+            {mode === 'new' ? 'New case' : <>Add evidence · {caseStatus.data?.case.name || '…'}{caseStatus.data ? ` · ${caseStatus.data.evidence.length} source${caseStatus.data.evidence.length === 1 ? '' : 's'} already in case` : ''}</>}
           </div>
+          <h1 className="ui-display-m pp-pagehead__title">{STEP_META[step].title}</h1>
+          <p className="pp-pagehead__lead">{STEP_META[step].lead}</p>
         </div>
-        <div className="pp-wiz-foot">
-          <button className="btn" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0 || !!starting}><ArrowLeft size={14} /> Back</button>
-          <span className="faint small">Step {idx + 1} of {steps.length}</span>
-          <div className="grow" />
-          {err && <span className="small" style={{ color: 'var(--warn)' }}>{err}</span>}
-          {step !== 'review' ? (
-            <button className="btn primary" disabled={!!err} onClick={() => goto(idx + 1)}>Next: {STEP_META[steps[idx + 1]].title} <ArrowRight size={14} /></button>
-          ) : (
-            <button className="btn primary pp-startbtn" disabled={!!starting || !st.sources.length} onClick={start}>
-              <Play size={14} /> {starting || (mode === 'new' ? 'Create case & start processing' : `Start processing ${st.sources.length} source${st.sources.length > 1 ? 's' : ''}`)}
-            </button>
-          )}
-        </div>
+        <Button variant="ghost" leadingIcon={<ArrowLeft size={15} />} onClick={cancel}>Cancel</Button>
+      </header>
+
+      <WizardSteps current={idx} steps={steps.map((s) => ({ id: s, label: STEP_META[s].title, hint: stepSummary(s) }))}
+        reachable={(i) => i <= maxIdx || i === idx + 1} onPick={goto} />
+
+      <div className="pp-wiz__body">
+        {step === 'case' && <CaseStep form={st.form} setForm={(f) => update('form', f)} onLocationChecked={setLocationOk} />}
+        {step === 'sources' && <SourcesStep sources={st.sources} setSources={(f) => update('sources', f)}
+          existing={caseStatus.data?.evidence || []} problems={sourceProblems} />}
+        {step === 'options' && <OptionsStep st={st} update={update} existingLists={existingLists.data || []} />}
+        {step === 'review' && <ReviewStep mode={mode} st={st} caseName={caseStatus.data?.case.name}
+          casePath={caseStatus.data?.case.path} existingLists={existingLists.data || []} cpu={defaults.data?.cpu_count}
+          error={startError} onEdit={(s) => goto(steps.indexOf(s as StepId))} />}
       </div>
+
+      <footer className="pp-wiz__foot">
+        <Button variant="secondary" leadingIcon={<ArrowLeft size={15} />} onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0 || !!starting}>Back</Button>
+        <span className="ui-small ui-muted ui-tnum">Step {idx + 1} of {steps.length}</span>
+        <div className="pp-grow" />
+        {err && <span className="pp-foot__err" role="status"><TriangleAlert size={15} aria-hidden="true" /> {err}</span>}
+        {step !== 'review' ? (
+          <Button variant="primary" disabled={!!err} trailingIcon={<ArrowRight size={15} />} onClick={() => goto(idx + 1)}>Next: {STEP_META[steps[idx + 1]].title}</Button>
+        ) : (
+          <Button variant="accent" size="lg" loading={!!starting} disabled={!st.sources.length} leadingIcon={<Play size={16} />} onClick={start}>
+            {starting || (mode === 'new' ? 'Create case & start processing' : `Start processing ${st.sources.length} source${st.sources.length > 1 ? 's' : ''}`)}
+          </Button>
+        )}
+      </footer>
     </div>
   );
 }

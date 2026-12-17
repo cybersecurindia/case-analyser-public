@@ -282,6 +282,7 @@ CREATE TABLE IF NOT EXISTS finding_links (
   created_at  REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_flinks_finding ON finding_links(finding_id);
+CREATE INDEX IF NOT EXISTS ix_flinks_item    ON finding_links(item_id);
 
 -- Hash-set matches (sets live in the shared library <data_dir>/hashsets.db; a snapshot of
 -- set name/category is stored here so the case stays self-contained).
