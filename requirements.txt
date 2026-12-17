@@ -11,5 +11,7 @@ python-pptx>=0.6.23
 pillow>=10.0
 beautifulsoup4>=4.12
 pyahocorasick>=2.0
-# optional: rarfile (+ unrar on PATH) for RAR, libpff-python for PST
+rarfile>=4.1
+libpff-python>=20231205
+pypdfium2>=4.0
 xlrd>=2.0

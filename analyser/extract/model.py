@@ -26,6 +26,13 @@ class AnalyseOptions:
     max_sheet_rows: int = 20_000
     max_db_rows: int = 200
     max_artifacts: int = 200_000
+    # OCR (analyser/extract/ocr.py)
+    ocr: bool = True                 # OCR scanned PDF pages and multipage/bilevel TIFF scans
+    ocr_images: bool = False         # also OCR pictures that look like screenshots/scans
+    ocr_max_pages: int = 200         # per document
+    ocr_timeout: int = 60            # seconds per page
+    ocr_langs: str = "eng+hin"       # Tesseract languages (filtered to installed packs)
+    ocr_engine: str = "auto"         # auto | tesseract | rapidocr
 
 
 @dataclass

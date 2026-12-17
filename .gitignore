@@ -7,3 +7,4 @@ cases/
 demo_data/
 *.case/
 .pytest_cache/
+tools/

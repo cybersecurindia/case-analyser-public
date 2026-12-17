@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
 
-from .routes import analytics, cases, items, output, review, search
+from .routes import analytics, cases, items, output, review, search, system
 from .state import State, recover_jobs
 
 log = logging.getLogger("analyser.api")
@@ -92,7 +92,7 @@ def create_app(workspace: str) -> FastAPI:
         return {"ok": True, "tool": TOOL_NAME, "version": TOOL_VERSION, "workspace": app.state.ca.workspace,
                 "ui_built": os.path.isfile(os.path.join(STATIC_DIR, "index.html"))}
 
-    for mod in (cases, search, items, analytics, review, output):
+    for mod in (cases, search, items, analytics, review, output, system):
         app.include_router(mod.router, prefix="/api")
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"], include_in_schema=False)

@@ -17,6 +17,7 @@ const ROWS: [string, string][] = [
   ['status:encrypted  dup:no', 'Processing status / duplicates (dup:yes|no)'],
   ['in:archive  in:email', 'Only items nested in archives / emails'],
   ['has:attachment  has:tagged', 'Also has:text'],
+  ['has:ocr  is:scanned', 'Text recognised by OCR / scanned documents (is:needs_ocr = no OCR engine)'],
   ['lang:hi', 'Detected language'],
 ];
 

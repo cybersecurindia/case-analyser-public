@@ -536,6 +536,12 @@ class Ingestor:
                 is_container = 1 if children else 0
             else:
                 is_container = 0
+            vol_of = (an.get("meta") or {}).get("rar_volume_of")
+            if vol_of and not children:
+                # continuation volume of a multi-volume RAR: its content is expanded via the first volume
+                is_container = 0
+                if not detail:
+                    detail = f"Continuation volume — contents are listed under the first volume ({vol_of})"
             # ---- family
             if meta["fam_ctx"] is not None:
                 fam = meta["fam_ctx"]

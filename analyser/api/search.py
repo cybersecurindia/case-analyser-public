@@ -4,7 +4,8 @@ Query language (docs/API.md):
   words (implicit AND), AND / OR / NOT, parentheses, "phrases", prefix*, NEAR(a b, 5),
   column scopes name: content: meta: (aliases filename:, body:, text:), -term (exclude),
   shortcuts turned into SQL filters: ext: cat:/category: from: to: custodian: tag: status:
-  size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment.
+  size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment
+  has:ocr (OCR'd) is:scanned is:needs_ocr (scanned, no OCR engine).
 Every user token is quoted before reaching FTS5, so punctuation (emails, hyphens, dots,
 URLs) can never produce a syntax error; FTS operators are only recognised in upper case.
 """
@@ -548,6 +549,12 @@ def _shortcut_where(con, pq: ParsedQuery, w: list, p: list):
                 w.append("i.is_duplicate = 1")
             elif v in ("mismatch", "ext_mismatch"):
                 w.append("i.ext_mismatch = 1")
+            elif v in ("ocr", "ocred", "ocrd"):
+                w.append("json_extract(i.meta, '$.ocr.pages_ocr') > 0")
+            elif v in ("scanned", "scan"):
+                w.append("(json_extract(i.meta, '$.scanned_pages') > 0 OR json_extract(i.meta, '$.no_text_layer'))")
+            elif v in ("needs_ocr", "no_ocr", "ocr_unavailable"):
+                w.append("json_extract(i.meta, '$.ocr_unavailable')")
             elif v in ("encrypted", "corrupt", "limit", "unsupported", "error"):
                 w.append("i.status = ?")
                 p.append(v)

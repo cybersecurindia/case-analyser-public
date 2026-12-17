@@ -18,6 +18,7 @@ logging.getLogger("pypdf").setLevel(logging.ERROR)
 logging.getLogger("openpyxl").setLevel(logging.ERROR)
 
 PDF_TIME_BUDGET = 90.0
+SCANNED_PAGE_MIN_CHARS = 25    # fewer text-layer chars + images on the page -> OCR it
 
 
 class Encrypted(Exception):
@@ -57,12 +58,14 @@ def extract_pdf(f, opts) -> dict:
     from pypdf import PdfReader
     r = PdfReader(f, strict=False)
     status = None
+    used_pw = None
     if r.is_encrypted:
         ok = False
         for pw in [""] + list(opts.passwords or []):
             try:
                 if r.decrypt(pw):
                     ok = True
+                    used_pw = pw
                     break
             except Exception as e:  # missing crypto backend etc.
                 status = f"cannot decrypt: {e}"
@@ -89,23 +92,57 @@ def extract_pdf(f, opts) -> dict:
     meta["pages"] = pages
     if r.is_encrypted:
         meta["encrypted"] = True
-    buf = TextBuf(opts.max_text_chars)
+    texts: list = []
+    scanned: list = []          # 0-based pages with (almost) no text layer but images -> OCR candidates
     t0 = time.monotonic()
-    done = 0
+    total = 0
     for i, page in enumerate(r.pages):
-        if buf.full or time.monotonic() - t0 > PDF_TIME_BUDGET:
+        if total >= opts.max_text_chars or time.monotonic() - t0 > PDF_TIME_BUDGET:
             meta["text_truncated_at_page"] = i
             break
         try:
             t = page.extract_text() or ""
         except Exception:
             t = ""
-        buf.add(f"\n\n--- Page {i + 1} ---\n" if pages > 1 else "")
+        texts.append(t)
+        total += len(t)
+        if len(t.strip()) < SCANNED_PAGE_MIN_CHARS:
+            from .ocr import pdf_page_has_images
+            if pdf_page_has_images(page):
+                scanned.append(i)
+    if not scanned and texts and not any(t.strip() for t in texts):
+        scanned = list(range(len(texts)))   # image-only document (e.g. inline images): OCR every page
+    ocr_text: dict = {}
+    if scanned:
+        meta["scanned_pages"] = len(scanned)
+        if getattr(opts, "ocr", True):
+            try:
+                from .ocr import ocr_pdf_pages
+                ocr_text, om = ocr_pdf_pages(f, scanned, opts, used_pw)
+            except Exception as e:  # noqa: BLE001 - OCR failure must not lose the text layer
+                ocr_text, om = {}, False
+                meta["ocr_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+            if om is None:
+                meta["ocr_unavailable"] = True
+            elif om:
+                meta["ocr"] = om
+        else:
+            meta["ocr_skipped"] = True
+    buf = TextBuf(opts.max_text_chars)
+    for i, t in enumerate(texts):
+        o = ocr_text.get(i)
+        if o and o.strip():
+            t = (t.strip() + "\n" if t.strip() else "") + o
+            marker = f"\n\n--- Page {i + 1} (OCR) ---\n" if pages > 1 else ""
+        else:
+            marker = f"\n\n--- Page {i + 1} ---\n" if pages > 1 else ""
+        buf.add(marker)
         buf.add(t)
-        done += 1
+        if buf.full:
+            break
     text = buf.text()
     if pages and not text.strip():
-        meta["no_text_layer"] = True  # scanned PDF (OCR not performed)
+        meta["no_text_layer"] = True  # scanned PDF with no OCR result
     return {"text": text, "meta": meta, "doc_time": c}
 
 

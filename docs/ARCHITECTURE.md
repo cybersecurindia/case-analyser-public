@@ -42,7 +42,7 @@ are fine (busy_timeout handles contention).
   Each container layer appends `!/` + member path: `ev1:/Mail/export.zip!/bob.mbox!/0001 Re- invoice.eml!/invoice.pdf`.
 * Real folders are items with `is_dir=1`, `category='Folder'`. Each evidence has a root item: `vpath='ev{id}:/'`, `name=label`, `parent_id NULL`.
 * Container items (`is_container=1`): archives (zip, 7z, rar*, tar, tgz, gz, bz2, xz), mail stores (mbox, pst*), emails with attachments (eml, msg),
-  Office documents with embedded objects (only `*/embeddings/*` parts). (*) optional deps: `rarfile` + unrar, `pypff`.
+  Office documents with embedded objects (only `*/embeddings/*` parts). RAR via `rarfile` + 7-Zip/UnRAR/unar; PST/OST via `libpff-python` (fallback `readpst`); CAB/ISO/WIM/… via the 7-Zip CLI (`analyser/ingest/archivetools.py`). Missing tool → status `unsupported` with a hint, never skipped.
   Office files are NOT treated as archives otherwise.
 * `archive_depth` = number of `!/` in vpath.
 * **family_id**: the top-most non-container item in the chain that is an email or a loose document.
@@ -116,6 +116,14 @@ Ingest options (all optional): `expand_archives` (true), `store_natives` (true; 
 real files are not copied, content is read from the source path when available), `max_depth`, `max_members`,
 `max_expand_bytes`, `max_ratio`, `passwords` (list), `workers` (default cpu_count), `extract_entities` (true),
 `thumbnails` (true), `skip_hashsets` (reserved).
+OCR options (analyser/extract/ocr.py; passed through to `AnalyseOptions`): `ocr` (true — scanned PDF pages
+with < 25 text-layer chars + images, image-only PDFs, multipage/bilevel TIFF scans), `ocr_images` (false — pictures
+that look like screenshots/scans), `ocr_max_pages` (200 per document), `ocr_timeout` (60 s per page), `ocr_langs`
+("eng+hin", filtered to installed Tesseract packs), `ocr_engine` ("auto" | "tesseract" | "rapidocr").
+Engines: Tesseract CLI (PATH, `C:\Program Files\Tesseract-OCR`, `tools/Tesseract-OCR/`, env `ANALYSER_TESSERACT`;
+`OMP_THREAD_LIMIT=1`), fallback RapidOCR (pip `rapidocr onnxruntime`, models in wheel, eng/chi only).
+Results: `meta.ocr = {engine, engine_version, langs, pages_ocr, avg_confidence, secs, source?}`; scanned without engine →
+`meta.no_text_layer` + `meta.ocr_unavailable`. Capability report: `GET /api/system`; search: `has:ocr`, `is:scanned`, `is:needs_ocr`.
 
 ## Search
 

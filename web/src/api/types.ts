@@ -121,6 +121,18 @@ export interface EvidenceOptions {
   workers?: number;
   extract_entities?: boolean;
   thumbnails?: boolean;
+  ocr?: boolean;
+  ocr_images?: boolean;
+  ocr_langs?: string;
+  ocr_max_pages?: number;
+  ocr_timeout?: number;
+  ocr_engine?: 'auto' | 'tesseract' | 'rapidocr';
+}
+
+export interface OcrEngineInfo { name: string; version: string; languages: string[]; path?: string }
+export interface SystemInfo {
+  ocr: { available: boolean; engines: OcrEngineInfo[]; languages: string[]; default_langs?: string; preferred?: string | null; hint?: string | null };
+  archives: Record<string, unknown>;
 }
 
 export interface TreeNode {

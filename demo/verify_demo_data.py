@@ -14,7 +14,6 @@ import gzip
 import hashlib
 import io
 import json
-import mailbox
 import os
 import re
 import sqlite3
@@ -25,6 +24,18 @@ import zipfile
 from .story import iban_valid, luhn_ok
 
 PASSWORDS = ["Harbour2024!"]
+EXPECTED_FILES = [
+    "Seized_USB_Drive/Scans/BL_AURL2403117_surrendered_scan.pdf",
+    "Seized_USB_Drive/Scans/scan_note_0313.pdf",
+    "Seized_USB_Drive/Scans/hisaab_mai_2024_scan.pdf",
+    "Custodian_B_Laura_Finch/Finance/Scans/Payment_approval_BRC-2024-019_signed.pdf",
+    "Custodian_B_Laura_Finch/Finance/Scans/cash_deposit_slips_2024-03.tif",
+    "Phone_Extraction_Sam_Okoro/Pictures/Screenshots/Screenshot_20240314-061602.png",
+    "Custodian_A_Ravi_Mehta/AppData/Thunderbird/Profiles/k3x9q2ty.default-release/Mail/Local Folders/Inbox",
+    "Custodian_B_Laura_Finch/Mail/Private/laura_home.mboxrd",
+    "Custodian_B_Laura_Finch/Mail/Archive/mail_backup_2024-04.zip",
+    "Seized_USB_Drive/Backups/mail_export.7z",
+]
 IBAN_RE = re.compile(r"\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?)\b")
 CARD_RE = re.compile(r"\b(?:\d{4}[ -]?){3}\d{4}\b")
 CONT_RE = re.compile(r"\b[A-Z]{3}U\d{7}\b")
@@ -74,6 +85,31 @@ class Checker:
         for part in msg.iter_attachments():
             self.counts["email attachments"] += 1
             self.item(part.get_filename(), part.get_payload(decode=True), f"{where}!/{part.get_filename()}", depth + 1)
+
+    def mbox(self, data: bytes, where: str, depth: int, rd: bool = False):
+        """Split an mbox (mboxo / mboxrd, with or without extension) and parse each message."""
+        msgs, cur = [], None
+        prev_blank = True
+        for ln in data.split(b"\n"):
+            if ln.startswith(b"From ") and prev_blank:
+                cur = []
+                msgs.append(cur)
+            elif cur is not None:
+                if ln.startswith(b">") and ln.lstrip(b">").startswith(b"From "):
+                    ln = ln[1:]  # mboxrd un-escaping (one level)
+                cur.append(ln)
+            prev_blank = ln.strip() == b""
+        for i, m in enumerate(msgs):
+            raw = b"\n".join(m)
+            self.eml(raw, f"{where}!/{i + 1:04d}", depth + 1)
+        self.counts["mbox messages"] += len(msgs)
+        self.counts["mbox files" + (" (no extension)" if "." not in where.rsplit("/", 1)[-1].rsplit("!/", 1)[-1] else "")] += 1
+        if rd:
+            if not any(b">From the April" in b"\n".join(m) for m in msgs):
+                self.problems.append(f"mboxrd un-escaping check failed: {where}")
+            else:
+                self.counts["mboxrd '>From' escaping verified"] += 1
+        return len(msgs)
 
     def item(self, name: str, data: bytes, where: str, depth: int = 0):
         self.max_depth = max(self.max_depth, depth)
@@ -125,8 +161,12 @@ class Checker:
             elif ext == ".gz":
                 self.item(name[:-3], gzip.decompress(data), f"{where}!/{name[:-3]}", depth + 1)
                 self.counts["gz opened"] += 1
-            elif ext == ".mbox":
-                pass  # handled by path in walk()
+            elif ext in (".mbox", ".mboxrd") or (ext == "" and data[:5] == b"From "):
+                self.mbox(data, where, depth, rd=(ext == ".mboxrd"))
+            elif ext in (".tif", ".tiff"):
+                from PIL import Image
+                im = Image.open(io.BytesIO(data))
+                self.counts["scanned TIFF pages (need OCR)"] += getattr(im, "n_frames", 1)
             elif ext in (".jpg", ".jpeg", ".png"):
                 if data[:4] == b"%PDF":
                     self.counts["PDF disguised as image (expected trap)"] += 1
@@ -164,7 +204,14 @@ class Checker:
             elif ext == ".pdf":
                 from pypdf import PdfReader
                 r = PdfReader(io.BytesIO(data))
-                t = "\n".join(p.extract_text() or "" for p in r.pages)
+                texts = [p.extract_text() or "" for p in r.pages]
+                t = "\n".join(texts)
+                img_pages = sum(1 for p in r.pages if len(p.images) and len((p.extract_text() or "").strip()) < 20)
+                if img_pages == len(r.pages):
+                    self.counts["scanned PDF, image-only (needs OCR)"] += 1
+                    return
+                if img_pages:
+                    self.counts["mixed PDF (text + scanned pages)"] += 1
                 if len(t) < 50:
                     self.problems.append(f"pdf has no text {where}")
                 self.text_scan(t)
@@ -191,15 +238,7 @@ def main(root: str) -> int:
             total += os.path.getsize(full)
             by_ext[os.path.splitext(fn)[1].lower() or fn] += 1
             data = open(full, "rb").read()
-            if fn.endswith(".mbox"):
-                mb = mailbox.mbox(full)
-                n = 0
-                for m in mb:
-                    c.eml(m.as_bytes(), f"{rel}#{n}", 1)
-                    n += 1
-                c.counts["mbox messages"] += n
-                c.hashes[hashlib.sha256(data).hexdigest()].append(rel)
-            elif fn in ("History", "places.sqlite"):
+            if fn in ("History", "places.sqlite"):
                 con = sqlite3.connect(f"file:{full}?mode=ro", uri=True)
                 tabs = ["urls", "visits", "downloads", "keyword_search_terms"] if fn == "History" else \
                        ["moz_places", "moz_historyvisits", "moz_bookmarks"]
@@ -214,6 +253,13 @@ def main(root: str) -> int:
                     c.counts["MZ stub (harmless)"] += 1
             else:
                 c.item(fn, data, rel)
+    for rel in EXPECTED_FILES:
+        if not os.path.exists(os.path.join(root, *rel.split("/"))):
+            c.problems.append(f"missing expected file {rel}")
+    if c.counts["scanned PDF, image-only (needs OCR)"] < 3:
+        c.problems.append("expected >= 3 image-only scanned PDFs")
+    if c.counts["mixed PDF (text + scanned pages)"] < 1:
+        c.problems.append("expected a mixed text+scan PDF")
     dups = {h: w for h, w in c.hashes.items() if len(w) > 1}
     missing = [x for x in c.replies if x not in c.msgids]
     print(f"Files on disk: {sum(by_ext.values())}  ({total / 1e6:.1f} MB)")

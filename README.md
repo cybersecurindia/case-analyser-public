@@ -8,8 +8,10 @@ category analysis, nested archives, entities, communications graph, timeline, ta
 
 ## Quick start
 
-**Windows:** install Python 3.11+ (tick *Add to PATH*), then double-click `setup.bat` once and `start.bat` to run.
-The analyser opens at <http://127.0.0.1:8765>.
+**Windows 10/11:** double-click `setup.bat` once, then `start.bat` to run. The analyser opens at <http://127.0.0.1:8765>.
+`setup.bat` installs anything missing via winget — Python 3.12, Tesseract OCR (scanned PDFs), 7-Zip (RAR/CAB/ISO) —
+then the Python libraries (incl. libpff for PST/OST) and English + Hindi OCR language data, and prints a capability check.
+See [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md) for the manual steps.
 
 **Linux/macOS:**
 ```bash
@@ -36,8 +38,9 @@ python -m analyser serve --workspace cases
 | Area | Capability |
 |---|---|
 | Ingest | Parallel workers; MD5/SHA-1/SHA-256; signature-based type detection (~80 types), extension-mismatch flag |
-| Nesting | zip / 7z / tar / gz / bz2 / xz (rar, pst optional), mbox, eml/msg attachments, Office embedded objects — recursive, with depth / size / ratio guards (zip-bomb safe) and password lists |
+| Nesting | zip / 7z / RAR (v4/v5, multi-volume, encrypted) / tar / gz / bz2 / xz / zst / CAB / ISO …, PST & OST (folders, messages, attachments, contacts, calendar, recovered items), mbox (all variants, Thunderbird, Apple), OLM, eml/msg/emlx attachments, Office embedded objects — recursive, with depth / size / ratio guards (zip-bomb safe) and password lists |
 | Self-contained case | Natives of every file and nested member copied into compressed, deduplicated, append-only packs; source can be disconnected after ingest; `Verify` re-hashes everything |
+| OCR | Scanned and mixed PDFs, multipage TIFF, optional pictures/screenshots — Tesseract (English + Hindi), pip-only fallback engine |
 | Text & metadata | PDF, Office (new + legacy), ODF, RTF, HTML, CSV, JSON, email, images (EXIF/GPS), video, audio, SQLite |
 | Parsers | Chrome/Edge & Firefox history, WhatsApp (txt + msgstore.db), Telegram JSON, Android/iOS SMS, contacts (vcf), calendar (ics) |
 | Search | Full-text (SQLite FTS5, BM25), phrases, prefix, NEAR, Boolean, field scopes, shortcuts (`ext:` `cat:` `from:` `after:` `size>` …), facets on every result |

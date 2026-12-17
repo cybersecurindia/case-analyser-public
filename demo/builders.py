@@ -518,3 +518,192 @@ def firefox_places(path: str, visits: list[tuple[datetime, str, str]], bookmarks
                     (p, i, t, prtime(w), prtime(w), f"bmk{i:09d}"))
     con.commit()
     con.close()
+
+
+# ---------------------------------------------------------------- scanned documents (image-only)
+
+DEVANAGARI_FONTS = [
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansDevanagari-Regular.ttf",
+    "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
+    "/usr/share/fonts/truetype/fonts-deva-extra/kalimati.ttf",
+    "/usr/share/fonts/noto/NotoSansDevanagari-Regular.ttf",
+    "/Library/Fonts/Devanagari Sangam MN.ttc",
+    "/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc",
+    r"C:\Windows\Fonts\Nirmala.ttf", r"C:\Windows\Fonts\NirmalaUI.ttf", r"C:\Windows\Fonts\mangal.ttf",
+]
+
+
+def devanagari_font_path() -> str | None:
+    """A TTF able to render Hindi; None if the machine has none (Hindi scan is then skipped)."""
+    for pth in DEVANAGARI_FONTS:
+        if os.path.exists(pth):
+            return pth
+    return None
+
+
+def _scan_font(size: int, devanagari: bool = False):
+    if devanagari:
+        pth = devanagari_font_path()
+        if pth:
+            try:  # complex-script shaping (matras, conjuncts) needs libraqm
+                from PIL import features
+                layout = ImageFont.Layout.RAQM if features.check("raqm") else ImageFont.Layout.BASIC
+                return ImageFont.truetype(pth, size, layout_engine=layout)
+            except Exception:  # pragma: no cover
+                return ImageFont.truetype(pth, size)
+    # Pillow's bundled scalable font -> identical rendering on every machine (determinism)
+    return _font(size)
+
+
+def scan_image(lines: list, seed: str, *, width: int = 1654, height: int = 2339, rotate: float = 0.6,
+               paper: int = 238, noise: int = 14, devanagari: bool = False, ruled: bool = False,
+               stamp: str | None = None) -> Image.Image:
+    """Render text as a 'scanned' A4 page at 200 dpi: grey paper, speckle noise, slight skew, soft edges.
+
+    lines: str | ('h', str) | ('big', str) | ('', '') blank.  Returns a greyscale PIL image.
+    """
+    from PIL import ImageFilter
+    rng = random.Random("scan:" + seed)
+    img = Image.new("L", (width, height), paper)
+    d = ImageDraw.Draw(img)
+    if ruled:
+        for y in range(260, height - 150, 74):
+            d.line([(120, y + 52), (width - 120, y + 52)], fill=paper - 45, width=2)
+        d.line([(200, 120), (200, height - 120)], fill=paper - 60, width=2)
+    body, head, big = _scan_font(36, devanagari), _scan_font(54, devanagari), _scan_font(46, devanagari)
+    y = 200
+    x0 = 230 if ruled else 160
+    for ln in lines:
+        kind, txt = (ln if isinstance(ln, tuple) else ("p", ln))
+        if kind == "h":
+            d.text((x0, y), txt, fill=20, font=head)
+            y += 100
+        elif kind == "big":
+            d.text((x0 + rng.randint(-8, 8), y), txt, fill=35, font=big)
+            y += 74
+        elif not txt:
+            y += 40
+        else:
+            d.text((x0, y), txt, fill=rng.randint(15, 40), font=body)
+            y += 74 if ruled else 58
+    if stamp:
+        sw, sh = 520, 150
+        st = Image.new("L", (sw, sh), 255)
+        sd = ImageDraw.Draw(st)
+        sd.rectangle([4, 4, sw - 5, sh - 5], outline=90, width=6)
+        sd.text((30, 40), stamp, fill=90, font=_scan_font(54))
+        st = st.rotate(-8, expand=True, fillcolor=255)
+        img.paste(st, (width - st.width - 180, height - st.height - 300),
+                  Image.eval(st, lambda v: 255 - v).point(lambda v: min(255, v * 2)))
+    # speckle noise (deterministic)
+    px = img.load()
+    for _ in range(width * height // 400):
+        xx, yy = rng.randrange(width), rng.randrange(height)
+        px[xx, yy] = max(0, min(255, px[xx, yy] + rng.randint(-noise * 4, noise)))
+    img = img.rotate(rotate, resample=Image.BICUBIC, expand=False, fillcolor=paper - 25)
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
+    # darker scanner edge on the left
+    d = ImageDraw.Draw(img)
+    for i in range(18):
+        d.line([(i, 0), (i, height)], fill=60 + i * 9)
+    return img
+
+
+def _jpeg(img: Image.Image, quality: int = 72) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=quality, optimize=True)
+    return buf.getvalue()
+
+
+def scanned_pdf(pages: list, title: str, created: datetime, creator: str = "DocuScan Pro 3.2 (fictional)",
+                text_pages: dict | None = None) -> bytes:
+    """Image-only PDF (one JPEG per page, no text layer) = what a scanner/copier produces.
+
+    pages: list of PIL images.  text_pages: {index: blocks} inserts a born-digital text page
+    (pdf_document-style blocks) at that position -> MIXED PDF (some pages need OCR, some don't).
+    """
+    from fpdf import FPDF
+    pdf = FPDF(format="A4")
+    pdf.set_title(_latin(title))
+    pdf.set_creator(creator)
+    pdf.set_producer(creator)
+    pdf.set_creation_date(created)
+    pdf.set_auto_page_break(False)
+    text_pages = text_pages or {}
+    seq = []
+    for i, im in enumerate(pages):
+        if i in text_pages:
+            seq.append(("t", text_pages[i]))
+        seq.append(("i", im))
+    for i in text_pages:
+        if i >= len(pages):
+            seq.append(("t", text_pages[i]))
+    for kind, obj in seq:
+        pdf.add_page()
+        if kind == "i":
+            pdf.image(io.BytesIO(_jpeg(obj)), x=0, y=0, w=210, h=297)
+        else:
+            pdf.set_auto_page_break(True, 15)
+            pdf.set_font("Helvetica", "B", 15)
+            for b in obj:
+                if b[0] == "h":
+                    pdf.set_font("Helvetica", "B", 15)
+                    pdf.cell(0, 10, _latin(b[1]), new_x="LMARGIN", new_y="NEXT")
+                elif b[0] == "kv":
+                    for k, v in b[1]:
+                        pdf.set_font("Helvetica", "B", 10)
+                        pdf.cell(55, 6, _latin(k))
+                        pdf.set_font("Helvetica", "", 10)
+                        pdf.multi_cell(0, 6, _latin(v), new_x="LMARGIN", new_y="NEXT")
+                else:
+                    pdf.set_font("Helvetica", "", 10)
+                    pdf.multi_cell(0, 5, _latin(b[1]), new_x="LMARGIN", new_y="NEXT")
+                    pdf.ln(1)
+            pdf.set_auto_page_break(False)
+    return bytes(pdf.output())
+
+
+def multipage_tiff(pages: list, dpi: int = 200) -> bytes:
+    buf = io.BytesIO()
+    first = pages[0].convert("L")
+    first.save(buf, "TIFF", save_all=True, append_images=[p.convert("L") for p in pages[1:]],
+               compression="tiff_deflate", dpi=(dpi, dpi))
+    return buf.getvalue()
+
+
+def chat_screenshot(title: str, bubbles: list[tuple[bool, str, str]], w: int = 1080, h: int = 2160) -> bytes:
+    """Phone screenshot of a messenger chat. bubbles: (outgoing, text, time)."""
+    img = Image.new("RGB", (w, h), (236, 229, 221))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, w, 60], fill=(7, 94, 84))
+    d.text((40, 12), "06:16", fill=(255, 255, 255), font=_font(32))
+    d.rectangle([0, 60, w, 200], fill=(7, 94, 84))
+    d.text((140, 100), title, fill=(255, 255, 255), font=_font(48))
+    d.ellipse([40, 95, 110, 165], fill=(180, 190, 200))
+    y = 260
+    f, ft = _font(40), _font(28)
+    for out, text, t in bubbles:
+        lines = []
+        for para in text.split("\n"):
+            cur = ""
+            for word in para.split():
+                if len(cur) + len(word) > 30:
+                    lines.append(cur)
+                    cur = word
+                else:
+                    cur = (cur + " " + word).strip()
+            lines.append(cur)
+        bh = 40 + 54 * len(lines) + 30
+        bw = 40 + max(26 * max(len(x) for x in lines), 160)
+        x = w - bw - 40 if out else 40
+        d.rounded_rectangle([x, y, x + bw, y + bh], 18, fill=(220, 248, 198) if out else (255, 255, 255))
+        for i, ln in enumerate(lines):
+            d.text((x + 22, y + 20 + 54 * i), ln, fill=(20, 20, 20), font=f)
+        d.text((x + bw - 100, y + bh - 38), t, fill=(110, 110, 110), font=ft)
+        y += bh + 30
+    d.rectangle([0, h - 130, w, h], fill=(245, 245, 245))
+    d.text((60, h - 90), "Type a message", fill=(150, 150, 150), font=_font(36))
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()

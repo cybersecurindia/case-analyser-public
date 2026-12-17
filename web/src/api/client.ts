@@ -1,7 +1,7 @@
 import type {
   ArtifactsResponse, AuditEntry, Bucket, CaseDetail, CaseSummary, CategoryGroup, EntitiesResponse, EntityDetail,
   EvidenceOptions, ExportRequest, Graph, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
-  KeywordList, KeywordMatrix, Overview, Paged, SavedSearch, SearchRequest, SearchResponse, Tag, TimelineEvent,
+  KeywordList, KeywordMatrix, Overview, Paged, SavedSearch, SearchRequest, SearchResponse, SystemInfo, Tag, TimelineEvent,
   TimelineResponse, TreeNode,
 } from './types';
 
@@ -64,6 +64,7 @@ const del = <T,>(p: string) => request<T>('DELETE', p);
 const c = (id: string) => `/cases/${encodeURIComponent(id)}`;
 
 export const api = {
+  system: () => get<SystemInfo>('/system'),
   // cases
   listCases: () => get<CaseSummary[]>('/cases'),
   createCase: (b: { name: string; description?: string; examiner?: string }) => post<CaseSummary>('/cases', b),

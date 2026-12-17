@@ -20,20 +20,24 @@ import time
 import traceback
 
 from .containers import ChildSink, LimitReached, Source, expand
-from .options import file_ext
+from .options import ARCHIVE_KINDS, STORE_KINDS, file_ext
 
 HEAD = 64 * 1024
 _AOPTS_CACHE: dict = {}
 
 
+_AOPTS_KEYS = ("passwords", "extract_entities", "thumbnails", "max_text_chars",
+               "ocr", "ocr_images", "ocr_max_pages", "ocr_timeout", "ocr_langs", "ocr_engine")
+
+
 def _aopts(opts: dict):
     from analyser.extract import AnalyseOptions
-    key = (tuple(opts.get("passwords") or []), opts.get("extract_entities"), opts.get("thumbnails"))
+    key = tuple((k, tuple(opts[k]) if isinstance(opts.get(k), list) else opts.get(k)) for k in _AOPTS_KEYS)
     ao = _AOPTS_CACHE.get(key)
     if ao is None:
         fields = {f.name for f in dataclasses.fields(AnalyseOptions)} if dataclasses.is_dataclass(AnalyseOptions) else set()
         kw = {}
-        for k in ("passwords", "extract_entities", "thumbnails", "max_text_chars"):
+        for k in _AOPTS_KEYS:
             if k in opts and (not fields or k in fields):
                 kw[k] = opts[k]
         ao = AnalyseOptions(**kw)
@@ -98,12 +102,15 @@ def process_task(task: dict) -> dict:
             ti = TypeInfo(ext=file_ext(name))
             res["error"] = f"sniff: {type(e).__name__}: {e}"
         res["ti"] = _ti_dict(ti)
-        try:
-            an = analyse(opener, name, size, ti, _aopts(opts))
-            res["an"] = _an_dict(an)
-        except Exception as e:
-            res["an"] = {"status": "error", "status_detail": f"analyse: {type(e).__name__}: {e}"}
         kind = getattr(ti, "container", None)
+        if kind in ARCHIVE_KINDS or kind in STORE_KINDS:
+            res["an"] = {}  # pure containers carry no own text: their members are analysed
+        else:
+            try:
+                an = analyse(opener, name, size, ti, _aopts(opts))
+                res["an"] = _an_dict(an)
+            except Exception as e:
+                res["an"] = {"status": "error", "status_detail": f"analyse: {type(e).__name__}: {e}"}
         if kind and opts.get("expand_archives", True):
             if task["depth"] >= opts["max_depth"]:
                 res["container_status"] = "limit"
@@ -121,6 +128,8 @@ def process_task(task: dict) -> dict:
                 res["container_status"] = sink.status
                 res["container_detail"] = sink.detail
                 res["expanded"] = sink.expanded
+                if sink.item_meta:
+                    res["an"]["meta"] = {**(res["an"].get("meta") or {}), **sink.item_meta}
     except Exception as e:
         res["error"] = f"{type(e).__name__}: {e}"
         res["traceback"] = traceback.format_exc(limit=6)[-2000:]

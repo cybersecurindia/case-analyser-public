@@ -16,11 +16,20 @@ DEFAULTS = {
     "extract_entities": True,
     "thumbnails": True,
     "skip_hashsets": None,      # reserved
+    "use_external_tools": True,  # 7-Zip / UnRAR / unar / bsdtar / readpst for RAR, CAB, ISO, ... (archivetools.py)
+    # OCR (analyser/extract/ocr.py) — passed through to AnalyseOptions
+    "ocr": True,                # OCR scanned PDF pages and multipage/bilevel TIFF scans
+    "ocr_images": False,        # OCR pictures that look like screenshots/scans
+    "ocr_max_pages": 200,       # per document
+    "ocr_timeout": 60,          # seconds per page
+    "ocr_langs": "eng+hin",     # Tesseract language packs ('+'-separated; filtered to installed)
+    "ocr_engine": "auto",       # auto | tesseract | rapidocr
 }
 
 # Container kinds (TypeInfo.container) that are "plain" containers: they never start a family.
-ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz"}
-STORE_KINDS = {"mbox", "pst"}
+ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "iso", "arj", "lzh", "wim",
+                 "dmg", "xar", "cpio", "ar", "rpm", "z", "split"}
+STORE_KINDS = {"mbox", "pst", "olm"}
 # Containers whose children are attachments/embedded objects of a document.
 DOC_CONTAINER_KINDS = {"eml", "msg", "office"}
 
@@ -38,8 +47,15 @@ def normalise_options(options: dict | None) -> dict:
     for k in ("max_depth", "max_members", "max_expand_bytes"):
         o[k] = int(o[k])
     o["max_ratio"] = float(o["max_ratio"])
-    for k in ("expand_archives", "store_natives", "extract_entities", "thumbnails"):
+    for k in ("expand_archives", "store_natives", "extract_entities", "thumbnails", "ocr", "ocr_images",
+              "use_external_tools"):
         o[k] = bool(o[k])
+    o["ocr_max_pages"] = max(0, int(o["ocr_max_pages"]))
+    o["ocr_timeout"] = max(5, int(o["ocr_timeout"]))
+    o["ocr_langs"] = str(o.get("ocr_langs") or "eng+hin").strip() or "eng+hin"
+    o["ocr_engine"] = str(o.get("ocr_engine") or "auto").lower()
+    if o["ocr_engine"] not in ("auto", "tesseract", "rapidocr"):
+        o["ocr_engine"] = "auto"
     w = o.get("workers")
     o["workers"] = (os.cpu_count() or 2) if w is None else max(0, int(w))
     if os.name == "nt":

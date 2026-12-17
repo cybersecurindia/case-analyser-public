@@ -188,7 +188,23 @@ function Metadata({ d }: { d: ItemDetail }) {
     ['Language', d.lang || '—'], ['Text length', fmtNum(d.text_len)], ['Artifacts', fmtNum(d.artifact_count)],
     ['MD5', <Hash v={d.md5} />], ['SHA-1', <Hash v={d.sha1} />], ['SHA-256', <Hash v={d.sha256} />],
   ];
-  const meta = flatten(d.meta || {});
+  const m = (d.meta || {}) as Record<string, unknown>;
+  const ocr = m.ocr as { engine?: string; engine_version?: string; langs?: string; pages_ocr?: number; avg_confidence?: number; secs?: number; source?: string; timeouts?: number; pages_skipped?: number } | undefined;
+  if (ocr) {
+    rows.push(['OCR', <>
+      <span className="badge info">OCR</span> {ocr.pages_ocr ?? 0} page{ocr.pages_ocr === 1 ? '' : 's'} via {ocr.engine} {ocr.engine_version}
+      {ocr.langs && <span className="muted small"> · {ocr.langs}</span>}
+      {ocr.avg_confidence != null && <span className="muted small"> · confidence {ocr.avg_confidence}%</span>}
+      {ocr.secs != null && <span className="muted small"> · {ocr.secs}s</span>}
+      {!!ocr.timeouts && <span className="badge warn" style={{ marginLeft: 6 }}>{ocr.timeouts} page timeout(s)</span>}
+      {!!ocr.pages_skipped && <span className="badge warn" style={{ marginLeft: 6 }}>{ocr.pages_skipped} page(s) over limit</span>}
+    </>]);
+  } else if (m.ocr_unavailable) {
+    rows.push(['OCR', <span className="badge warn">Scanned — no OCR engine installed, text not searchable</span>]);
+  } else if (m.ocr_skipped) {
+    rows.push(['OCR', <span className="badge">Scanned — OCR was disabled for this ingest</span>]);
+  }
+  const meta = flatten(Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'ocr')));
   return (
     <div>
       <div className="kv-sec section-title">Item</div>

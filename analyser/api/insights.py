@@ -183,10 +183,24 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
     if ws:
         add("info", f"{ws} web search{'es' if ws != 1 else ''} recovered from browser history",
             "Search terms reveal intent.", {"view": "artifacts", "params": {"type": "web.search"}})
-    scans = con.execute("SELECT COUNT(*) FROM items WHERE category='PDF' AND text_len=0 AND status='ok'").fetchone()[0]
+    ocrd = con.execute("SELECT COUNT(*), COALESCE(SUM(json_extract(meta, '$.ocr.pages_ocr')),0) FROM items "
+                       "WHERE is_dir=0 AND json_extract(meta, '$.ocr.pages_ocr') > 0").fetchone()
+    if ocrd and ocrd[0]:
+        add("info", f"{ocrd[0]} scanned document{'s were' if ocrd[0] != 1 else ' was'} OCR'd "
+                    f"({ocrd[1]} page{'s' if ocrd[1] != 1 else ''})",
+            "Text recognised in scanned pages/images is now keyword-searchable. OCR can misread words — "
+            "verify hits against the native.", _search({}, "has:ocr"))
+    no_ocr = con.execute("SELECT COUNT(*) FROM items WHERE is_dir=0 AND json_extract(meta, '$.ocr_unavailable')"
+                         ).fetchone()[0]
+    if no_ocr:
+        add("warn", f"{no_ocr} scanned document{'s have' if no_ocr != 1 else ' has'} no text — OCR engine not installed",
+            "Install Tesseract (or `pip install rapidocr onnxruntime`) and re-ingest to make them searchable.",
+            _search({}, "is:needs_ocr"))
+    scans = con.execute("SELECT COUNT(*) FROM items WHERE category='PDF' AND text_len=0 AND status='ok' "
+                        "AND json_extract(meta, '$.ocr_unavailable') IS NULL").fetchone()[0]
     if scans:
         add("warn" if scans >= 10 else "info", f"{scans} PDF{'s' if scans != 1 else ''} have no extractable text",
-            "Likely scanned images — keyword search cannot see inside them.",
+            "Likely scanned images that OCR could not read (or OCR was disabled) — keyword search cannot see inside them.",
             _search({"category": ["PDF"], "has_text": False}))
     if not totals["tagged"] and totals["items"]:
         add("info", "Nothing tagged yet", "Tag relevant items while reviewing; tags drive reports and exports.")

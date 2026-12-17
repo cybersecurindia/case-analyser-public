@@ -8,10 +8,16 @@
 ## 0. Preparation (before the audience arrives)
 
 ```bash
-python -m analyser demo-data --out ./demo_data            # ~240 files, ~30 MB, < 15 s
+python -m analyser demo-data --out ./demo_data            # ~250 files, ~31 MB, < 15 s
 python -m demo.verify_demo_data ./demo_data               # optional self-check -> "ALL CHECKS PASSED"
 python -m analyser serve --workspace ./cases              # http://127.0.0.1:8765
 ```
+
+**OCR prerequisite:** Tesseract with the `eng` and `hin` language packs (Windows: UB-Mannheim installer, tick
+*Hindi*; Linux: `apt-get install tesseract-ocr tesseract-ocr-hin`). Without it the scanned documents are
+ingested but not text-searchable (Step 10 then shows "OCR unavailable"). The Hindi scan is generated only if a
+Devanagari font is present (Windows: Nirmala UI – always present on Windows 10/11; Linux: `fonts-noto-core`).
+To OCR phone screenshots too, tick **OCR pictures** (`ocr_images`) when adding the phone folder.
 
 For a performance demo use `--scale 5` (adds ~8,000 filler files dated 2022-2023; the 2024 story does not change).
 
@@ -37,10 +43,10 @@ switches to Telegram, deletes chats, encrypts the ledger and deletes ERP rows at
 
 | Folder | Add as evidence: label / custodian | Contents |
 |---|---|---|
-| `Custodian_A_Ravi_Mehta/` | "Ravi – mailbox & laptop" / **Ravi Mehta** | Outlook-style .eml export (Inbox / Sent Items, ~150 messages), contracts v1-v3, investor deck, invoices, notes (one in Hindi), RTF profile, Downloads (HTML pages, harmless `.exe` stub), Chrome `History`, phone-synced photos |
-| `Custodian_B_Laura_Finch/` | "Laura – mailbox & finance" / **Laura Finch** | `laura.finch_export.mbox` (~70 messages), loose duplicate .eml, shipment ledger XLSX, bank statement CSVs, **encrypted** `secure_ledger.7z`, unknown-password 7z, logs `.tar.gz` + `.gz`, **corrupt** zip, Firefox `places.sqlite` |
-| `Phone_Extraction_Sam_Okoro/` | "Sam – phone extraction" / **Sam Okoro** | WhatsApp Android exports (3 chats incl. Hindi), iOS group export `_chat.txt`, Telegram `result.json`, `contacts.vcf`, `calendar.ics`, camera photos with GPS, PNG screenshots |
-| `Seized_USB_Drive/` | "USB found at Ravi's home" / **Ravi Mehta** | `SILVER_HARBOUR/` (ledger copy, contract v3, price list, wallet file, container list, `scan_0042.jpg` = PDF), `Backups/archive.zip` (4-level nesting), photo backup |
+| `Custodian_A_Ravi_Mehta/` | "Ravi – mailbox & laptop" / **Ravi Mehta** | Outlook-style .eml export (Inbox / Sent Items, ~150 messages), contracts v1-v3, investor deck, invoices, notes (one in Hindi), RTF profile, Downloads (HTML pages, harmless `.exe` stub), Chrome `History`, phone-synced photos, **Thunderbird profile** (`AppData/Thunderbird/.../Mail/Local Folders/Inbox` = mbox **without extension** + `Inbox.msf`, 5 private messages) |
+| `Custodian_B_Laura_Finch/` | "Laura – mailbox & finance" / **Laura Finch** | `laura.finch_export.mbox` (~70 messages), loose duplicate .eml, shipment ledger XLSX, bank statement CSVs, **encrypted** `secure_ledger.7z`, unknown-password 7z, logs `.tar.gz` + `.gz`, **corrupt** zip, Firefox `places.sqlite`, `Mail/Private/laura_home.mboxrd` (mboxrd, `>From ` escaping), `Mail/Archive/mail_backup_2024-04.zip` (zip → mbox), `Finance/Scans/` (**mixed** text+scan PDF, **multipage TIFF** deposit slips) |
+| `Phone_Extraction_Sam_Okoro/` | "Sam – phone extraction" / **Sam Okoro** | WhatsApp Android exports (3 chats incl. Hindi), iOS group export `_chat.txt`, Telegram `result.json`, `contacts.vcf`, `calendar.ics`, camera photos with GPS, PNG screenshots (one = chat with "G", text only in pixels) |
+| `Seized_USB_Drive/` | "USB found at Ravi's home" / **Ravi Mehta** | `SILVER_HARBOUR/` (ledger copy, contract v3, price list, wallet file, container list, `scan_0042.jpg` = PDF), `Backups/archive.zip` (4-level nesting), `Backups/mail_export.7z` (7z → zip → mbox), `Scans/` (3 **image-only** PDFs: surrendered B/L, note from G, Hindi page), photo backup |
 
 ## 3. Walkthrough (clicks and expected results)
 
@@ -49,8 +55,8 @@ Add the four folders as evidence (labels/custodians above). Supply password `Har
 *Point out:* ingest runs in the background; the case is self-contained – you can unplug the source
 drive afterwards (natives are copied into the case store).
 
-**Step 2 – Overview / insights (1 min).** Expect roughly: ~430 items (≈360 files incl. nested, 64 folders),
-~230 e-mails, 34 PDFs, 24 pictures, 5 chats. Callouts to show:
+**Step 2 – Overview / insights (1 min).** Expect roughly: ~465 items (≈390 files incl. nested, 74 folders),
+~240 e-mails, 38 PDFs, 26 pictures, 5 chats, 5 mail stores. Callouts to show:
 - **1 encrypted** item (`old_backup_2023.7z`), **1 corrupt** (`transfer_batch_0521.zip`).
 - **~84 exact duplicates** (same e-mails in Ravi's mailbox and Laura's mbox/loose files; ledger and contract on the USB).
 - **Most active pair:** Ravi Mehta ↔ Laura Finch (e-mail); Ravi Mehta ↔ Sam Okoro (WhatsApp).
@@ -111,7 +117,44 @@ The same release photo exists as the camera original (EXIF + GPS) **and** as a W
 - `WalletSync_setup.exe` → category Executable (harmless 4 KiB stub, no code).
 - Near-duplicates: contract v1 / v2 / v3 group together – compare: v3 changes the beneficiary to the DE IBAN.
 
-**Step 10 – Tag & report (30 s).** Tag the true ledger, the release e-mail, the WhatsApp chat with Ravi,
+**Step 10 – Scanned documents & OCR (1 min).** *Point out:* these files have **no text layer** – a
+plain indexer sees only pictures. OCR runs automatically during ingest (Tesseract, English + Hindi).
+1. `AULU5188300` → the hit list now also contains `Seized_USB_Drive/Scans/BL_AURL2403117_surrendered_scan.pdf`
+   (image-only "surrendered original", stamp RELEASED, "Released at gate 14 March 2024 06:10").
+   `RLS88412` (release code) → **only** that scan. Item detail → *Metadata*: `ocr.engine = tesseract`, confidence ~94 %.
+2. `"exam moved to my shift"` → `Scans/scan_note_0313.pdf`, the note from **G** on ruled paper
+   ("Tea money same as before, cash, no bank", new number +44 7700 900999 – same as G's WhatsApp contact).
+3. `lang:hi has:ocr` → `Scans/hisaab_mai_2024_scan.pdf` (Hindi page, May accounts: container stopped at the gate,
+   delete chats, move to Telegram, pay the doctor in Bitcoin). Search `बिटकॉइन` or `टेलीग्राम` finds it too.
+4. `"review limit"` → `Finance/Scans/Payment_approval_BRC-2024-019_signed.pdf` – a **mixed** PDF: page 1 is
+   born-digital (text layer), page 2 is the scanned signed approval ("pay via the German account. Split in two
+   transfers under the review limit. L. Finch") – only page 2 is OCR'd. The DE IBAN on page 2 appears in Entities.
+5. `"sort code" 0377` → `Finance/Scans/cash_deposit_slips_2024-03.tif` (3-page TIFF): three GBP 9,500 deposits
+   on 18/19/20 March at branches 0412 / 0377 / 0519 = **structuring** (matches Ravi's notes "9.5k x4 different branches").
+6. `"tea money tonight"` → `Screenshot_20240314-061602.png` (WhatsApp-style chat with "G gate":
+   "its out. released 06:10") – requires *OCR pictures* on the phone evidence.
+
+**Step 11 – Mail stores & nesting (1 min).**
+- `Custodian_A_Ravi_Mehta/AppData/Thunderbird/.../Local Folders/Inbox` – no extension, detected by content as
+  **Mail Store** and expanded into 5 messages (`Inbox!/0001 OTC trade confirmation 2024-03-19.eml` …):
+  OTC desk converts GBP 38,000 cash to 0.71 BTC; Viktor's "next blue gaskets" e-mail from a private address.
+  `Inbox.msf` (Thunderbird index) stays a plain file.
+- `Mail/Private/laura_home.mboxrd` – 2 messages; the body line `>From the April lot onwards it is 10%.` is shown
+  correctly (mboxrd `>>From` un-escaped by one level).
+- `Mail/Archive/mail_backup_2024-04.zip!/ops_shared.mbox!/0001 Booking NGFU2206145 confirmed.eml` – depth 2.
+- `Seized_USB_Drive/Backups/mail_export.7z!/mail_export.zip!/mailboxes/ops_private.mbox!/0001 gate rota May.eml`
+  – depth 3: Sam tells Ravi "G is on nights 18-22 May. SH-05 must land in that window." Search `"G is on nights"`.
+- **RAR / PST / OST:** the demo set contains none. RAR archives can only be *created* with the proprietary
+  `rar` tool and no free library can *write* PST/OST (pypff/libpff, readpst and java-libpst are read-only;
+  writers are commercial, e.g. Aspose.Email, or need Outlook/MAPI on Windows). To demo them, add your own
+  sample `.rar` / `.pst` / `.ost` (e.g. a test mailbox exported from Outlook) as an extra evidence folder;
+  they expand the same way (`file.pst!/Inbox/0001 ….eml`). Requires the optional `rarfile` + unrar and `pypff`.
+  Quick alternative: add the source tree's `tests/fixtures/containers/` folder as evidence "Container samples"
+  (public open-source test files, **not** case data – say so). With ingest password `password` you get RAR3/RAR5
+  solid, multi-volume and encrypted archives, `dist-list.pst`, and `pstextractortest.ost.xz` → `.ost` →
+  `Root - Mailbox/IPM_SUBTREE/Inbox/0007 text, jpg, pdf attachments.eml` → attachments (depth 3+).
+
+**Step 12 – Tag & report (30 s).** Tag the true ledger, the release e-mail, the WhatsApp chat with Ravi,
 the 4-level price-list PDF and `scan_0042.jpg` as **Relevant**; export the tagged set with `items.csv` and
 show that the audit log recorded the export.
 
@@ -125,5 +168,7 @@ show that the audit log recorded the export.
 | Shell company IBAN | DE28 9998 8877 0123 4567 89 (Baltic Rotor Components GmbH) |
 | Supplier invoices | BRC-2024-011 / 014 / 019 / 023 |
 | Code words | spare parts, blue gaskets, the doctor, tea money, G, Silver Harbour |
-| Hindi content | Ravi ↔ Priya e-mails "हिसाब - March", `हिसाब_मार्च_2024.txt`, WhatsApp with Raju Driver |
+| Hindi content | Ravi ↔ Priya e-mails "हिसाब - March", `हिसाब_मार्च_2024.txt`, WhatsApp with Raju Driver, scanned `hisaab_mai_2024_scan.pdf` (OCR) |
+| Scans (OCR only) | B/L scan (`RLS88412`), note from G, Hindi page, mixed approval PDF, 3-page TIFF deposit slips, chat screenshot |
+| Mail-store nesting | Thunderbird `Inbox` (no ext.), `.mboxrd`, zip → mbox, 7z → zip → mbox (depth 3) |
 | Password | `Harbour2024!` |

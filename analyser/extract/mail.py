@@ -1,4 +1,9 @@
-"""E-mail extraction: RFC822 .eml (stdlib) and Outlook .msg (extract_msg)."""
+"""E-mail extraction: RFC822 .eml / Apple .emlx (stdlib), Outlook .msg (extract_msg).
+
+Also helpers used by container expansion: compose_eml() (synthesise an RFC 822
+message from parts, used for PST/OST and OLM items) and olm_messages()
+(Outlook for Mac .olm message XML -> header/body/attachment dicts).
+"""
 from __future__ import annotations
 
 import email
@@ -137,13 +142,33 @@ def _build(res: dict, message_id, in_reply_to, refs, subject, from_name, from_ad
     return res
 
 
+_EMLX_LEN = re.compile(rb"^\s*(\d{1,12})[ \t]*\r?\n")
+
+
+def strip_emlx(data: bytes) -> bytes:
+    """Apple Mail .emlx: '<byte count>\\n' + RFC 822 message + XML plist. Returns the message."""
+    m = _EMLX_LEN.match(data[:32])
+    if not m:
+        return data
+    n = int(m.group(1))
+    body = data[m.end():]
+    if 0 < n <= len(body) + 2:
+        return body[:n]
+    return body
+
+
 def parse_eml_bytes(data: bytes, want_email: bool = True) -> dict:
+    data = strip_emlx(data)
     msg = email.message_from_bytes(data)
     subject = dec_header(msg.get("Subject"))
     fn, fa = parseaddr(dec_header(msg.get("From")) if msg.get("From") else "")
     if not fa and msg.get("From"):
         lst = _addrs([str(msg.get("From"))])
-        fn, fa = lst[0] if lst else ("", "")
+        if lst:
+            fn, fa = lst[0]
+    if fa and "@" not in fa:
+        # display name only (e.g. Exchange sender without SMTP address)
+        fn, fa = (fn or dec_header(msg.get("From")).strip().strip('"')), ""
     from_name, from_addr = dec_header(fn), (fa or "").strip("<>").lower()
     to = _addrs(msg.get_all("To") or [])
     cc = _addrs(msg.get_all("Cc") or [])
@@ -181,7 +206,8 @@ def parse_eml_bytes(data: bytes, want_email: bool = True) -> dict:
     elif html:
         body, title = html_to_text(html)
     extra = {}
-    for h in ("X-Mailer", "User-Agent", "X-Originating-IP", "Return-Path", "Reply-To", "Organization"):
+    for h in ("X-Mailer", "User-Agent", "X-Originating-IP", "Return-Path", "Reply-To", "Organization",
+              "X-Outlook-Folder", "X-Outlook-Message-Class", "X-Analyser-Source", "X-Analyser-Note"):
         if msg.get(h):
             extra[h] = dec_header(msg.get(h))[:500]
     recv = msg.get_all("Received") or []
@@ -288,3 +314,173 @@ def parse_msg_bytes(data: bytes) -> dict:
             m.close()
         except Exception:
             pass
+
+
+# ----------------------------------------------------------------- synthesis
+
+def encode_header_value(v: str) -> str:
+    from email.header import Header
+    v = re.sub(r"[\r\n]+", " ", v or "").strip()
+    try:
+        v.encode("ascii")
+        return v
+    except UnicodeEncodeError:
+        return Header(v, "utf-8").encode()
+
+
+def format_addr(name: str, addr: str) -> str:
+    from email.utils import formataddr
+    name = re.sub(r"[\r\n]+", " ", name or "").strip()
+    addr = re.sub(r"[\r\n\s]+", "", addr or "").strip("<>")
+    if not addr:
+        return encode_header_value(name)
+    if not name or name.lower() == addr.lower():
+        return addr
+    return formataddr((name, addr), charset="utf-8")
+
+
+def compose_eml(headers, plain: Optional[str], html: Optional[str], attachments=()) -> bytes:
+    """Build an RFC 822 message.
+
+    headers: list of raw header lines ("Name: value", continuation lines allowed) or (name, value) tuples.
+    attachments: iterable of (filename, bytes, mime_type, content_id|None).
+    """
+    from email import encoders, policy
+    from email.mime.base import MIMEBase
+    from email.mime.multipart import MIMEMultipart
+    from email.mime.text import MIMEText
+    lines = []
+    for h in headers or ():
+        if isinstance(h, tuple):
+            if h[1]:
+                lines.append(f"{h[0]}: {encode_header_value(str(h[1]))}")
+        elif h:
+            lines.append(h.rstrip("\r\n"))
+    parts = []
+    if plain is not None:
+        parts.append(MIMEText(plain.replace("\x00", ""), "plain", "utf-8"))
+    if html is not None:
+        parts.append(MIMEText(html.replace("\x00", ""), "html", "utf-8"))
+    if not parts:
+        parts.append(MIMEText("", "plain", "utf-8"))
+    if len(parts) == 1:
+        body = parts[0]
+    else:
+        # deterministic boundaries (all parts are base64, so they cannot collide): re-ingesting the
+        # same mailbox yields byte-identical messages and hashes
+        body = MIMEMultipart("alternative", boundary="=_CaseAnalyser_alt_8f3a")
+        for x in parts:
+            body.attach(x)
+    atts = list(attachments or ())
+    if atts:
+        root = MIMEMultipart("mixed", boundary="=_CaseAnalyser_mixed_51c7")
+        root.attach(body)
+        for fname, data, mime, cid in atts:
+            maintype, _, subtype = (mime or "application/octet-stream").lower().partition("/")
+            if not subtype or not re.match(r"^[a-z0-9][\w.+-]*$", maintype + subtype) or \
+                    maintype in ("multipart", "message"):
+                maintype, subtype = "application", "octet-stream"
+            part = MIMEBase(maintype, subtype)
+            part.set_payload(bytes(data or b""))
+            encoders.encode_base64(part)
+            part.add_header("Content-Disposition", "attachment", filename=("utf-8", "", fname or "attachment"))
+            if cid:
+                part.add_header("Content-ID", f"<{str(cid).strip('<>')}>")
+            root.attach(part)
+    else:
+        root = body
+    mime_bytes = root.as_bytes(policy=policy.compat32.clone(linesep="\r\n"))
+    head = "\r\n".join(lines).encode("utf-8", "replace")
+    return (head + b"\r\n" if head else b"") + mime_bytes
+
+
+# ----------------------------------------------------------------- Outlook for Mac (.olm)
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _olm_addrs(el) -> list[tuple[str, str]]:
+    out = []
+    if el is None:
+        return out
+    for a in el.iter():
+        addr = name = None
+        for k, v in a.attrib.items():
+            lk = _local(k).lower()
+            if lk.endswith("emailaddressaddress") or lk == "address":
+                addr = v
+            elif lk.endswith("emailaddressname") or lk == "name":
+                name = v
+        if addr or name:
+            out.append((name or "", addr or ""))
+    return out
+
+
+def olm_messages(xml: bytes) -> list[dict]:
+    """Parse an OLM message XML file (<emails><email>...</email></emails>)."""
+    import xml.etree.ElementTree as ET
+    from email.utils import format_datetime
+    root = ET.fromstring(xml)
+    emails = [e for e in root.iter() if _local(e.tag).lower() == "email"] or [root]
+    out = []
+    for em in emails:
+        f = {}
+        for ch in em:
+            f[_local(ch.tag)] = ch
+
+        def txt(*names):
+            for n in names:
+                el = f.get(n)
+                if el is not None and (el.text or "").strip():
+                    return el.text
+            return ""
+        subject = txt("OPFMessageCopySubject", "OPFMessageCopyThreadTopic").strip()
+        if not subject and not any(k.startswith("OPFMessageCopy") for k in f):
+            continue
+        frm = _olm_addrs(f.get("OPFMessageCopySenderAddress")) or _olm_addrs(f.get("OPFMessageCopyFromAddresses"))
+        to = _olm_addrs(f.get("OPFMessageCopyToAddresses"))
+        cc = _olm_addrs(f.get("OPFMessageCopyCCAddresses"))
+        bcc = _olm_addrs(f.get("OPFMessageCopyBCCAddresses"))
+        when = txt("OPFMessageCopySentTime", "OPFMessageCopyReceivedTime").strip()
+        ts = None
+        date_hdr = None
+        if when:
+            try:
+                import datetime as dt
+                d = dt.datetime.fromisoformat(when.replace("Z", "+00:00"))
+                if d.tzinfo is None:
+                    d = d.replace(tzinfo=dt.timezone.utc)
+                ts = d.timestamp()
+                date_hdr = format_datetime(d)
+            except Exception:
+                date_hdr = None
+        headers = [("From", ", ".join(format_addr(n, a) for n, a in frm[:1])),
+                   ("To", ", ".join(format_addr(n, a) for n, a in to)),
+                   ("Cc", ", ".join(format_addr(n, a) for n, a in cc)),
+                   ("Bcc", ", ".join(format_addr(n, a) for n, a in bcc)),
+                   ("Date", date_hdr), ("Subject", subject),
+                   ("Message-ID", txt("OPFMessageCopyMessageID").strip()),
+                   ("In-Reply-To", txt("OPFMessageCopyInReplyTo").strip()),
+                   ("References", txt("OPFMessageCopyReferences").strip()),
+                   ("X-Analyser-Source", "OLM message")]
+        body = txt("OPFMessageCopyBody")
+        html = txt("OPFMessageCopyHTMLBody") or None
+        plain = None
+        if body:
+            if html is None and re.search(r"<(html|body|div|p|br|table)\b", body[:4000], re.I):
+                html = body
+            else:
+                plain = body
+        atts = []
+        al = f.get("OPFMessageCopyAttachmentList")
+        if al is not None:
+            for a in al.iter():
+                at = {_local(k): v for k, v in a.attrib.items()}
+                url = at.get("OPFAttachmentURL")
+                if url:
+                    atts.append({"name": at.get("OPFAttachmentName") or url.rsplit("/", 1)[-1], "url": url,
+                                 "type": at.get("OPFAttachmentContentType"), "cid": at.get("OPFAttachmentContentID")})
+        out.append({"headers": headers, "subject": subject, "plain": plain, "html": html, "time": ts,
+                    "attachments": atts})
+    return out

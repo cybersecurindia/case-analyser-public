@@ -37,6 +37,9 @@ def main(argv=None):
     s.add_argument("--no-natives", action="store_true")
     s.add_argument("--password", action="append", default=[])
     s.add_argument("--workers", type=int)
+    s.add_argument("--no-ocr", action="store_true", help="do not OCR scanned PDFs/TIFFs")
+    s.add_argument("--ocr-images", action="store_true", help="also OCR pictures/screenshots")
+    s.add_argument("--ocr-langs", help='Tesseract languages, e.g. "eng+hin"')
 
     s = sub.add_parser("ingest-job")
     s.add_argument("--case", required=True)
@@ -63,6 +66,10 @@ def main(argv=None):
         opts = {"store_natives": not a.no_natives, "passwords": a.password}
         if a.workers:
             opts["workers"] = a.workers
+        opts["ocr"] = not a.no_ocr
+        opts["ocr_images"] = a.ocr_images
+        if a.ocr_langs:
+            opts["ocr_langs"] = a.ocr_langs
         ev, job = add_evidence(c, os.path.abspath(a.path), a.label or os.path.basename(os.path.abspath(a.path)),
                                a.custodian, opts, actor=os.environ.get("USERNAME") or os.environ.get("USER"))
         c.close()

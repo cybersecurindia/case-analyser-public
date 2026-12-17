@@ -195,6 +195,8 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
     if k in IMAGE_KINDS:
         with opener() as f:
             _apply(a, media.extract_image(f, name, opts))
+        if opts.ocr or opts.ocr_images:
+            _ocr_image(opener, k, opts, a)
         return
     if k in BMFF_KINDS:
         if k in ("heic", "avif"):
@@ -308,6 +310,40 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
         a.meta["lines"] = text.count("\n") + 1
 
 
+def _ocr_image(opener, k: str, opts: AnalyseOptions, a: Analysis) -> None:
+    """Multipage / bilevel TIFFs are document scans (opts.ocr); other pictures only with opts.ocr_images."""
+    from PIL import Image
+    from . import ocr
+    with opener() as f:
+        try:
+            im = Image.open(f)
+            frames = getattr(im, "n_frames", 1)
+            scan = k == "tif" and (frames > 1 or im.mode == "1" or
+                                   str(im.info.get("compression", "")).startswith("group"))
+            if scan and opts.ocr:
+                picture = False
+            elif opts.ocr_images and k not in ("ico", "psd", "gif") and ocr.picture_may_have_text(im):
+                picture = True
+            else:
+                return
+            text, m = ocr.ocr_image_frames(f, opts, picture)
+        except Exception as e:  # noqa: BLE001 - OCR must never lose the image metadata
+            a.meta["ocr_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+            return
+    if m is None:
+        if scan:
+            a.meta["ocr_unavailable"] = True
+            a.meta["no_text_layer"] = True
+        return
+    if scan:
+        a.meta["scanned_pages"] = frames
+    m["source"] = "scan" if scan else "picture"
+    a.meta["ocr"] = m
+    if text:
+        a.text = (text + ("\n\n" + a.text if a.text else "")) if scan else \
+            ((a.text + "\n\n" if a.text else "") + "--- Text in image (OCR) ---\n" + text)
+
+
 def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
             opts: Optional[AnalyseOptions] = None) -> Analysis:
     opts = opts or AnalyseOptions()
@@ -356,8 +392,8 @@ def _post(a: Analysis, ti: TypeInfo, opts: AnalyseOptions, extra_ents: list) -> 
         a.entities = extract_entities(a.text, extra_ents, limit=opts.max_entities)
     if len(a.text) >= 200 and ti.category not in ("Database", "Web History"):
         a.simhash = simhash(a.text)
-    if a.text and ti.category not in ("Executable", "Unknown", "Database", "Web History", "Picture", "Video",
-                                      "Audio"):
+    if a.text and (ti.category not in ("Executable", "Unknown", "Database", "Web History", "Picture", "Video",
+                                       "Audio") or (a.meta.get("ocr") or {}).get("pages_ocr")):
         a.lang = detect_lang(a.text)
     a.meta = _jsonable(a.meta)
     if a.artifacts:

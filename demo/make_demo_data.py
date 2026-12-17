@@ -1047,6 +1047,201 @@ Discreet service. Coins delivered to your own wallet after count.</p>
                                ("README.txt", b"backup of old laptop - Dec 2023\n")], when=(2024, 1, 2, 9, 0, 0))
         self.put(f"{U}/Backups/archive.zip", archive, local("2024-01-02 09:00"))
 
+    # ------------------------------------------------------------ scanned documents (need OCR)
+    def scans(self):
+        """Image-only documents: only searchable once OCR has run."""
+        U, Bf, P = "Seized_USB_Drive", "Custodian_B_Laura_Finch", "Phone_Extraction_Sam_Okoro"
+        # 1. scanned surrendered B/L for the key container (USB) - with release stamp
+        bl = B.scan_image([
+            ("h", f"BILL OF LADING {S.BOL_KEY}"),
+            "SURRENDERED ORIGINAL - TELEX RELEASE",
+            "Carrier: Aurelia Shipping Line (fictional)",
+            f"Vessel / Voyage: {S.VESSEL} / 0324W",
+            "Shipper: Kestrel Pharmachem FZE, Jebel Ali Free Zone",
+            "Consignee: Meridian Spares Trading LLP, Ipswich",
+            ("", ""),
+            f"Container: {S.C_KEY}   Seal: AL772031",
+            "312 cases PUMP HOUSINGS AND SPARE PARTS",
+            "Gross weight 18,450 kg",
+            ("", ""),
+            "Released at gate 14 March 2024 06:10",
+            "Release code RLS88412",
+            ("big", "exam done on G shift - ok to collect"),
+        ], "bl_key", rotate=0.7, stamp="RELEASED")
+        self.put(f"{U}/Scans/BL_{S.BOL_KEY}_surrendered_scan.pdf",
+                 B.scanned_pdf([bl], "scan0001", local("2024-03-14 09:12")), local("2024-03-14 09:12"))
+        # 2. "handwritten" note (plain font on ruled paper)
+        note = B.scan_image([
+            ("big", "R -"),
+            ("big", "exam moved to my shift Thursday 06:00."),
+            ("big", "Box will be opened at the back only."),
+            ("big", "Tea money same as before, cash, no bank."),
+            ("big", "Dont call the old number."),
+            ("big", "Use the new one +44 7700 900999"),
+            ("big", "- G"),
+        ], "note_g", rotate=-1.1, ruled=True, paper=244)
+        self.put(f"{U}/Scans/scan_note_0313.pdf",
+                 B.scanned_pdf([note], "scan0002", local("2024-03-13 21:40")), local("2024-03-13 21:40"))
+        # 3. scanned page in Hindi (Ravi's handwritten accounts, typed in a Devanagari font)
+        if B.devanagari_font_path():
+            hi = B.scan_image([
+                ("h", "मई 2024 का हिसाब"),
+                "शिपमेंट SH-05 का कंटेनर बंदरगाह के गेट पर रोक लिया गया।",
+                "कुत्तों ने माल पकड़ लिया। अब पुराना फोन बंद करना है।",
+                "सारे चैट मिटा देने हैं और टेलीग्राम पर बात करनी है।",
+                "डॉक्टर को बाकी पैसा बिटकॉइन में भेजना है।",
+                "लॉरा को खाता बही को पासवर्ड से बंद करने को कहा।",
+                "गोदाम का किराया जून तक नकद में देना है।",
+            ], "hindi_may", rotate=0.4, devanagari=True)
+            self.put(f"{U}/Scans/hisaab_mai_2024_scan.pdf",
+                     B.scanned_pdf([hi], "scan0003", local("2024-05-21 23:30")), local("2024-05-21 23:30"))
+        else:
+            print("  ! no Devanagari font found - Hindi scan skipped (install fonts-noto-core / Nirmala UI)")
+        # 4. MIXED PDF: born-digital approval form (page 1) + scanned signed page (page 2)
+        signed = B.scan_image([
+            ("h", f"PAYMENT APPROVAL - {S.INV_BRC[2]}"),
+            "Supplier: Baltic Rotor Components GmbH",
+            f"IBAN {iban_spaced(S.IBAN_BALTIC)}",
+            "Amount: EUR 212,400.00",
+            ("", ""),
+            ("big", "Approved - pay via the German account."),
+            ("big", "Split in two transfers under the review limit."),
+            ("big", "L. Finch  15/03/2024"),
+        ], "approval_019", rotate=-0.5, stamp="APPROVED")
+        mixed = B.scanned_pdf([signed], f"Payment approval {S.INV_BRC[2]}", local("2024-03-15 10:20"),
+                              creator="Northgate Freight AP workflow",
+                              text_pages={0: [("h", f"Payment approval request {S.INV_BRC[2]}"),
+                                              ("kv", [("Requested by", "Tom Reyes (fictional)"),
+                                                      ("Supplier", "Baltic Rotor Components GmbH"),
+                                                      ("Invoice", S.INV_BRC[2]), ("Amount", "EUR 212,400.00"),
+                                                      ("Cost centre", "Silver Harbour / pump overhaul")]),
+                                              ("p", "Page 2 is the signed approval (scanned).")]})
+        self.put(f"{Bf}/Finance/Scans/Payment_approval_{S.INV_BRC[2]}_signed.pdf", mixed, local("2024-03-15 10:25"))
+        # 5. multipage TIFF: cash deposit slips (structuring under GBP 10k)
+        slips = []
+        for i, (br, day) in enumerate([("0412", "18"), ("0377", "19"), ("0519", "20")]):
+            slips.append(B.scan_image([
+                ("h", "THAMESGATE COMMERCIAL BANK (fictional)"),
+                "CASH DEPOSIT SLIP",
+                f"Branch sort code {br}",
+                f"Date: {day} March 2024",
+                "Account: Meridian Spares Trading LLP",
+                f"IBAN {iban_spaced(S.IBAN_MERIDIAN)}",
+                "Notes deposited: GBP 9,500.00",
+                "Depositor signature: L. Finch",
+            ], f"slip{i}", width=1240, height=1754, rotate=0.9 - i * 0.6))
+        self.put(f"{Bf}/Finance/Scans/cash_deposit_slips_2024-03.tif", B.multipage_tiff(slips),
+                 local("2024-03-21 17:05"))
+        # 6. phone screenshot of a chat with G (text only in pixels)
+        self.put(f"{P}/Pictures/Screenshots/Screenshot_20240314-061602.png", B.chat_screenshot("G gate", [
+            (False, "its out. released 06:10", "06:11"),
+            (True, "good man. Unit 7 by 8", "06:12"),
+            (False, "tea money tonight same place", "06:14"),
+            (True, "ok. delete this", "06:15"),
+        ]), local("2024-03-14 06:16"))
+
+    # ------------------------------------------------------------ mail containers & nesting chains
+    def mail_containers(self):
+        import mailbox
+        ravi_p = "ravi.m.private@mailbox.example"
+        mk = lambda i, frm, to, subj, body, at: B.build_email(  # noqa: E731
+            msg_id=f"<tb{i}.{hashlib.md5(subj.encode()).hexdigest()[:10]}@mailbox.example>", frm=frm, to=[to], cc=[],
+            subject=subj, body=body, when=local(at), mailer="Mozilla Thunderbird 115.8")
+        otc = f'{PEOPLE["otc"]["name"]} <{PEOPLE["otc"]["email"]}>'
+        me = f"Ravi M <{ravi_p}>"
+        tb = [
+            mk(1, otc, me, "OTC trade confirmation 2024-03-19",
+               f"Trade confirmed: GBP 38,000 cash -> 0.71 BTC. Settled to {S.BTC_RAVI}.\nFee charged to card ending 1111.", "2024-03-19 16:02"),
+            mk(2, f'{PEOPLE["viktor"]["name"]} <v.lang.private@mailbox.example>', me, "spare parts - next lot",
+               "R, the doctor has the next blue gaskets ready. Same route, Silver Harbour. Send 50% first.", "2024-04-02 09:15"),
+            mk(3, me, f'{PEOPLE["viktor"]["name"]} <v.lang.private@mailbox.example>', "Re: spare parts - next lot",
+               "Agreed. Booking on Coral Duchess for May. Payment via Baltic Rotor as usual.", "2024-04-02 11:40"),
+            mk(4, "Unit 7 Storage <lettings@unit7storage.example>", me, "Unit 7 lease renewal",
+               "Dear Mr Mehta, your lease for Unit 7 renews on 1 June. Cash payments are no longer accepted.", "2024-05-02 10:00"),
+            mk(5, otc, me, "Account closed",
+               "Following our compliance review your account has been closed. Remaining balance returned.", "2024-05-24 12:00"),
+        ]
+        # Thunderbird local folder: mbox WITHOUT extension + .msf index
+        tbdir = self.p("Custodian_A_Ravi_Mehta", "AppData", "Thunderbird", "Profiles", "k3x9q2ty.default-release",
+                       "Mail", "Local Folders")
+        os.makedirs(tbdir, exist_ok=True)
+        ib = os.path.join(tbdir, "Inbox")
+        if os.path.exists(ib):
+            os.remove(ib)
+        mb = mailbox.mbox(ib, create=True)
+        for i, data in enumerate(tb):
+            m = mailbox.mboxMessage(data)
+            m.set_from("-", time.gmtime(1710800000 + i * 1300000))  # Thunderbird style "From - <date>"
+            mb.add(m)
+        mb.flush()
+        mb.close()
+        B.touch_time(ib, local("2024-05-24 12:05"))
+        self.put("Custodian_A_Ravi_Mehta/AppData/Thunderbird/Profiles/k3x9q2ty.default-release/Mail/Local Folders/Inbox.msf",
+                 b"// <!-- <mdb:mork:z v=\"1.4\"/> -->\n< <(a=c)> // (f=iso-8859-1)\n  (B8=subject)(B9=sender)>\n"
+                 b"<(80=ns:msg:db:row:scope:msgs:all)>\n{1:^80 {(k^BC:c)(s=9)} }\n", local("2024-05-24 12:05"))
+        self.put("Custodian_A_Ravi_Mehta/AppData/Thunderbird/Profiles/k3x9q2ty.default-release/Mail/Local Folders/Trash",
+                 b"", local("2024-05-21 01:00"))
+
+        # mboxrd with '>From ' escaping (Laura's private archive)
+        def rd_escape(raw: bytes) -> bytes:
+            out = []
+            for ln in raw.split(b"\n"):
+                if ln.lstrip(b">").startswith(b"From "):
+                    ln = b">" + ln
+                out.append(ln)
+            return b"\n".join(out)
+        laura_p = "Laura F <laura.f.home@mailbox.example>"
+        rd_msgs = [
+            B.build_email(msg_id="<rd1.lf@mailbox.example>", frm=me, to=[laura_p], cc=[],
+                          subject="your bonus", body="Laura,\n\nFrom now on your bonus goes via the German company.\n"
+                          ">From the April lot onwards it is 10%.\nDelete after reading.\n", when=local("2024-03-20 22:10"),
+                          mailer="Mozilla Thunderbird 115.8"),
+            B.build_email(msg_id="<rd2.lf@mailbox.example>", frm=laura_p, to=[me], cc=[],
+                          subject="Re: your bonus", body="From my side all fine. Deposits done at 0412, 0377, 0519.\n"
+                          "Each one under 10k as agreed.\n", when=local("2024-03-21 07:45"), in_reply_to="<rd1.lf@mailbox.example>",
+                          references=["<rd1.lf@mailbox.example>"], mailer="Apple Mail (2.3774)"),
+        ]
+        rd = b""
+        for i, data in enumerate(rd_msgs):
+            data = data.replace(b"\r\n", b"\n")
+            rd += b"From laura.f.home@mailbox.example Thu Mar 21 0%d:00:00 2024\n" % i + rd_escape(data).rstrip(b"\n") + b"\n\n"
+        self.put("Custodian_B_Laura_Finch/Mail/Private/laura_home.mboxrd", rd, local("2024-05-21 01:30"))
+
+        def mbox_bytes(msgs: list[bytes]) -> bytes:
+            out = b""
+            for i, data in enumerate(msgs):
+                data = data.replace(b"\r\n", b"\n")
+                out += b"From MAILER-DAEMON Mon Apr 01 10:%02d:00 2024\n" % i + rd_escape(data).rstrip(b"\n") + b"\n\n"
+            return out
+        tom = f'{PEOPLE["tom"]["name"]} <{PEOPLE["tom"]["email"]}>'
+        sam = f'{PEOPLE["sam"]["name"]} <{PEOPLE["sam"]["email"]}>'
+        lau = f'{PEOPLE["laura"]["name"]} <{PEOPLE["laura"]["email"]}>'
+        shared = mbox_bytes([
+            B.build_email(msg_id="<zip1.ops@northgatefreight.test>", frm=tom, to=[lau], cc=[],
+                          subject=f"Booking {S.C_APR} confirmed", body=f"Laura, {S.C_APR} booked for 26 April. Usual 'spare parts' paperwork.",
+                          when=local("2024-04-10 09:00")),
+            B.build_email(msg_id="<zip2.ops@northgatefreight.test>", frm=lau, to=[tom], cc=[],
+                          subject=f"Re: Booking {S.C_APR} confirmed", body="Thanks Tom. Invoice to Baltic Rotor as before.",
+                          when=local("2024-04-10 09:30"), in_reply_to="<zip1.ops@northgatefreight.test>",
+                          references=["<zip1.ops@northgatefreight.test>"]),
+        ])
+        # ZIP -> mbox (Laura)
+        self.put("Custodian_B_Laura_Finch/Mail/Archive/mail_backup_2024-04.zip",
+                 B.zip_bytes([("ops_shared.mbox", shared)], when=(2024, 4, 30, 18, 0, 0)), local("2024-04-30 18:00"))
+        # 7z -> zip -> mbox (USB)
+        gate = mbox_bytes([
+            B.build_email(msg_id="<n1.ops@harbourline.test>", frm=sam, to=[f"Ravi M <{ravi_p}>"], cc=[],
+                          subject="gate rota May", body="G is on nights 18-22 May. SH-05 must land in that window. Tea money as usual.",
+                          when=local("2024-05-06 20:00")),
+            B.build_email(msg_id="<n2.ops@harbourline.test>", frm=f"Ravi M <{ravi_p}>", to=[sam], cc=[],
+                          subject="Re: gate rota May", body=f"Booked {S.C_MAY} on {S.VESSEL}, ETA 20 May.",
+                          when=local("2024-05-06 21:10"), in_reply_to="<n1.ops@harbourline.test>",
+                          references=["<n1.ops@harbourline.test>"]),
+        ])
+        inner_zip = B.zip_bytes([("mailboxes/ops_private.mbox", gate)], when=(2024, 5, 7, 8, 0, 0))
+        self.put("Seized_USB_Drive/Backups/mail_export.7z", B.sevenzip_bytes([("mail_export.zip", inner_zip)]),
+                 local("2024-05-07 08:00"))
+
     # ------------------------------------------------------------ scale filler
     def filler(self, unit: int):
         rng = random.Random(SEED + unit)
@@ -1125,6 +1320,8 @@ Discreet service. Coins delivered to your own wallet after count.</p>
         self.write_mail()
         self.phone()
         self.usb()
+        self.scans()
+        self.mail_containers()
         for unit in range(1, self.scale):
             self.filler(unit)
         self.put("README_DEMO.txt", README.encode("utf-8"))
@@ -1161,6 +1358,11 @@ Evidence folders (add each one as separate evidence with its custodian):
 Password for Custodian_B_Laura_Finch/Finance/Private/secure_ledger.7z:
     Harbour2024!
 (Finance/Archive/old_backup_2023.7z has an unknown password on purpose.)
+
+Scanned (image-only) documents that need OCR: Seized_USB_Drive/Scans/,
+Custodian_B_Laura_Finch/Finance/Scans/ (mixed PDF, multipage TIFF) and one
+chat screenshot in the phone extraction. Mail stores: Thunderbird "Inbox"
+(mbox without extension), an .mboxrd, a zip -> mbox and a 7z -> zip -> mbox.
 
 See demo/DEMO_SCRIPT.md in the Case Analyser source for the walkthrough.
 """

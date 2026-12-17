@@ -46,8 +46,21 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "gz": ("application/gzip", "Archive", "gzip", ("tgz", "gzip")),
     "bz2": ("application/x-bzip2", "Archive", "bzip2", ("tbz", "tbz2", "bzip2")),
     "xz": ("application/x-xz", "Archive", "xz", ("txz",)),
-    "cab": ("application/vnd.ms-cab-compressed", "Archive", None, ()),
-    "iso": ("application/x-iso9660-image", "Archive", None, ()),
+    "cab": ("application/vnd.ms-cab-compressed", "Archive", "cab", ()),
+    "iso": ("application/x-iso9660-image", "Archive", "iso", ("udf",)),
+    "zst": ("application/zstd", "Archive", "zstd", ("tzst", "zstd")),
+    "arj": ("application/x-arj", "Archive", "arj", ()),
+    "lzh": ("application/x-lzh-compressed", "Archive", "lzh", ("lha",)),
+    "wim": ("application/x-ms-wim", "Archive", "wim", ("swm", "esd")),
+    "dmg": ("application/x-apple-diskimage", "Archive", "dmg", ("smi",)),
+    "xar": ("application/x-xar", "Archive", "xar", ("pkg", "xip")),
+    "cpio": ("application/x-cpio", "Archive", "cpio", ()),
+    "ar": ("application/x-archive", "Archive", "ar", ("deb", "a", "udeb")),
+    "rpm": ("application/x-rpm", "Archive", "rpm", ()),
+    "z": ("application/x-compress", "Archive", "z", ("taz",)),
+    "split": ("application/x-split-archive", "Archive", "split", ()),
+    "olm": ("application/x-outlook-mac-archive", "Mail Store", "olm", ()),
+    "msf": ("application/x-mozilla-mork", "Data File", None, ()),
     "jpg": ("image/jpeg", "Picture", None, ("jpeg", "jpe", "jfif")),
     "png": ("image/png", "Picture", None, ()),
     "gif": ("image/gif", "Picture", None, ()),
@@ -78,7 +91,7 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "sqlite": ("application/vnd.sqlite3", "Database", None, ("db", "sqlite3", "sqlitedb", "db3", "")),
     "pst": ("application/vnd.ms-outlook-pst", "Mail Store", "pst", ("ost",)),
     "mbox": ("application/mbox", "Mail Store", "mbox", ("mbx", "")),
-    "eml": ("message/rfc822", "Email", "eml", ("msg", "")),
+    "eml": ("message/rfc822", "Email", "eml", ("msg", "emlx", "")),
     "mht": ("multipart/related", "Web Page", None, ("mhtml",)),
     "html": ("text/html", "Web Page", None, ("htm", "xhtml", "shtml", "php", "asp", "aspx", "jsp")),
     "xml": ("application/xml", "Data File", None,
@@ -221,6 +234,24 @@ def _binary_kind(head: bytes) -> Optional[str]:
         return "xz"
     if h.startswith(b"MSCF\x00\x00\x00\x00"):
         return "cab"
+    if h.startswith(b"\x28\xb5\x2f\xfd"):
+        return "zst"
+    if h.startswith(b"\x60\xea") and len(h) > 10:
+        return "arj"
+    if len(h) >= 7 and h[2:5] == b"-lh" and h[6:7] == b"-":
+        return "lzh"
+    if h.startswith(b"MSWIM\x00\x00\x00"):
+        return "wim"
+    if h.startswith(b"xar!"):
+        return "xar"
+    if h[:6] in (b"070701", b"070702", b"070707") or h[:2] in (b"\xc7\x71", b"\x71\xc7"):
+        return "cpio"
+    if h.startswith(b"!<arch>\n"):
+        return "ar"
+    if h.startswith(b"\xed\xab\xee\xdb"):
+        return "rpm"
+    if h.startswith(b"\x1f\x9d"):
+        return "z"
     if h.startswith(b"\xff\xd8\xff"):
         return "jpg"
     if h.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -294,6 +325,47 @@ def _binary_kind(head: bytes) -> Optional[str]:
     return None
 
 
+_ARCHIVE_SIG_KINDS = {"zip", "7z", "rar", "gz", "bz2", "xz", "zst", "cab", "arj", "lzh", "wim", "tar", "xar",
+                      "cpio", "ar", "rpm", "z", "iso"}
+_SPLIT_RE = re.compile(r"^(\d{3}|z\d{2}|r\d{2})$")
+
+
+def _split_part(ext: str, name: str) -> bool:
+    """name.001 / name.002 ... (raw split) and name.z01 (spanned zip) parts."""
+    return bool(ext and _SPLIT_RE.match(ext) and ext not in ("000",))
+
+
+def _zip_eocd_only(opener) -> bool:
+    if opener is None:
+        return False
+    try:
+        with opener() as f:
+            f.seek(0, io.SEEK_END)
+            sz = f.tell()
+            f.seek(max(0, sz - 66000))
+            tail = f.read()
+        i = tail.rfind(b"PK\x05\x06")
+        # EOCD 'number of this disk' > 0 -> multi-disk archive
+        return i >= 0 and len(tail) >= i + 8 and struct.unpack("<H", tail[i + 4:i + 6])[0] > 0
+    except Exception:
+        return False
+
+
+def _is_dmg(opener) -> bool:
+    if opener is None:
+        return False
+    try:
+        with opener() as f:
+            f.seek(0, io.SEEK_END)
+            sz = f.tell()
+            if sz < 512:
+                return False
+            f.seek(sz - 512)
+            return f.read(4) == b"koly"
+    except Exception:
+        return False
+
+
 # ----------------------------------------------------------------- zip / ole
 
 def _zip_names_from_head(head: bytes) -> tuple[list[str], bool]:
@@ -315,6 +387,9 @@ def _zip_names_from_head(head: bytes) -> tuple[list[str], bool]:
 
 def _zip_kind(names: list[str], head: bytes, ext: str) -> str:
     s = set(names)
+    if any("com.microsoft.__Messages/" in n or n.startswith("Accounts/") and "com.microsoft.__" in n
+           for n in names[:5000]) or (ext == "olm" and not names):
+        return "olm"
     if head[30:38] == b"mimetype":
         m = head[38:38 + 80]
         for tag, kind in ((b"opendocument.text", "odt"), (b"opendocument.spreadsheet", "ods"),
@@ -569,10 +644,18 @@ def _csv_delim(lines: list[str], strict: bool) -> Optional[str]:
     return None
 
 
+_EMLX_HEAD = re.compile(r"^\s*\d{1,12}[ \t]*\r?\n")
+
+
 def _text_kind(text: str, ext: str, name: str) -> str:
     s = text.lstrip("\ufeff\u200e \t\r\n")
     low = s[:4096].lower()
     lines = s[:65536].splitlines()
+    if s.startswith("// <!-- <mdb:mork") or (ext == "msf" and "<mdb:mork" in low[:200]):
+        return "msf"
+    m = _EMLX_HEAD.match(text)
+    if m and _headers_score(text[m.end():m.end() + 65536].splitlines()) >= 2:
+        return "eml"  # Apple Mail .emlx: byte count line + RFC 822 message
     if s.startswith("{\\rtf"):
         return "rtf"
     if low.startswith("begin:vcard"):
@@ -661,6 +744,15 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
         return ti
 
     kind = _binary_kind(head)
+    split = _split_part(ext, name)
+    if split and (kind in _ARCHIVE_SIG_KINDS or (kind is None and looks_binary(head))):
+        if not (kind == "rar" and ext[:1] in ("r", "s")):  # old-style RAR volumes are handled by RAR
+            ti = _mk("split", ext)
+            return ti
+    if kind is None and ext in ("dmg", "smi", "img") and _is_dmg(opener):
+        kind = "dmg"
+    if kind is None and ext == "zip" and _zip_eocd_only(opener):
+        return _mk("split", ext)  # last segment of a spanned zip (name.z01, name.z02, ..., name.zip)
     if kind:
         if kind == "zip":
             ti = _sniff_zip(head, ext, opener)

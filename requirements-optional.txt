@@ -1,0 +1,3 @@
+# Optional pip-only OCR fallback (English/Chinese, no Hindi) for machines without Tesseract. ~60 MB.
+rapidocr>=3.0
+onnxruntime>=1.17

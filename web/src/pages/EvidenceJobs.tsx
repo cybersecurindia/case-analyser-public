@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleX, FolderInput, HardDrive, LoaderCircle, ShieldCheck, Ban, Clock } from 'lucide-react';
+import { CircleCheck, CircleX, FolderInput, HardDrive, LoaderCircle, ShieldCheck, Ban, Clock, ScanText, TriangleAlert } from 'lucide-react';
 import { api } from '../api/client';
 import type { Job } from '../api/types';
 import { fmtBytes, fmtDate, fmtDay, fmtDuration, fmtNum, pct } from '../lib/format';
@@ -19,10 +19,19 @@ function AddEvidence() {
   const [passwords, setPasswords] = useState('');
   const [maxDepth, setMaxDepth] = useState(12);
   const [advanced, setAdvanced] = useState(false);
+  const [ocr, setOcr] = useState(true);
+  const [ocrImages, setOcrImages] = useState(false);
+  const [ocrLangs, setOcrLangs] = useState('eng+hin');
+  const sys = useQuery({ queryKey: ['system'], queryFn: api.system, staleTime: 60_000, retry: false });
+  const ocrInfo = sys.data?.ocr;
+  const noEngine = !!ocrInfo && !ocrInfo.available;
   const m = useMutation({
     mutationFn: () => api.addEvidence(cid, {
       path: path.trim(), label: label.trim() || undefined, custodian: custodian.trim() || undefined,
-      options: { expand_archives: expand, store_natives: store, max_depth: maxDepth, passwords: passwords.split('\n').map((s) => s.trim()).filter(Boolean) },
+      options: {
+        expand_archives: expand, store_natives: store, max_depth: maxDepth, passwords: passwords.split('\n').map((s) => s.trim()).filter(Boolean),
+        ocr, ocr_images: ocrImages, ocr_langs: ocrLangs.trim() || 'eng+hin',
+      },
     }),
     onSuccess: (r) => {
       toast('success', 'Ingest started', `Evidence #${r.evidence_id} · job #${r.job_id}`);
@@ -50,6 +59,25 @@ function AddEvidence() {
             <button type="button" className={!store ? 'on' : ''} onClick={() => setStore(false)}>Index only</button>
           </div>
           <div className="faint small">{store ? 'Every native is copied into the case store (hash-verified). The case keeps working when the source drive is disconnected.' : 'Only text and metadata are indexed; previews and exports need the source folder to be available.'}</div>
+          <label className="check"><input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} />
+            <span><b><ScanText size={13} style={{ verticalAlign: -2 }} /> OCR scanned PDFs</b> <span className="muted small">— recognise text in image-only PDF pages and fax/TIFF scans so keyword search can see it</span></span></label>
+          <label className="check"><input type="checkbox" checked={ocrImages} onChange={(e) => setOcrImages(e.target.checked)} />
+            <span><b>OCR pictures</b> <span className="muted small">— screenshots and photographed documents (slower; photos without text are skipped)</span></span></label>
+          {(ocr || ocrImages) && (
+            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+              <label className="field" style={{ width: 220 }}>OCR languages
+                <input className="input mono" value={ocrLangs} onChange={(e) => setOcrLangs(e.target.value)} placeholder="eng+hin" title="Tesseract language packs joined with +, e.g. eng+hin+urd" />
+              </label>
+              {ocrInfo?.available && <span className="faint small" style={{ marginTop: 16 }}>
+                Engine: <b className="muted">{ocrInfo.engines[0].name} {ocrInfo.engines[0].version}</b> · installed: {ocrInfo.languages.join(', ')}
+              </span>}
+            </div>
+          )}
+          {(ocr || ocrImages) && (noEngine || ocrInfo?.hint) && (
+            <div className="small" style={{ color: noEngine ? 'var(--warn)' : 'var(--text-3)' }}>
+              <TriangleAlert size={13} style={{ verticalAlign: -2 }} /> {ocrInfo?.hint || 'No OCR engine installed — scanned documents will not be searchable.'}
+            </div>
+          )}
           <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdvanced(!advanced)}>{advanced ? 'Hide' : 'Show'} advanced options</button>
           {advanced && (
             <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
