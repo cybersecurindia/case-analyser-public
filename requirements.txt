@@ -1,0 +1,15 @@
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+zstandard>=0.22
+py7zr>=0.21
+extract-msg>=0.48
+pypdf>=4.0
+python-docx>=1.1
+openpyxl>=3.1
+python-pptx>=0.6.23
+pillow>=10.0
+beautifulsoup4>=4.12
+pyahocorasick>=2.0
+# optional: rarfile (+ unrar on PATH) for RAR, libpff-python for PST
+xlrd>=2.0

@@ -1,0 +1,175 @@
+"""Case folder: create / open / list. A case is fully self-contained.
+
+<workspace>/<slug>.case/
+    case.db         SQLite (schema.sql), WAL mode
+    store/          CAS pack files (natives, thumbnails)
+    exports/        generated exports
+    manifest.json   tool version, created, per-evidence manifest hashes
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import time
+from importlib import resources
+
+from .cas import CAS
+
+TOOL_NAME = "Case Analyser"
+TOOL_VERSION = "0.1.0"
+CASE_SUFFIX = ".case"
+
+
+def slugify(name: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9._-]+", "-", name.strip()).strip("-.")
+    return s[:60] or "case"
+
+
+def connect(db_path: str, readonly: bool = False) -> sqlite3.Connection:
+    if readonly:
+        uri = "file:" + db_path.replace("\\", "/") + "?mode=ro"
+        con = sqlite3.connect(uri, uri=True, check_same_thread=False, timeout=30)
+    else:
+        con = sqlite3.connect(db_path, check_same_thread=False, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA busy_timeout=30000")
+    con.execute("PRAGMA foreign_keys=ON")
+    if not readonly:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")
+    con.execute("PRAGMA cache_size=-65536")  # 64 MiB
+    con.execute("PRAGMA temp_store=MEMORY")
+    return con
+
+
+class Case:
+    def __init__(self, path: str, readonly: bool = False):
+        self.path = os.path.abspath(path)
+        self.db_path = os.path.join(self.path, "case.db")
+        if not os.path.exists(self.db_path):
+            raise FileNotFoundError(f"Not a case folder: {self.path}")
+        self.db = connect(self.db_path, readonly=readonly)
+        self.cas = CAS(os.path.join(self.path, "store"), self.db)
+
+    # ----------------------------------------------------------- lifecycle
+    @classmethod
+    def create(cls, workspace: str, name: str, description: str = "", examiner: str = "") -> "Case":
+        os.makedirs(workspace, exist_ok=True)
+        base = slugify(name)
+        path = os.path.join(workspace, base + CASE_SUFFIX)
+        i = 2
+        while os.path.exists(path):
+            path = os.path.join(workspace, f"{base}-{i}{CASE_SUFFIX}")
+            i += 1
+        os.makedirs(os.path.join(path, "store"))
+        os.makedirs(os.path.join(path, "exports"))
+        con = connect(os.path.join(path, "case.db"))
+        schema = resources.files("analyser.core").joinpath("schema.sql").read_text(encoding="utf-8")
+        con.executescript(schema)
+        now = time.time()
+        con.executemany(
+            "INSERT INTO case_info(key, value) VALUES (?,?)",
+            [("name", name), ("description", description), ("examiner", examiner),
+             ("created_at", str(now)), ("tool", TOOL_NAME), ("tool_version", TOOL_VERSION),
+             ("timezone", "UTC")],
+        )
+        con.commit()
+        con.close()
+        case = cls(path)
+        case.audit("case.create", actor=examiner, target=name)
+        case.db.commit()
+        case.write_manifest()
+        return case
+
+    def close(self):
+        try:
+            self.db.close()
+        except Exception:
+            pass
+
+    @property
+    def id(self) -> str:
+        return os.path.basename(self.path)[: -len(CASE_SUFFIX)]
+
+    # ------------------------------------------------------------ metadata
+    def info(self) -> dict:
+        return {r["key"]: r["value"] for r in self.db.execute("SELECT key, value FROM case_info")}
+
+    def set_info(self, key: str, value: str):
+        self.db.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES (?,?)", (key, value))
+
+    def audit(self, action: str, actor: str | None = None, target: str | None = None, detail: dict | None = None):
+        self.db.execute(
+            "INSERT INTO audit(at, actor, action, target, detail) VALUES (?,?,?,?,?)",
+            (time.time(), actor, action, target, json.dumps(detail) if detail else None),
+        )
+
+    def custodian_id(self, name: str | None) -> int | None:
+        if not name:
+            return None
+        self.db.execute("INSERT OR IGNORE INTO custodians(name) VALUES (?)", (name,))
+        return self.db.execute("SELECT id FROM custodians WHERE name=?", (name,)).fetchone()[0]
+
+    # ---------------------------------------------------------------- jobs
+    def job_create(self, kind: str, params: dict | None = None) -> int:
+        cur = self.db.execute(
+            "INSERT INTO jobs(kind, status, params) VALUES (?, 'queued', ?)",
+            (kind, json.dumps(params or {})),
+        )
+        self.db.commit()
+        return cur.lastrowid
+
+    def job_update(self, job_id: int, commit: bool = True, **fields):
+        allowed = {"status", "phase", "done", "total", "message", "result", "started_at", "finished_at", "pid"}
+        sets, vals = [], []
+        for k, v in fields.items():
+            if k not in allowed:
+                raise ValueError(k)
+            if k == "result" and not isinstance(v, (str, type(None))):
+                v = json.dumps(v)
+            sets.append(f"{k}=?")
+            vals.append(v)
+        vals.append(job_id)
+        self.db.execute(f"UPDATE jobs SET {', '.join(sets)} WHERE id=?", vals)
+        if commit:
+            self.db.commit()
+
+    # ------------------------------------------------------------ manifest
+    def write_manifest(self):
+        self.cas.sync()
+        ev = [dict(r) for r in self.db.execute(
+            "SELECT id, label, source_root, added_at, status, item_count, total_bytes, manifest_sha256 FROM evidence")]
+        packs = {}
+        store = os.path.join(self.path, "store")
+        for f in sorted(os.listdir(store)):
+            if f.endswith(".dat"):
+                packs[f] = os.path.getsize(os.path.join(store, f))
+        m = {"tool": TOOL_NAME, "tool_version": TOOL_VERSION, "case": self.info(),
+             "evidence": ev, "packs": packs, "written_at": time.time()}
+        tmp = os.path.join(self.path, "manifest.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(m, f, indent=2)
+        os.replace(tmp, os.path.join(self.path, "manifest.json"))
+
+
+def list_cases(workspace: str) -> list[dict]:
+    out = []
+    if not os.path.isdir(workspace):
+        return out
+    for d in sorted(os.listdir(workspace)):
+        p = os.path.join(workspace, d)
+        if d.endswith(CASE_SUFFIX) and os.path.exists(os.path.join(p, "case.db")):
+            try:
+                c = Case(p, readonly=True)
+                info = c.info()
+                n, b = c.db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE is_dir=0").fetchone()
+                out.append({"id": c.id, "name": info.get("name", c.id), "description": info.get("description", ""),
+                            "examiner": info.get("examiner", ""), "created_at": float(info.get("created_at", 0)),
+                            "items": n, "bytes": b, "path": p})
+                c.close()
+            except Exception as e:  # corrupt / locked
+                out.append({"id": d[: -len(CASE_SUFFIX)], "name": d, "error": str(e), "path": p})
+    return out

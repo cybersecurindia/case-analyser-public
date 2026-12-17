@@ -1,0 +1,215 @@
+"""Case overview statistics and auto-generated insights."""
+from __future__ import annotations
+
+
+from analyser.core.categories import GROUP_OF
+
+from .util import human_size, iso
+
+LEVEL_ORDER = {"alert": 0, "warn": 1, "info": 2}
+ENTITY_LABEL = {"card": "Payment card numbers", "iban": "IBANs", "btc": "Bitcoin addresses",
+                "eth": "Ethereum addresses", "phone": "Phone numbers", "email": "Email addresses",
+                "ip": "IP addresses", "url": "URLs", "domain": "Domains", "person": "Person names"}
+
+
+def _search(filters: dict, q: str | None = None) -> dict:
+    params: dict = {"filters": filters}
+    if q:
+        params["q"] = q
+    return {"view": "search", "params": params}
+
+
+def overview(con) -> dict:
+    t = con.execute(
+        "SELECT COALESCE(SUM(is_dir=0),0), COALESCE(SUM(is_dir=0 AND is_container=0),0), "
+        "COALESCE(SUM(is_container=1 AND is_dir=0),0), COALESCE(SUM(is_dir=1),0), "
+        "COALESCE(SUM(CASE WHEN is_dir=0 AND archive_depth=0 THEN size END),0), COALESCE(SUM(is_duplicate=1),0), "
+        "COUNT(DISTINCT near_dup_group) FROM items").fetchone()
+    totals = {"items": t[0], "files": t[1], "containers": t[2], "folders": t[3], "bytes": t[4],
+              "emails": con.execute("SELECT COUNT(*) FROM emails").fetchone()[0],
+              "artifacts": con.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0],
+              "entities": con.execute("SELECT COUNT(*) FROM entities").fetchone()[0],
+              "duplicates": t[5], "near_dup_groups": t[6],
+              "tagged": con.execute("SELECT COUNT(DISTINCT item_id) FROM item_tags").fetchone()[0]}
+    by_cat = {r[0]: (r[1], r[2]) for r in con.execute(
+        "SELECT category, COUNT(*), COALESCE(SUM(size),0) FROM items WHERE is_dir=0 GROUP BY category")}
+    by_category = [{"category": c, "group": GROUP_OF.get(c, "Other"), "count": n, "bytes": b}
+                   for c, (n, b) in sorted(by_cat.items(), key=lambda x: -x[1][0]) if c]
+    by_status = [{"value": r[0], "count": r[1]} for r in con.execute(
+        "SELECT status, COUNT(*) FROM items WHERE is_dir=0 GROUP BY status ORDER BY 2 DESC")]
+    by_custodian = [{"value": r[0], "count": r[1]} for r in con.execute(
+        "SELECT c.name, COUNT(*) FROM items i JOIN custodians c ON c.id=i.custodian_id WHERE i.is_dir=0 "
+        "GROUP BY c.id ORDER BY 2 DESC")]
+    by_year = [{"year": int(r[0]), "count": r[1]} for r in con.execute(
+        "SELECT strftime('%Y', COALESCE(doc_time, mtime), 'unixepoch') y, COUNT(*) FROM items "
+        "WHERE is_dir=0 AND COALESCE(doc_time, mtime) IS NOT NULL GROUP BY y ORDER BY y") if r[0]]
+    top_ext = [{"value": r[0], "label": "." + r[0] if r[0] else "(none)", "count": r[1]} for r in con.execute(
+        "SELECT COALESCE(ext,''), COUNT(*) FROM items WHERE is_dir=0 GROUP BY 1 ORDER BY 2 DESC LIMIT 15")]
+    top_senders = _top_senders(con)
+    top_entities = [{"id": r[0], "type": r[1], "value": r[2], "display": r[3] or r[2], "items": r[4]}
+                    for r in con.execute(
+        "SELECT e.id, e.type, e.value, e.display, x.n FROM (SELECT entity_id, COUNT(*) n FROM entity_hits "
+        "GROUP BY entity_id ORDER BY n DESC LIMIT 15) x JOIN entities e ON e.id=x.entity_id ORDER BY x.n DESC")]
+    ov = {"totals": totals, "by_category": by_category, "by_status": by_status, "by_custodian": by_custodian,
+          "by_year": by_year, "top_ext": top_ext, "top_senders": top_senders, "top_entities": top_entities}
+    ov["insights"] = insights(con, totals, by_cat)
+    return ov
+
+
+def insights(con, totals: dict, by_cat: dict) -> list[dict]:
+    out: list[dict] = []
+    files = max(1, totals["items"])
+
+    def add(level, title, detail, action=None):
+        d = {"level": level, "title": title, "detail": detail}
+        if action:
+            d["action"] = action
+        out.append(d)
+
+    st = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM items WHERE is_dir=0 GROUP BY status")}
+    if st.get("encrypted"):
+        ex = con.execute("SELECT ext, COUNT(*) FROM items WHERE status='encrypted' AND is_dir=0 GROUP BY ext "
+                         "ORDER BY 2 DESC LIMIT 3").fetchall()
+        kinds = ", ".join(f"{n} .{e or '?'}" for e, n in ex)
+        add("alert", f"{st['encrypted']} encrypted item{'s' if st['encrypted'] != 1 else ''} could not be examined",
+            f"Password-protected content ({kinds}). Supply passwords and re-ingest, or review manually.",
+            _search({"status": ["encrypted"]}))
+    bad = st.get("corrupt", 0) + st.get("error", 0)
+    if bad:
+        add("warn", f"{bad} item{'s are' if bad != 1 else ' is'} damaged or failed to parse",
+            "Corrupt or unreadable files are kept and listed but their content could not be indexed.",
+            _search({"status": [s for s in ("corrupt", "error") if st.get(s)]}))
+    if st.get("limit"):
+        add("warn", f"{st['limit']} container{'s' if st['limit'] != 1 else ''} hit a safety limit",
+            "Expansion stopped (depth, member count, size or compression-ratio guard; possible zip bomb).",
+            _search({"status": ["limit"]}))
+
+    mm = con.execute("SELECT ext, category, COUNT(*) FROM items WHERE ext_mismatch=1 AND is_dir=0 "
+                     "GROUP BY ext, category ORDER BY 3 DESC").fetchall()
+    n_mm = sum(r[2] for r in mm)
+    if n_mm:
+        top = mm[0]
+        add("warn" if n_mm < 50 else "alert",
+            f"{n_mm} file{'s have' if n_mm != 1 else ' has'} an extension that does not match content",
+            f"Most common: {top[2]} '.{top[0] or '(none)'}' file{'s' if top[2] != 1 else ''} that are actually "
+            f"{top[1]}. Renamed files are a classic concealment technique.",
+            _search({"ext_mismatch": True}))
+
+    exe_nested = con.execute("SELECT COUNT(*) FROM items WHERE category='Executable' AND archive_depth>0").fetchone()[0]
+    if exe_nested:
+        add("alert", f"{exe_nested} executable{'s' if exe_nested != 1 else ''} hidden inside archives or emails",
+            "Executables delivered as attachments or packed in archives deserve a closer look.",
+            _search({"category": ["Executable"], "in_archive": True}))
+
+    for etype in ("card", "iban", "btc", "eth"):
+        r = con.execute("SELECT COUNT(DISTINCT h.item_id), COUNT(DISTINCT e.id) FROM entities e "
+                        "JOIN entity_hits h ON h.entity_id=e.id WHERE e.type=?", (etype,)).fetchone()
+        if r and r[0]:
+            add("alert" if etype in ("card", "btc", "eth") else "warn",
+                f"{ENTITY_LABEL[etype]} found in {r[0]} item{'s' if r[0] != 1 else ''}",
+                f"{r[1]} distinct value{'s' if r[1] != 1 else ''} detected. Financial identifiers can link "
+                f"suspects to accounts and wallets.",
+                {"view": "entities", "params": {"type": etype}})
+
+    for r in con.execute("SELECT kl.id, kl.name, COUNT(DISTINCT kh.item_id) n FROM keyword_lists kl "
+                         "JOIN keywords k ON k.list_id=kl.id JOIN keyword_hits kh ON kh.keyword_id=k.id "
+                         "GROUP BY kl.id ORDER BY n DESC LIMIT 5").fetchall():
+        cats = con.execute("SELECT i.category, COUNT(DISTINCT i.id) FROM keyword_hits kh "
+                           "JOIN keywords k ON k.id=kh.keyword_id JOIN items i ON i.id=kh.item_id "
+                           "WHERE k.list_id=? GROUP BY i.category ORDER BY 2 DESC LIMIT 2", (r[0],)).fetchall()
+        top_term = con.execute("SELECT k.term, COUNT(*) FROM keyword_hits kh JOIN keywords k ON k.id=kh.keyword_id "
+                               "WHERE k.list_id=? GROUP BY k.id ORDER BY 2 DESC LIMIT 1", (r[0],)).fetchone()
+        mostly = f", mostly {cats[0][0]} ({cats[0][1]})" if cats else ""
+        add("alert" if r[2] >= 10 else "warn", f"Keyword list '{r[1]}' hit {r[2]} item{'s' if r[2] != 1 else ''}{mostly}",
+            f"Top term: “{top_term[0]}” in {top_term[1]} items." if top_term else "",
+            _search({"keyword_list": [r[0]]}))
+
+    from .identity import identities
+    from .routes.analytics import comm_edges
+    idt = identities(con)
+    _, edges = comm_edges(con, idt)
+    if edges:
+        e = max(edges.values(), key=lambda e: (e["weight"], e["source"]))
+        if e["weight"] > 1:
+            la, lb = idt.labels.get(e["source"], e["source"]), idt.labels.get(e["target"], e["target"])
+            span = ""
+            if e["first"] and e["last"]:
+                span = f" between {iso(e['first'])[:10]} and {iso(e['last'])[:10]}"
+            via = ", ".join(sorted(e["channels"]))
+            add("info", f"Most active pair: {la} ↔ {lb} ({e['weight']} messages)",
+                f"Communication via {via}{span}. Open the graph to see their wider network.",
+                {"view": "graph", "params": {"focus": e["source"]}})
+
+    late = con.execute("SELECT COUNT(*), SUM(CAST(strftime('%H', ts, 'unixepoch') AS INTEGER) < 5) FROM comms "
+                       "WHERE ts IS NOT NULL").fetchone()
+    if late and late[0] and late[1] and late[1] >= 5 and late[1] / late[0] >= 0.08:
+        add("info", f"{late[1]} messages sent between 00:00 and 05:00 UTC ({100 * late[1] // late[0]}%)",
+            "Unusual-hours communication can indicate covert coordination.",
+            {"view": "timeline", "params": {"category": "Chat" if by_cat.get("Chat") else "Email"}})
+
+    peak = con.execute(
+        "SELECT d, n FROM (SELECT strftime('%Y-%m-%d', ts, 'unixepoch') d, COUNT(*) n FROM ("
+        "SELECT COALESCE(doc_time, mtime) ts FROM items WHERE is_dir=0 UNION ALL SELECT ts FROM artifacts) "
+        "WHERE ts IS NOT NULL AND ts > 315532800 GROUP BY d) ORDER BY n DESC LIMIT 1").fetchone()
+    if peak and peak[1] >= 5:
+        add("info", f"Activity peaks on {peak[0]} with {peak[1]} events",
+            "The busiest day across files, emails and parsed artifacts.",
+            {"view": "timeline", "params": {"date_from": peak[0], "date_to": peak[0], "bucket": "hour"}})
+
+    nested = con.execute("SELECT COUNT(*), MAX(archive_depth) FROM items WHERE archive_depth>0 AND is_dir=0").fetchone()
+    if nested and nested[0]:
+        deep = con.execute("SELECT vpath FROM items WHERE archive_depth=? LIMIT 1", (nested[1],)).fetchone()
+        add("info", f"{nested[0]} items were extracted from inside containers (up to {nested[1]} levels deep)",
+            f"Deepest: {deep[0] if deep else ''}", _search({"in_archive": True}))
+
+    if totals["duplicates"]:
+        dup_bytes = con.execute("SELECT COALESCE(SUM(size),0) FROM items WHERE is_duplicate=1 AND is_dir=0").fetchone()[0]
+        pct = 100 * totals["duplicates"] // files
+        add("info", f"{totals['duplicates']} exact duplicates ({human_size(dup_bytes)}) — hide them to cut review by {pct}%",
+            "Duplicates share the SHA-256 of an earlier item; the first occurrence is kept visible.",
+            _search({"hide_duplicates": True}))
+    if totals["near_dup_groups"]:
+        big = con.execute("SELECT near_dup_group, COUNT(*) FROM items WHERE near_dup_group IS NOT NULL "
+                          "GROUP BY near_dup_group ORDER BY 2 DESC LIMIT 1").fetchone()
+        add("info", f"{totals['near_dup_groups']} groups of near-duplicate documents",
+            f"Documents with almost identical text (drafts, versions, forwarded copies). Largest group: "
+            f"{big[1]} documents.", _search({"near_dup_group": big[0]}))
+
+    gps = con.execute("SELECT COUNT(*) FROM artifacts WHERE type='media.gps'").fetchone()[0]
+    if gps:
+        add("info", f"{gps} picture{'s' if gps != 1 else ''} carry GPS coordinates",
+            "Location metadata can place a device at a scene.", {"view": "artifacts", "params": {"type": "media.gps"}})
+    ws = con.execute("SELECT COUNT(*) FROM artifacts WHERE type='web.search'").fetchone()[0]
+    if ws:
+        add("info", f"{ws} web search{'es' if ws != 1 else ''} recovered from browser history",
+            "Search terms reveal intent.", {"view": "artifacts", "params": {"type": "web.search"}})
+    scans = con.execute("SELECT COUNT(*) FROM items WHERE category='PDF' AND text_len=0 AND status='ok'").fetchone()[0]
+    if scans:
+        add("warn" if scans >= 10 else "info", f"{scans} PDF{'s' if scans != 1 else ''} have no extractable text",
+            "Likely scanned images — keyword search cannot see inside them.",
+            _search({"category": ["PDF"], "has_text": False}))
+    if not totals["tagged"] and totals["items"]:
+        add("info", "Nothing tagged yet", "Tag relevant items while reviewing; tags drive reports and exports.")
+    out.sort(key=lambda d: LEVEL_ORDER[d["level"]])
+    return out[:20]
+
+
+def _top_senders(con) -> list[dict]:
+    """Top 10 email senders, with addresses of the same person merged (identity resolution)."""
+    from .identity import identities
+    idt = identities(con)
+    agg: dict[str, dict] = {}
+    for addr, name, n in con.execute(
+            "SELECT from_addr, MAX(from_name), COUNT(*) FROM emails WHERE from_addr IS NOT NULL AND from_addr <> '' "
+            "GROUP BY from_addr"):
+        cid = idt.resolve(addr)
+        d = agg.setdefault(cid, {"address": addr, "name": None, "count": 0, "_best": -1, "aliases": set()})
+        d["count"] += n
+        d["aliases"].add(addr)
+        if n > d["_best"]:
+            d["address"], d["_best"] = addr, n
+        label = idt.labels.get(cid)
+        d["name"] = label if label and label != cid and "@" not in label else (name or d["name"])
+    out = sorted(agg.values(), key=lambda d: (-d["count"], d["address"]))[:10]
+    return [{"address": d["address"], "name": d["name"], "count": d["count"],
+             "aliases": sorted(d["aliases"] - {d["address"]})} for d in out]

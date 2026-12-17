@@ -1,0 +1,759 @@
+"""Ingest orchestration (parent process = the single DB writer).
+
+add_evidence() registers an evidence folder + job. run_job() performs
+scan -> process (worker pool) -> finalise and records progress in `jobs`.
+"""
+from __future__ import annotations
+
+import collections
+import concurrent.futures as cf
+import json
+import multiprocessing
+import os
+import shutil
+import sys
+import tempfile
+import time
+import traceback
+from concurrent.futures.process import BrokenProcessPool
+
+from analyser.core.case import Case
+
+from .options import (ARCHIVE_KINDS, DOC_CONTAINER_KINDS, STORE_KINDS, file_ext, fs_path,
+                      normalise_options)
+from .worker import placeholder_typeinfo, process_task
+
+COMMIT_EVERY_N = 500
+COMMIT_EVERY_S = 1.0
+PROGRESS_EVERY_S = 0.5
+LOG_EVERY_S = 2.0
+PARENT_SPILL_AT = 512 * 1024 * 1024   # pending inline child bytes held by the parent
+# After each commit the writer stays off the DB for a moment so that short API writes
+# (cancel, tags, keyword lists) waiting in SQLite's busy handler (which polls every
+# <=100 ms) are not starved. In the process phase results keep being collected meanwhile.
+WRITER_GAP_S = 0.15
+
+
+class Cancelled(Exception):
+    pass
+
+
+def log(msg: str):
+    try:
+        print(f"[ingest {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+    except Exception:
+        pass
+
+
+# ======================================================================
+# public API
+# ======================================================================
+def add_evidence(case: Case, path: str, label: str, custodian: str | None, options: dict | None,
+                 actor: str | None) -> tuple[int, int]:
+    """Insert evidence row (status 'queued') + root item + jobs row; commit; return (evidence_id, job_id)."""
+    if not os.path.isdir(fs_path(path)):
+        raise FileNotFoundError(f"Evidence folder not found: {path}")
+    opts = dict(options or {})
+    db = case.db
+    cust_id = case.custodian_id(custodian)
+    now = time.time()
+    cur = db.execute(
+        "INSERT INTO evidence(label, source_root, custodian_id, added_at, added_by, status, options) "
+        "VALUES (?,?,?,?,?, 'queued', ?)",
+        (label or os.path.basename(os.path.abspath(path)), os.path.abspath(path), cust_id, now, actor,
+         json.dumps(opts)))
+    ev_id = cur.lastrowid
+    db.execute(
+        "INSERT INTO items(evidence_id, parent_id, family_id, custodian_id, vpath, name, ext, is_dir, "
+        "is_container, archive_depth, category, status) VALUES (?, NULL, NULL, ?, ?, ?, '', 1, 1, 0, 'Folder', 'ok')",
+        (ev_id, cust_id, f"ev{ev_id}:/", label or os.path.basename(os.path.abspath(path))))
+    case.audit("evidence.add", actor=actor, target=f"ev{ev_id}",
+               detail={"path": os.path.abspath(path), "label": label, "custodian": custodian, "options": opts})
+    cur = db.execute("INSERT INTO jobs(kind, status, params) VALUES ('ingest', 'queued', ?)",
+                     (json.dumps({"evidence_id": ev_id, "actor": actor}),))
+    job_id = cur.lastrowid
+    db.commit()
+    return ev_id, job_id
+
+
+def run_job(case_path: str, job_id: int) -> None:
+    case = Case(case_path)
+    ing = None
+    try:
+        ing = Ingestor(case, job_id)
+        ing.run()
+    finally:
+        if ing is not None:
+            ing.cleanup()
+        try:
+            case.write_manifest()
+        except Exception:
+            pass
+        case.close()
+
+
+# ======================================================================
+# implementation
+# ======================================================================
+class Ingestor:
+    def __init__(self, case: Case, job_id: int):
+        self.case = case
+        self.db = case.db
+        self.cas = case.cas
+        self.job_id = job_id
+        row = self.db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"job {job_id} not found")
+        self.params = json.loads(row["params"] or "{}")
+        self.ev_id = int(self.params["evidence_id"])
+        self.actor = self.params.get("actor")
+        ev = self.db.execute("SELECT * FROM evidence WHERE id=?", (self.ev_id,)).fetchone()
+        if ev is None:
+            raise ValueError(f"evidence {self.ev_id} not found")
+        self.ev = ev
+        self.opts = normalise_options(json.loads(ev["options"] or "{}"))
+        self.source_root = ev["source_root"]
+        self.custodian_id = ev["custodian_id"]
+        self.tmp_dir = os.path.join(case.path, "tmp", f"ingest-{job_id}")
+        root = self.db.execute("SELECT id FROM items WHERE vpath=?", (f"ev{self.ev_id}:/",)).fetchone()
+        self.root_id = root[0] if root else None
+        # progress state
+        self.phase = None
+        self.done = 0
+        self.total = 0
+        self._last_progress = 0.0
+        self._last_commit = time.monotonic()
+        self._last_log = 0.0
+        self._uncommitted = 0
+        self._async_gap = False
+        self._quiet_until = 0.0
+        self._started = time.monotonic()
+        # processing state
+        self.next_tid = 1
+        self.pending: collections.deque = collections.deque()
+        self.retry: collections.deque = collections.deque()
+        self.pending_inline = 0
+        self.budget_left: dict[int, int] = {}
+        self.entity_cache: dict[tuple[str, str], int] = {}
+        self.first_item_id = None
+        self.n_items = 0
+        self.n_errors = 0
+        self.bytes_real = 0
+
+    # ------------------------------------------------------------ plumbing
+    def commit(self, force: bool = False):
+        now = time.monotonic()
+        if force or self._uncommitted >= COMMIT_EVERY_N or now - self._last_commit >= COMMIT_EVERY_S:
+            self.db.commit()
+            self._uncommitted = 0
+            self.check_cancel()
+            if self._async_gap:
+                self._quiet_until = time.monotonic() + WRITER_GAP_S
+            elif not force:
+                time.sleep(WRITER_GAP_S)
+            self._last_commit = time.monotonic()
+
+    def check_cancel(self):
+        st = self.db.execute("SELECT status FROM jobs WHERE id=?", (self.job_id,)).fetchone()
+        if st and st[0] == "cancelled":
+            raise Cancelled()
+
+    def progress(self, force: bool = False, message: str | None = None):
+        now = time.monotonic()
+        if force or now - self._last_progress >= PROGRESS_EVERY_S:
+            self._last_progress = now
+            fields = {"phase": self.phase, "done": self.done, "total": self.total}
+            if message is not None:
+                fields["message"] = message
+            self.case.job_update(self.job_id, commit=False, **fields)
+            self._uncommitted += 1
+        if force or now - self._last_log >= LOG_EVERY_S:
+            self._last_log = now
+            rate = self.done / max(now - self._phase_t0, 1e-6)
+            log(f"ev{self.ev_id} {self.phase}: {self.done}/{self.total} ({rate:.0f}/s)"
+                + (f" - {message}" if message else ""))
+
+    def set_phase(self, phase: str):
+        self.phase = phase
+        self.done = 0
+        self.total = 0
+        self._phase_t0 = time.monotonic()
+        self.case.job_update(self.job_id, commit=True, phase=phase, done=0, total=0)
+        log(f"ev{self.ev_id} phase {phase}")
+
+    # ------------------------------------------------------------------ run
+    def run(self):
+        db = self.db
+        st = db.execute("SELECT status FROM jobs WHERE id=?", (self.job_id,)).fetchone()[0]
+        if st == "cancelled":
+            log(f"job {self.job_id} was cancelled before it started")
+            db.execute("UPDATE evidence SET status='failed' WHERE id=? AND status='queued'", (self.ev_id,))
+            self.case.job_update(self.job_id, commit=True, finished_at=time.time(), message="Cancelled by user")
+            return
+        self.case.job_update(self.job_id, commit=False, status="running", pid=os.getpid(),
+                             started_at=time.time(), message=None, finished_at=None)
+        db.execute("UPDATE evidence SET status='running' WHERE id=?", (self.ev_id,))
+        self.case.audit("ingest.start", actor=self.actor, target=f"ev{self.ev_id}",
+                        detail={"job_id": self.job_id, "source_root": self.source_root, "options": self.opts})
+        db.commit()
+        log(f"ev{self.ev_id} '{self.ev['label']}' from {self.source_root} "
+            f"(workers={self.opts['workers']}, store_natives={self.opts['store_natives']})")
+        try:
+            if not os.path.isdir(fs_path(self.source_root)):
+                raise FileNotFoundError(f"Evidence folder not found: {self.source_root}")
+            os.makedirs(self.tmp_dir, exist_ok=True)
+            self.purge_previous()
+            self.set_phase("scan")
+            self.scan()
+            self.set_phase("process")
+            self.process()
+            self.set_phase("finalise")
+            from .finalise import finalise
+            stats = finalise(self)
+            self.finish_evidence("done")
+            elapsed = time.monotonic() - self._started
+            result = {"evidence_id": self.ev_id, "items": self.n_items_total, "errors": self.n_errors,
+                      "seconds": round(elapsed, 2), **stats}
+            self.case.audit("ingest.done", actor=self.actor, target=f"ev{self.ev_id}", detail=result)
+            cur = db.execute(
+                "UPDATE jobs SET status='done', phase='done', finished_at=?, done=?, message=?, result=? "
+                "WHERE id=? AND status='running'",
+                (time.time(), self.total, f"{self.n_items_total} items in {elapsed:.1f}s", json.dumps(result),
+                 self.job_id))
+            if cur.rowcount == 0:  # cancelled at the very last moment
+                raise Cancelled()
+            db.commit()
+            log(f"ev{self.ev_id} done: {self.n_items_total} items in {elapsed:.1f}s")
+        except Cancelled:
+            self._shutdown_pool(kill=True)
+            db.rollback()
+            db.execute("UPDATE evidence SET status='failed' WHERE id=?", (self.ev_id,))
+            self.case.job_update(self.job_id, commit=False, finished_at=time.time(), message="Cancelled by user")
+            self.case.audit("ingest.cancelled", actor=self.actor, target=f"ev{self.ev_id}",
+                            detail={"job_id": self.job_id, "done": self.done})
+            db.commit()
+            log(f"ev{self.ev_id} cancelled")
+        except BaseException as e:
+            self._shutdown_pool(kill=True)
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            tb = traceback.format_exc()
+            summary = " | ".join(l.strip() for l in traceback.format_exception(e)[-4:])[-1000:]
+            db.execute("UPDATE evidence SET status='failed' WHERE id=?", (self.ev_id,))
+            self.case.job_update(self.job_id, commit=False, status="failed", finished_at=time.time(),
+                                 message=f"{type(e).__name__}: {e} [{summary}]"[:2000],
+                                 result={"error": f"{type(e).__name__}: {e}", "traceback": tb[-4000:]})
+            self.case.audit("ingest.failed", actor=self.actor, target=f"ev{self.ev_id}",
+                            detail={"job_id": self.job_id, "error": f"{type(e).__name__}: {e}"})
+            db.commit()
+            log(f"ev{self.ev_id} FAILED: {type(e).__name__}: {e}")
+            if not isinstance(e, Exception):
+                raise
+
+    def cleanup(self):
+        self._shutdown_pool(kill=True)
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+        try:
+            parent = os.path.dirname(self.tmp_dir)
+            if os.path.isdir(parent) and not os.listdir(parent):
+                os.rmdir(parent)
+        except OSError:
+            pass
+
+    def purge_previous(self):
+        """A re-run of an interrupted job starts over: remove items from the earlier attempt."""
+        db = self.db
+        n = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND id<>?",
+                       (self.ev_id, self.root_id or -1)).fetchone()[0]
+        if not n:
+            if self.root_id is None:
+                self._insert_root()
+            return
+        log(f"ev{self.ev_id}: removing {n} items from a previous attempt")
+        sub = "SELECT id FROM items WHERE evidence_id=? AND id<>?"
+        a = (self.ev_id, self.root_id or -1)
+        for sql in (f"DELETE FROM keyword_hits WHERE item_id IN ({sub})",
+                    f"DELETE FROM entity_hits WHERE item_id IN ({sub})",
+                    f"DELETE FROM item_tags WHERE item_id IN ({sub})",
+                    f"DELETE FROM comms WHERE item_id IN ({sub})",
+                    f"DELETE FROM fts_artifacts WHERE rowid IN (SELECT id FROM artifacts WHERE item_id IN ({sub}))",
+                    f"DELETE FROM artifacts WHERE item_id IN ({sub})",
+                    f"DELETE FROM emails WHERE item_id IN ({sub})",
+                    f"DELETE FROM fts_items WHERE rowid IN ({sub})",
+                    "DELETE FROM items WHERE evidence_id=? AND id<>?"):
+            db.execute(sql, a)
+        db.commit()
+
+    def _insert_root(self):
+        cur = self.db.execute(
+            "INSERT INTO items(evidence_id, custodian_id, vpath, name, ext, is_dir, is_container, archive_depth, "
+            "category, status) VALUES (?,?,?,?, '', 1, 1, 0, 'Folder', 'ok')",
+            (self.ev_id, self.custodian_id, f"ev{self.ev_id}:/", self.ev["label"]))
+        self.root_id = cur.lastrowid
+
+    # ------------------------------------------------------------- items
+    def insert_item(self, parent_id, vpath, name, *, is_dir=0, is_container=0, depth=0, size=None,
+                    category=None, ctime=None, mtime=None, atime=None, status="ok", detail=None,
+                    family_id=None, mime=None, ext=None, ext_mismatch=0) -> int:
+        cur = self.db.execute(
+            "INSERT INTO items(evidence_id, parent_id, family_id, custodian_id, vpath, name, ext, is_dir, "
+            "is_container, archive_depth, size, mime, category, ext_mismatch, ctime, mtime, atime, status, status_detail) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (self.ev_id, parent_id, family_id, self.custodian_id, vpath, name,
+             file_ext(name) if ext is None else ext, is_dir, is_container, depth, size, mime, category,
+             ext_mismatch, ctime, mtime, atime, status, detail))
+        self._uncommitted += 1
+        self.n_items += 1
+        if self.first_item_id is None:
+            self.first_item_id = cur.lastrowid
+        return cur.lastrowid
+
+    # ------------------------------------------------------------------ scan
+    def scan(self):
+        root_fs = fs_path(self.source_root)
+        ev = self.ev_id
+        stack = [(root_fs, "", self.root_id)]
+        self.real_tasks: list[tuple[int, str, str, str]] = []  # (item_id, fs path, name, vpath)
+        while stack:
+            dpath, rel, pid = stack.pop()
+            try:
+                with os.scandir(dpath) as it:
+                    entries = sorted(it, key=lambda e: e.name.lower())
+            except OSError as e:
+                self.db.execute("UPDATE items SET status='error', status_detail=? WHERE id=?",
+                                (f"cannot list folder: {type(e).__name__}: {e}", pid))
+                self.n_errors += 1
+                continue
+            subdirs = []
+            for e in entries:
+                name = e.name
+                erel = f"{rel}/{name}" if rel else name
+                vpath = f"ev{ev}:/{erel}"
+                try:
+                    is_link = e.is_symlink() or (getattr(e, "is_junction", None) and e.is_junction())
+                    if is_link:
+                        try:
+                            target = os.readlink(e.path)
+                        except OSError:
+                            target = "?"
+                        st = e.stat(follow_symlinks=False)
+                        self.insert_item(pid, vpath, name, size=0, category="Unknown",
+                                         mtime=st.st_mtime, atime=st.st_atime, ctime=_birth(st),
+                                         status="unsupported", detail=f"symbolic link / junction -> {target} (not followed)")
+                    elif e.is_dir(follow_symlinks=False):
+                        st = e.stat(follow_symlinks=False)
+                        iid = self.insert_item(pid, vpath, name, is_dir=1, is_container=1, category="Folder",
+                                               mtime=st.st_mtime, atime=st.st_atime, ctime=_birth(st), ext="")
+                        subdirs.append((e.path, erel, iid))
+                    elif e.is_file(follow_symlinks=False):
+                        st = e.stat(follow_symlinks=False)
+                        iid = self.insert_item(pid, vpath, name, size=st.st_size, mtime=st.st_mtime,
+                                               atime=st.st_atime, ctime=_birth(st))
+                        self.real_tasks.append((iid, e.path, name, vpath))
+                        self.bytes_real += st.st_size
+                    else:
+                        self.insert_item(pid, vpath, name, category="Unknown", status="unsupported",
+                                         detail="special file (device/pipe/socket)")
+                except OSError as ex:
+                    self.n_errors += 1
+                    try:
+                        self.insert_item(pid, vpath, name, category="Unknown", status="error",
+                                         detail=f"{type(ex).__name__}: {ex}")
+                    except Exception:
+                        pass
+                self.done += 1
+                self.total = self.done
+                self.progress()
+                self.commit()
+            stack.extend(reversed(subdirs))
+        self.progress(force=True, message=f"{len(self.real_tasks)} files found")
+        self.commit(force=True)
+
+    # --------------------------------------------------------------- process
+    def _new_task(self, item_id, name, vpath, depth, *, path=None, data=None, real=False, top_id=None,
+                  fam_ctx=None, tmp=None) -> dict:
+        tid = self.next_tid
+        self.next_tid += 1
+        top = top_id if top_id is not None else item_id
+        if top not in self.budget_left:
+            self.budget_left[top] = self.opts["max_expand_bytes"]
+        task = {"tid": tid, "item_id": item_id, "name": name, "path": path, "data": data, "depth": depth,
+                "budget": self.budget_left[top], "opts": self.opts, "tmp_dir": self.tmp_dir}
+        meta = {"vpath": vpath, "real": real, "top": top, "fam_ctx": fam_ctx, "tmp": tmp, "attempts": 0}
+        return {"task": task, "meta": meta}
+
+    def process(self):
+        for iid, p, name, vpath in self.real_tasks:
+            self.pending.append(self._new_task(iid, name, vpath, 0, path=p, real=True))
+        self.total = len(self.pending)
+        self.real_tasks = []
+        workers = self.opts["workers"]
+        self.executor = None
+        if workers <= 0:
+            while self.pending:
+                job = self.pending.popleft()
+                job["task"]["budget"] = self.budget_left[job["meta"]["top"]]
+                self.handle(job, process_task(job["task"]))
+                self.commit()
+            self.progress(force=True)
+            self.commit(force=True)
+            return
+        max_inflight = max(4 * workers, 8)
+        self._make_pool(workers)
+        self._async_gap = True
+        backlog: list[tuple[dict, dict]] = []
+        inflight: dict[cf.Future, dict] = {}
+        last_completion = time.monotonic()
+        stall = float(self.opts.get("task_timeout") or 900)
+        while self.pending or self.retry or inflight or backlog:
+            # submit (crash-retried tasks run alone so a bad file cannot take others down)
+            if self.retry:
+                if not inflight:
+                    job = self.retry.popleft()
+                    inflight[self._submit(job)] = job
+            else:
+                while self.pending and len(inflight) < max_inflight:
+                    job = self.pending.popleft()
+                    inflight[self._submit(job)] = job
+            done = set()
+            if not inflight and backlog:
+                time.sleep(max(0.0, min(self._quiet_until - time.monotonic(), WRITER_GAP_S)))
+            if inflight:
+                done, _ = cf.wait(list(inflight), timeout=0.05 if backlog else 0.25,
+                                  return_when=cf.FIRST_COMPLETED)
+            broken = False
+            for f in done:
+                job = inflight.pop(f)
+                try:
+                    res = f.result()
+                except BrokenProcessPool:
+                    broken = True
+                    self._requeue_crashed(job)
+                    continue
+                except Exception as e:
+                    res = {"tid": job["task"]["tid"], "item_id": job["task"]["item_id"],
+                           "error": f"{type(e).__name__}: {e}", "children": []}
+                if job["task"].get("data") is not None:
+                    self.pending_inline -= len(job["task"]["data"])
+                backlog.append((job, res))
+                last_completion = time.monotonic()
+            if not done and inflight and time.monotonic() - last_completion > stall:
+                log(f"no worker progress for {stall:.0f}s; restarting pool")
+                self._shutdown_pool(kill=True)
+                broken = True
+                last_completion = time.monotonic()
+            if broken:
+                for f, job in list(inflight.items()):
+                    self._requeue_crashed(job)
+                inflight.clear()
+                self._shutdown_pool(kill=True)
+                self._make_pool(workers)
+            if backlog and time.monotonic() >= self._quiet_until:
+                for job, res in backlog:
+                    self.handle(job, res)
+                backlog.clear()
+                self.progress()
+                self.commit()
+        self._async_gap = False
+        self._shutdown_pool()
+        self.progress(force=True)
+        self.commit(force=True)
+
+    def _make_pool(self, workers):
+        ctx = multiprocessing.get_context("spawn")
+        self.executor = cf.ProcessPoolExecutor(max_workers=workers, mp_context=ctx)
+
+    def _shutdown_pool(self, kill: bool = False):
+        ex = getattr(self, "executor", None)
+        if ex is None:
+            return
+        self.executor = None
+        if kill:
+            procs = list((getattr(ex, "_processes", None) or {}).values())
+            ex.shutdown(wait=False, cancel_futures=True)
+            for p in procs:
+                try:
+                    p.terminate()
+                except Exception:
+                    pass
+            for p in procs:
+                try:
+                    p.join(timeout=5)
+                except Exception:
+                    pass
+        else:
+            ex.shutdown(wait=True)
+
+    def _submit(self, job) -> cf.Future:
+        job["task"]["budget"] = self.budget_left[job["meta"]["top"]]
+        return self.executor.submit(process_task, job["task"])
+
+    def _requeue_crashed(self, job):
+        job["meta"]["attempts"] += 1
+        if job["meta"]["attempts"] >= 2:
+            if job["task"].get("data") is not None:
+                self.pending_inline -= len(job["task"]["data"])
+            self.handle(job, {"tid": job["task"]["tid"], "item_id": job["task"]["item_id"], "children": [],
+                              "error": "worker process crashed or timed out while processing this item"})
+        else:
+            self.retry.append(job)
+
+    # -------------------------------------------------------------- results
+    def handle(self, job: dict, res: dict):
+        task, meta = job["task"], job["meta"]
+        iid = task["item_id"]
+        db = self.db
+        self.done += 1
+        try:
+            if res.get("sha256") is None:
+                self.n_errors += 1
+                db.execute("UPDATE items SET status='error', status_detail=?, category=COALESCE(category,'Unknown') "
+                           "WHERE id=?", (str(res.get("error") or "processing failed")[:1000], iid))
+                db.execute("INSERT OR REPLACE INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
+                           (iid, task["name"], "", ""))
+                return
+            ti = res.get("ti") or {}
+            an = res.get("an") or {}
+            kind = ti.get("container")
+            children = res.get("children") or []
+            # ---- status
+            an_status = an.get("status")
+            if an_status == "ok":
+                an_status = None
+            status = res.get("container_status") or an_status or ("error" if res.get("error") else "ok")
+            detail = (res.get("container_detail") if res.get("container_status") else
+                      an.get("status_detail") if an_status else res.get("error"))
+            if status == "error":
+                self.n_errors += 1
+            category = ti.get("category") or "Unknown"
+            if status == "encrypted" and category == "Unknown":
+                category = "Encrypted"
+            if kind in ARCHIVE_KINDS or kind in STORE_KINDS:
+                is_container = 1
+            elif kind in DOC_CONTAINER_KINDS:
+                is_container = 1 if children else 0
+            else:
+                is_container = 0
+            # ---- family
+            if meta["fam_ctx"] is not None:
+                fam = meta["fam_ctx"]
+            elif kind in ARCHIVE_KINDS or kind in STORE_KINDS:
+                fam = None
+            else:
+                fam = iid
+            ext = file_ext(task["name"])
+            # ---- natives
+            stored = 0
+            sha = res["sha256"]
+            if meta["real"]:
+                if self.opts["store_natives"]:
+                    self.cas.put_file(task["path"], sha, ext)
+                    stored = 1
+            else:
+                if task.get("data") is not None:
+                    self.cas.put_bytes(task["data"], sha, ext)
+                    stored = 1
+                elif task.get("path"):
+                    self.cas.put_file(task["path"], sha, ext)
+                    stored = 1
+            if meta.get("tmp"):
+                _rm(meta["tmp"])
+            thumb_sha = None
+            if an.get("thumb"):
+                thumb_sha = self.cas.put_bytes(an["thumb"], ext="jpg")
+            text = an.get("text") or ""
+            imeta = an.get("meta") or {}
+            meta_json = json.dumps(imeta, default=str, ensure_ascii=False) if imeta else None
+            db.execute(
+                "UPDATE items SET family_id=?, is_container=?, size=?, mime=?, category=?, ext_mismatch=?, "
+                "doc_time=?, md5=?, sha1=?, sha256=?, stored=?, thumb_sha256=?, status=?, status_detail=?, "
+                "text_len=?, simhash=?, lang=?, meta=? WHERE id=?",
+                (fam, is_container, res["size"], ti.get("mime"), category, 1 if ti.get("ext_mismatch") else 0,
+                 an.get("doc_time"), res["md5"], res["sha1"], sha, stored, thumb_sha, status,
+                 (str(detail)[:1000] if detail else None), len(text), an.get("simhash"), an.get("lang"),
+                 meta_json, iid))
+            db.execute("INSERT OR REPLACE INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
+                       (iid, task["name"], text, flatten(imeta)))
+            self._write_email(iid, an.get("email"), children)
+            self._write_artifacts_comms(iid, an.get("artifacts") or [], an.get("comms") or [])
+            self._write_entities(iid, an.get("entities") or [])
+            # ---- budget + children
+            if res.get("expanded"):
+                self.budget_left[meta["top"]] -= res["expanded"]
+            if children:
+                child_ctx = fam  # None for plain archives/stores outside a family
+                self._add_children(iid, meta, task, children, child_ctx)
+        finally:
+            task["data"] = None
+            self._uncommitted += 1
+
+    def _write_email(self, iid, em, children):
+        if not em:
+            return
+        cols = ("message_id", "in_reply_to", "refs", "subject", "from_addr", "from_name", "to_addrs",
+                "cc_addrs", "bcc_addrs", "sent_at", "attachment_count", "msg_hash")
+        vals = []
+        for c in cols:
+            v = em.get(c)
+            if c == "attachment_count" and v is None:
+                v = len(children)
+            if isinstance(v, (list, tuple)):
+                v = json.dumps(list(v)) if c != "refs" else " ".join(map(str, v))
+            elif isinstance(v, dict):
+                v = json.dumps(v)
+            vals.append(v)
+        self.db.execute(f"INSERT OR REPLACE INTO emails(item_id, {', '.join(cols)}) VALUES (?{', ?' * len(cols)})",
+                        (iid, *vals))
+
+    def _write_artifacts_comms(self, iid, arts, comms):
+        db = self.db
+        ids = []
+        for a in arts:
+            data = a.get("data") or {}
+            cur = db.execute("INSERT INTO artifacts(item_id, type, category, ts, title, data, locator) "
+                             "VALUES (?,?,?,?,?,?,?)",
+                             (iid, a.get("type") or "unknown", a.get("category") or "Unknown", a.get("ts"),
+                              a.get("title"), json.dumps(data, default=str, ensure_ascii=False), a.get("locator")))
+            aid = cur.lastrowid
+            ids.append(aid)
+            db.execute("INSERT INTO fts_artifacts(rowid, title, body) VALUES (?,?,?)",
+                       (aid, a.get("title") or "", flatten(data)))
+        rows = []
+        for c in comms:
+            ai = c.get("artifact_index")
+            aid = ids[ai] if isinstance(ai, int) and 0 <= ai < len(ids) else None
+            if not c.get("sender") or not c.get("recipient"):
+                continue
+            rows.append((iid, aid, c.get("channel") or "email", c["sender"], c["recipient"], c.get("ts")))
+        if rows:
+            db.executemany("INSERT INTO comms(item_id, artifact_id, channel, sender, recipient, ts) "
+                           "VALUES (?,?,?,?,?,?)", rows)
+
+    def _write_entities(self, iid, ents):
+        if not ents:
+            return
+        db = self.db
+        rows = {}
+        for e in ents:
+            t, v = e.get("type"), e.get("value")
+            if not t or v is None:
+                continue
+            key = (t, str(v))
+            eid = self.entity_cache.get(key)
+            if eid is None:
+                db.execute("INSERT OR IGNORE INTO entities(type, value, display) VALUES (?,?,?)",
+                           (t, str(v), e.get("display") or str(v)))
+                eid = db.execute("SELECT id FROM entities WHERE type=? AND value=?", key).fetchone()[0]
+                if len(self.entity_cache) > 500_000:
+                    self.entity_cache.clear()
+                self.entity_cache[key] = eid
+            rows[eid] = rows.get(eid, 0) + int(e.get("count") or 1)
+        db.executemany("INSERT OR REPLACE INTO entity_hits(entity_id, item_id, count) VALUES (?,?,?)",
+                       [(eid, iid, n) for eid, n in rows.items()])
+
+    def _add_children(self, cid, meta, task, children, child_ctx):
+        depth = task["depth"] + 1
+        base = meta["vpath"] + "!/"
+        dirs: dict[str, int] = {}
+        used: set[str] = set()
+        new_jobs = []
+        for ch in children:
+            member = ch["member"]
+            parent_id = cid
+            if "/" in member:
+                parts = member.split("/")[:-1]
+                acc = ""
+                for p in parts:
+                    acc = f"{acc}/{p}" if acc else p
+                    if acc not in dirs:
+                        dirs[acc] = self.insert_item(parent_id, base + acc, p, is_dir=1, is_container=1,
+                                                     depth=depth, category="Folder", family_id=child_ctx, ext="")
+                        used.add(acc)
+                    parent_id = dirs[acc]
+            m = member
+            n = 2
+            while m in used or m in dirs:
+                root, dot, ext = member.rpartition(".")
+                m = f"{root} ({n}).{ext}" if dot and "/" not in ext else f"{member} ({n})"
+                n += 1
+            used.add(m)
+            name = m.rsplit("/", 1)[-1]
+            vpath = base + m
+            if ch.get("status"):
+                ti = placeholder_typeinfo(name)
+                cat = "Encrypted" if ch["status"] == "encrypted" else (ti.get("category") or "Unknown")
+                kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),
+                                       category=cat, mime=ti.get("mime"), status=ch["status"],
+                                       detail=(ch.get("detail") or "")[:1000], family_id=child_ctx)
+                self.db.execute("INSERT INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
+                                (kid, name, "", ""))
+                continue
+            kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),
+                                   family_id=child_ctx)
+            data, tmp = ch.get("data"), ch.get("tmp")
+            if data is not None and self.pending_inline + len(data) > PARENT_SPILL_AT:
+                fd, tmp = tempfile.mkstemp(prefix="p-", suffix=".bin", dir=self.tmp_dir)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+                data = None
+            if data is not None:
+                self.pending_inline += len(data)
+            job = self._new_task(kid, name, vpath, depth, path=tmp, data=data, top_id=meta["top"],
+                                 fam_ctx=child_ctx, tmp=tmp)
+            new_jobs.append(job)
+        # depth-first: children go to the front so memory and temp space stay bounded
+        self.pending.extendleft(reversed(new_jobs))
+        self.total += len(new_jobs)
+
+    # -------------------------------------------------------------- finish
+    def finish_evidence(self, status: str):
+        db = self.db
+        n, = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=?", (self.ev_id,)).fetchone()
+        tb, = db.execute("SELECT COALESCE(SUM(size),0) FROM items WHERE evidence_id=? AND archive_depth=0 "
+                         "AND is_dir=0", (self.ev_id,)).fetchone()
+        import hashlib
+        h = hashlib.sha256()
+        prefix = f"ev{self.ev_id}:/"
+        for vp, size, sha in db.execute(
+                "SELECT vpath, size, sha256 FROM items WHERE evidence_id=? AND archive_depth=0 AND is_dir=0 "
+                "ORDER BY vpath", (self.ev_id,)):
+            h.update(f"{vp[len(prefix):]}\t{size if size is not None else ''}\t{sha or ''}\n".encode("utf-8"))
+        self.n_items_total = n
+        db.execute("UPDATE evidence SET status=?, item_count=?, total_bytes=?, manifest_sha256=? WHERE id=?",
+                   (status, n, tb, h.hexdigest(), self.ev_id))
+
+
+def _birth(st) -> float | None:
+    b = getattr(st, "st_birthtime", None)
+    return float(b) if b else float(st.st_ctime)
+
+
+def _rm(p):
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+
+
+def flatten(obj, _out=None, _depth=0) -> str:
+    """Flatten JSON-able values (not keys) into a space separated string for FTS."""
+    out = [] if _out is None else _out
+    if _depth > 8 or len(out) > 20000:
+        return ""
+    if isinstance(obj, dict):
+        for v in obj.values():
+            flatten(v, out, _depth + 1)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            flatten(v, out, _depth + 1)
+    elif obj is None or isinstance(obj, bool):
+        pass
+    elif isinstance(obj, bytes):
+        pass
+    else:
+        s = str(obj)
+        if s:
+            out.append(s[:2000])
+    return " ".join(out) if _out is None else ""

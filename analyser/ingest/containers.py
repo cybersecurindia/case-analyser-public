@@ -1,0 +1,880 @@
+"""Container expansion (runs inside worker processes).
+
+Every expander receives a source (path or bytes) and a ChildSink. The sink
+enforces the guards (max_members, max_expand_bytes budget, max_ratio per
+member), keeps children inline up to INLINE_MAX bytes and spills bigger ones
+to temp files under <case>/tmp/. Expanders never raise for damaged input in a
+way that loses already-found children: the worker catches the exception and
+marks the container 'corrupt' while keeping the children collected so far.
+"""
+from __future__ import annotations
+
+import bz2
+import email
+import email.header
+import email.policy
+import email.utils
+import gzip
+import io
+import lzma
+import os
+import struct
+import tarfile
+import tempfile
+import time
+import zipfile
+from email.parser import BytesHeaderParser
+from typing import BinaryIO, Callable
+
+from .options import (INLINE_MAX, INLINE_TOTAL_MAX, MIN_RATIO_ALLOWANCE,
+                      clean_member_path, safe_name)
+
+READ_CHUNK = 1024 * 1024
+
+
+class LimitReached(Exception):
+    """Raised to abort the whole container (members or budget exhausted)."""
+
+
+class ChildBuffer:
+    """Accumulates one member's bytes with limits; spills to a temp file when large."""
+
+    def __init__(self, sink: "ChildSink", allowance: int):
+        self.sink = sink
+        self.allowance = allowance
+        self.size = 0
+        self.buf = io.BytesIO()
+        self.tmp_path: str | None = None
+        self.fh: BinaryIO | None = None
+        self.exceeded = False
+        self.budget_limited = allowance >= sink.budget
+
+    def write(self, b) -> int:
+        n = len(b)
+        if self.exceeded:
+            self.size += n
+            return n
+        if self.size + n > self.allowance:
+            self.exceeded = True
+            self._discard()
+            self.size += n
+            return n
+        self.size += n
+        self.sink.budget -= n
+        if self.fh is not None:
+            self.fh.write(b)
+        else:
+            self.buf.write(b)
+            if self.size > INLINE_MAX or self.sink.inline_bytes + self.size > INLINE_TOTAL_MAX:
+                self._spill()
+        return n
+
+    def _spill(self):
+        fd, self.tmp_path = tempfile.mkstemp(prefix="m-", suffix=".bin", dir=self.sink.tmp_dir)
+        self.fh = os.fdopen(fd, "wb")
+        self.fh.write(self.buf.getvalue())
+        self.buf = io.BytesIO()
+
+    def _discard(self):
+        if not getattr(self, "_refunded", False):
+            self.sink.budget += self.size  # give back what this member consumed
+            self._refunded = True
+        self.buf = io.BytesIO()
+        if self.fh is not None:
+            self.fh.close()
+            self.fh = None
+        if self.tmp_path:
+            try:
+                os.remove(self.tmp_path)
+            except OSError:
+                pass
+            self.tmp_path = None
+
+    def close(self):
+        if self.fh is not None:
+            self.fh.close()
+            self.fh = None
+
+    def abandon(self):
+        self.close()
+        self._discard()
+
+
+class ChildSink:
+    def __init__(self, tmp_dir: str, opts: dict, budget: int, src_size: int):
+        self.tmp_dir = tmp_dir
+        self.opts = opts
+        self.budget = budget          # remaining bytes for max_expand_bytes of the top-level file
+        self.src_size = src_size      # compressed size of the container (for whole-archive ratio)
+        self.children: list[dict] = []
+        self.inline_bytes = 0
+        self.expanded = 0
+        self.status: str | None = None
+        self.detail: str | None = None
+        self.max_members = opts["max_members"]
+        self.max_ratio = opts["max_ratio"]
+        self.passwords: list[str] = list(opts.get("passwords") or [])
+
+    # ------------------------------------------------------------- guards
+    def set_status(self, status: str, detail: str):
+        # 'limit' and 'encrypted' are more informative than 'corrupt' only if nothing worse yet
+        if self.status is None:
+            self.status, self.detail = status, detail
+
+    def check_room(self) -> bool:
+        if len(self.children) >= self.max_members:
+            self.set_status("limit", f"max_members ({self.max_members}) reached; remaining members skipped")
+            raise LimitReached()
+        if self.budget <= 0:
+            self.set_status("limit", "max_expand_bytes reached; remaining members skipped")
+            raise LimitReached()
+        return True
+
+    def allowance(self, comp_size: int | None) -> int:
+        a = self.budget
+        if comp_size is not None and self.max_ratio > 0:
+            a = min(a, max(int(self.max_ratio * max(comp_size, 1)), MIN_RATIO_ALLOWANCE))
+        return max(a, 0)
+
+    # ------------------------------------------------------------ adding
+    def add_placeholder(self, member: str, status: str, detail: str, size: int | None = None,
+                        mtime: float | None = None, name: str | None = None):
+        self.check_room()
+        member = clean_member_path(member) or "unnamed"
+        self.children.append({"member": member, "name": name or member.rsplit("/", 1)[-1], "mtime": mtime,
+                              "size": size, "data": None, "tmp": None, "status": status, "detail": detail})
+
+    def new_buffer(self, comp_size: int | None = None) -> ChildBuffer:
+        self.check_room()
+        return ChildBuffer(self, self.allowance(comp_size))
+
+    def commit_buffer(self, cb: ChildBuffer, member: str, mtime: float | None = None,
+                      name: str | None = None, comp_size: int | None = None, declared: int | None = None):
+        cb.close()
+        member = clean_member_path(member) or "unnamed"
+        name = name or member.rsplit("/", 1)[-1]
+        if cb.exceeded:
+            if cb.budget_limited:
+                self.set_status("limit", "max_expand_bytes reached")
+                detail = f"max_expand_bytes reached while expanding member ({cb.size} bytes read)"
+            else:
+                detail = (f"expansion ratio exceeds {self.max_ratio:g}:1 "
+                          f"(compressed {comp_size} bytes, expands to >{cb.allowance} bytes)")
+            self.children.append({"member": member, "name": name, "mtime": mtime, "size": declared or cb.size,
+                                  "data": None, "tmp": None, "status": "limit", "detail": detail})
+            return
+        self.expanded += cb.size
+        if cb.tmp_path:
+            ch = {"data": None, "tmp": cb.tmp_path}
+        else:
+            data = cb.buf.getvalue()
+            self.inline_bytes += len(data)
+            ch = {"data": data, "tmp": None}
+        ch.update({"member": member, "name": name, "mtime": mtime, "size": cb.size, "status": None, "detail": None})
+        self.children.append(ch)
+
+    def add_stream(self, member: str, read: Callable[[int], bytes], mtime: float | None = None,
+                   comp_size: int | None = None, declared: int | None = None, name: str | None = None):
+        if declared is not None and comp_size is not None and declared > self.allowance(comp_size):
+            # Decide from the header without decompressing (zip bombs).
+            self.check_room()
+            if declared > self.budget:
+                self.set_status("limit", "max_expand_bytes reached")
+                detail = f"member of {declared} bytes exceeds remaining max_expand_bytes budget"
+            else:
+                detail = (f"expansion ratio {declared / max(comp_size, 1):.0f}:1 exceeds "
+                          f"{self.max_ratio:g}:1 (compressed {comp_size} -> {declared} bytes)")
+            self.add_placeholder(member, "limit", detail, size=declared, mtime=mtime, name=name)
+            return
+        cb = self.new_buffer(comp_size)
+        try:
+            while True:
+                b = read(READ_CHUNK)
+                if not b:
+                    break
+                cb.write(b)
+                if cb.exceeded:
+                    break
+        except BaseException:
+            cb.abandon()
+            raise
+        self.commit_buffer(cb, member, mtime, name, comp_size, declared)
+
+    def add_bytes(self, member: str, data: bytes, mtime: float | None = None, name: str | None = None):
+        cb = self.new_buffer(None)
+        cb.write(data)
+        self.commit_buffer(cb, member, mtime, name)
+
+    def cleanup(self):
+        for ch in self.children:
+            if ch.get("tmp"):
+                try:
+                    os.remove(ch["tmp"])
+                except OSError:
+                    pass
+
+
+# ======================================================================
+# Source helpers
+# ======================================================================
+class Source:
+    """A worker task's object: a real/temp file path or in-memory bytes."""
+
+    def __init__(self, path: str | None = None, data: bytes | None = None):
+        self.path = path
+        self.data = data
+
+    def open(self) -> BinaryIO:
+        if self.data is not None:
+            return io.BytesIO(self.data)
+        return open(self.path, "rb")
+
+    def size(self) -> int:
+        return len(self.data) if self.data is not None else os.path.getsize(self.path)
+
+    def bytes(self) -> bytes:
+        if self.data is not None:
+            return self.data
+        with open(self.path, "rb") as f:
+            return f.read()
+
+
+def _dt_to_epoch(dt) -> float | None:
+    try:
+        if dt is None:
+            return None
+        if isinstance(dt, (int, float)):
+            return float(dt)
+        if hasattr(dt, "timestamp"):
+            if dt.tzinfo is None:
+                import calendar
+                return float(calendar.timegm(dt.timetuple()))
+            return dt.timestamp()
+        if isinstance(dt, tuple):  # zip date_time (local time, no tz) -> treat as UTC
+            import calendar
+            return float(calendar.timegm(tuple(dt) + (0, 0, 0)))
+    except Exception:
+        return None
+    return None
+
+
+# ======================================================================
+# ZIP
+# ======================================================================
+def expand_zip(src: Source, sink: ChildSink, name_filter: Callable[[str], bool] | None = None):
+    with src.open() as f, zipfile.ZipFile(f) as zf:
+        infos = zf.infolist()
+        good_pw: list[bytes] = []
+        n_encrypted_fail = 0
+        n_files = 0
+        for info in infos:
+            if info.is_dir():
+                continue
+            if name_filter and not name_filter(info.filename):
+                continue
+            n_files += 1
+            mtime = _dt_to_epoch(info.date_time)
+            name = info.filename
+            if info.flag_bits & 0x1:
+                if info.compress_type == 99:
+                    sink.add_placeholder(name, "encrypted", "AES-encrypted zip entry (not supported)",
+                                         size=info.file_size, mtime=mtime)
+                    n_encrypted_fail += 1
+                    continue
+                pws = good_pw + [p.encode("utf-8") for p in sink.passwords if p.encode("utf-8") not in good_pw]
+                ok = False
+                for pw in pws:
+                    try:
+                        with zf.open(info, pwd=pw) as m:
+                            sink.add_stream(name, m.read, mtime, info.compress_size, info.file_size)
+                        if pw not in good_pw:
+                            good_pw.insert(0, pw)
+                        ok = True
+                        break
+                    except (RuntimeError, zipfile.BadZipFile, ValueError, OSError, EOFError, zlib_error()):
+                        # wrong password (or check-byte false positive -> CRC error): drop partial child
+                        _drop_last_if(sink, name)
+                        continue
+                if not ok:
+                    n_encrypted_fail += 1
+                    sink.add_placeholder(name, "encrypted",
+                                         "password required" if not pws else "none of the supplied passwords worked",
+                                         size=info.file_size, mtime=mtime)
+                continue
+            try:
+                with zf.open(info) as m:
+                    sink.add_stream(name, m.read, mtime, info.compress_size, info.file_size)
+            except LimitReached:
+                raise
+            except NotImplementedError as e:
+                sink.add_placeholder(name, "unsupported", f"zip compression method not supported: {e}",
+                                     size=info.file_size, mtime=mtime)
+            except Exception as e:
+                _drop_last_if(sink, name)
+                sink.add_placeholder(name, "corrupt", f"{type(e).__name__}: {e}", size=info.file_size, mtime=mtime)
+        if n_files and n_encrypted_fail == n_files:
+            sink.set_status("encrypted", "archive members are encrypted; no valid password")
+
+
+def zlib_error():
+    import zlib
+    return zlib.error
+
+
+def _drop_last_if(sink: ChildSink, member: str):
+    m = clean_member_path(member)
+    if sink.children and sink.children[-1]["member"] == m and sink.children[-1]["status"] is None:
+        ch = sink.children.pop()
+        sink.budget += ch["size"] or 0
+        sink.expanded -= ch["size"] or 0
+        if ch.get("data") is not None:
+            sink.inline_bytes -= len(ch["data"])
+        if ch.get("tmp"):
+            try:
+                os.remove(ch["tmp"])
+            except OSError:
+                pass
+
+
+def expand_office(src: Source, sink: ChildSink):
+    def flt(n: str) -> bool:
+        low = n.lower()
+        return "/embeddings/" in low or low.rsplit("/", 1)[-1].startswith("oleobject")
+    expand_zip(src, sink, flt)
+
+
+# ======================================================================
+# 7z
+# ======================================================================
+def expand_7z(src: Source, sink: ChildSink):
+    import py7zr
+    from py7zr import io as p7io
+
+    class _IO(p7io.Py7zIO):
+        def __init__(self, cb: ChildBuffer):
+            self.cb = cb
+
+        def write(self, s):
+            return self.cb.write(s)
+
+        def read(self, size=None):
+            return b""
+
+        def seek(self, offset, whence=0):
+            return 0
+
+        def flush(self):
+            pass
+
+        def size(self):
+            return self.cb.size
+
+    class _Factory(p7io.WriterFactory):
+        def __init__(self, comp_of):
+            self.buffers: dict[str, ChildBuffer] = {}
+            self.comp_of = comp_of
+
+        def create(self, filename):
+            if len(sink.children) + len(self.buffers) >= sink.max_members:
+                sink.set_status("limit", f"max_members ({sink.max_members}) reached; remaining members skipped")
+                raise LimitReached()
+            cb = sink.new_buffer(self.comp_of.get(filename))
+            self.buffers[filename] = cb
+            return _IO(cb)
+
+    def _open(pw):
+        f = src.open()
+        try:
+            return py7zr.SevenZipFile(f, "r", password=pw), f
+        except Exception:
+            f.close()
+            raise
+
+    candidates: list[str | None] = [None] + sink.passwords
+    # First, list (works without password unless the header is encrypted).
+    z = None
+    infos = None
+    list_err = None
+    for pw in candidates:
+        try:
+            z, fh = _open(pw)
+            infos = z.list()
+            needs_pw = z.needs_password()
+            z.close()
+            fh.close()
+            break
+        except Exception as e:
+            list_err = e
+            z = None
+            continue
+    if infos is None:
+        msg = f"{type(list_err).__name__}: {list_err}" if list_err else "cannot open"
+        if "password" in msg.lower() or "encrypt" in msg.lower() or sink.passwords or _looks_pw_error(list_err):
+            sink.set_status("encrypted", "7z header is encrypted; no valid password")
+            return
+        raise list_err  # corrupt
+    files = [i for i in infos if not i.is_directory]
+    meta = {i.filename: i for i in files}
+    total_comp = src.size()
+    total_uncomp = sum((i.uncompressed or 0) for i in files) or 1
+    # Per-member compressed size is unknown in solid archives: apportion the archive size.
+    comp_of = {i.filename: (i.compressed if i.compressed else max(1, int(total_comp * (i.uncompressed or 0) / total_uncomp)))
+               for i in files}
+    pw_list = ([None] if not needs_pw else []) + sink.passwords
+    if needs_pw and not sink.passwords:
+        sink.set_status("encrypted", "password required")
+        for i in files:
+            sink.add_placeholder(i.filename, "encrypted", "password required", size=i.uncompressed,
+                                 mtime=_dt_to_epoch(i.creationtime))
+        return
+    last_err = None
+    for pw in pw_list:
+        start_n = len(sink.children)
+        start_budget, start_inline, start_exp = sink.budget, sink.inline_bytes, sink.expanded
+        fac = _Factory(comp_of)
+        try:
+            z, fh = _open(pw)
+            try:
+                z.extract(factory=fac)
+            finally:
+                z.close()
+                fh.close()
+            for fname, cb in fac.buffers.items():
+                i = meta.get(fname)
+                sink.commit_buffer(cb, fname, _dt_to_epoch(getattr(i, "creationtime", None)),
+                                   comp_size=comp_of.get(fname), declared=getattr(i, "uncompressed", None))
+            done = set(fac.buffers)
+            for i in files:  # members the factory never saw (e.g. empty files)
+                if i.filename not in done:
+                    sink.add_bytes(i.filename, b"", _dt_to_epoch(i.creationtime))
+            return
+        except LimitReached:
+            # raised by _Factory.create: every buffer created so far is complete
+            for fname, cb in fac.buffers.items():
+                i = meta.get(fname)
+                sink.commit_buffer(cb, fname, _dt_to_epoch(getattr(i, "creationtime", None)),
+                                   comp_size=comp_of.get(fname), declared=getattr(i, "uncompressed", None))
+            return
+        except Exception as e:
+            last_err = e
+            for cb in fac.buffers.values():
+                cb.abandon()
+            del sink.children[start_n:]
+            sink.budget, sink.inline_bytes, sink.expanded = start_budget, start_inline, start_exp
+            continue
+    if needs_pw:
+        sink.set_status("encrypted", "none of the supplied passwords worked")
+        for i in files:
+            sink.add_placeholder(i.filename, "encrypted", "none of the supplied passwords worked",
+                                 size=i.uncompressed, mtime=_dt_to_epoch(i.creationtime))
+        return
+    raise last_err
+
+
+def _looks_pw_error(e) -> bool:
+    n = type(e).__name__.lower()
+    return "password" in n or "crypt" in n
+
+
+# ======================================================================
+# RAR (optional)
+# ======================================================================
+def expand_rar(src: Source, sink: ChildSink):
+    try:
+        import rarfile
+    except ImportError:
+        sink.set_status("unsupported", "RAR support requires the optional 'rarfile' package and unrar")
+        return
+    f = src.open()
+    try:
+        rf = rarfile.RarFile(f)
+        if rf.needs_password() and not sink.passwords:
+            sink.set_status("encrypted", "password required")
+            for info in rf.infolist():
+                if not info.is_dir():
+                    sink.add_placeholder(info.filename, "encrypted", "password required", size=info.file_size)
+            return
+        pws = sink.passwords or [None]
+        for info in rf.infolist():
+            if info.is_dir():
+                continue
+            mtime = _dt_to_epoch(info.mtime) if getattr(info, "mtime", None) else _dt_to_epoch(info.date_time)
+            ok = False
+            last = None
+            for pw in pws:
+                try:
+                    with rf.open(info, pwd=pw) as m:
+                        sink.add_stream(info.filename, m.read, mtime, info.compress_size, info.file_size)
+                    ok = True
+                    break
+                except LimitReached:
+                    raise
+                except Exception as e:
+                    last = e
+                    _drop_last_if(sink, info.filename)
+            if not ok:
+                st = "encrypted" if info.needs_password() else "corrupt"
+                sink.add_placeholder(info.filename, st, f"{type(last).__name__}: {last}", size=info.file_size,
+                                     mtime=mtime)
+    finally:
+        f.close()
+
+
+# ======================================================================
+# TAR / single-file compressors
+# ======================================================================
+_DECOMP = {"gzip": gzip.GzipFile, "bzip2": bz2.BZ2File, "xz": lzma.LZMAFile}
+
+
+def _is_tar_header(head: bytes) -> bool:
+    return len(head) >= 262 and head[257:262] == b"ustar"
+
+
+def expand_tar(src: Source, sink: ChildSink):
+    total_comp = src.size()
+    with src.open() as f, tarfile.open(fileobj=f, mode="r:*") as tf:
+        produced = 0
+        # whole-archive ratio guard (a tar's compression layer is shared by all members)
+        limit_total = (max(int(sink.max_ratio * max(total_comp, 1)), MIN_RATIO_ALLOWANCE)
+                       if sink.max_ratio > 0 else None)
+        for ti in tf:
+            if not ti.isfile():
+                continue
+            if limit_total is not None and produced + ti.size > limit_total:
+                sink.add_placeholder(ti.name, "limit",
+                                     f"archive expansion ratio exceeds {sink.max_ratio:g}:1 "
+                                     f"(archive {total_comp} bytes)", size=ti.size, mtime=float(ti.mtime))
+                sink.set_status("limit", f"expansion ratio exceeds {sink.max_ratio:g}:1")
+                continue
+            m = tf.extractfile(ti)
+            if m is None:
+                continue
+            sink.add_stream(ti.name, m.read, float(ti.mtime), comp_size=None, declared=ti.size)
+            produced += ti.size
+
+
+def _gzip_header_name(head: bytes) -> tuple[str | None, float | None]:
+    try:
+        if head[:2] != b"\x1f\x8b":
+            return None, None
+        flg = head[3]
+        mtime = struct.unpack("<I", head[4:8])[0] or None
+        pos = 10
+        if flg & 4:
+            xlen = struct.unpack("<H", head[pos:pos + 2])[0]
+            pos += 2 + xlen
+        name = None
+        if flg & 8:
+            end = head.index(b"\x00", pos)
+            name = head[pos:end].decode("latin-1")
+        return name, (float(mtime) if mtime else None)
+    except Exception:
+        return None, None
+
+
+def expand_compressed(src: Source, sink: ChildSink, kind: str, outer_name: str):
+    total_comp = src.size()
+    with src.open() as f:
+        head = f.read(4096)
+    with src.open() as f:
+        d = _DECOMP[kind](fileobj=f) if kind != "xz" else lzma.LZMAFile(f)
+        try:
+            peek = d.read(512)
+        except Exception:
+            raise
+        if _is_tar_header(peek):
+            d.close()
+            return expand_tar(src, sink)
+    base = outer_name
+    low = base.lower()
+    for suf, rep in ((".tgz", ".tar"), (".tbz2", ".tar"), (".tbz", ".tar"), (".txz", ".tar"),
+                     (".gz", ""), (".gzip", ""), (".bz2", ""), (".bzip2", ""), (".xz", ""), (".z", "")):
+        if low.endswith(suf):
+            base = base[: len(base) - len(suf)] + rep
+            break
+    else:
+        base = base + ".out"
+    mtime = None
+    if kind == "gzip":
+        hname, mtime = _gzip_header_name(head)
+        if hname:
+            base = hname.replace("\\", "/").rsplit("/", 1)[-1] or base
+    with src.open() as f:
+        d = _DECOMP[kind](fileobj=f) if kind != "xz" else lzma.LZMAFile(f)
+        with d:
+            sink.add_stream(base or "data", d.read, mtime, comp_size=total_comp)
+
+
+# ======================================================================
+# Mail: mbox, eml, msg, pst
+# ======================================================================
+def _decode_header(v) -> str:
+    if v is None:
+        return ""
+    try:
+        return str(email.header.make_header(email.header.decode_header(str(v))))
+    except Exception:
+        return str(v)
+
+
+def _subject_of(raw_head: bytes) -> str:
+    try:
+        h = BytesHeaderParser(policy=email.policy.compat32).parsebytes(raw_head)
+        return _decode_header(h.get("Subject", "")).strip()
+    except Exception:
+        return ""
+
+
+def _email_date(raw_head: bytes) -> float | None:
+    try:
+        h = BytesHeaderParser(policy=email.policy.compat32).parsebytes(raw_head)
+        d = h.get("Date")
+        if d:
+            return email.utils.parsedate_to_datetime(str(d)).timestamp()
+    except Exception:
+        pass
+    return None
+
+
+def _msg_name(idx: int, subject: str) -> str:
+    subj = safe_name(subject, 80) if subject else "(no subject)"
+    if subj == "unnamed":
+        subj = "(no subject)"
+    return f"{idx:04d} {subj}.eml"
+
+
+def expand_mbox(src: Source, sink: ChildSink):
+    idx = 0
+    with src.open() as f:
+        cur: ChildBuffer | None = None
+        head = bytearray()
+        prev_blank = True
+        first = True
+
+        def finish():
+            nonlocal cur, head
+            if cur is None:
+                return
+            name = _msg_name(idx, _subject_of(bytes(head)))
+            sink.commit_buffer(cur, name, _email_date(bytes(head)), name=name)
+            cur = None
+            head = bytearray()
+
+        for line in f:
+            if line.startswith(b"From ") and (prev_blank or first):
+                finish()
+                idx += 1
+                cur = sink.new_buffer(None)
+                first = False
+                prev_blank = False
+                continue
+            first = False
+            if cur is not None:
+                if line.startswith(b">") and line.lstrip(b">").startswith(b"From "):
+                    line = line[1:]
+                cur.write(line)
+                if len(head) < 16384 and b"\n\n" not in head and b"\r\n\r\n" not in head:
+                    head += line
+            prev_blank = line in (b"\n", b"\r\n")
+        finish()
+
+
+def _attachment_parts(msg):
+    """Yield (filename, bytes) for attachments of a parsed email (compat32)."""
+    n = 0
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        ctype = part.get_content_type()
+        maintype = part.get_content_maintype()
+        fname = part.get_filename()
+        disp = (part.get("Content-Disposition") or "").lower()
+        if fname:
+            fname = _decode_header(fname)
+        if maintype == "message" or ctype == "message/rfc822":
+            continue  # handled by parent loop below
+        is_body = (maintype == "text" and not fname and "attachment" not in disp)
+        if is_body:
+            continue
+        if maintype == "multipart":
+            continue
+        payload = part.get_payload(decode=True)
+        if payload is None:
+            continue
+        n += 1
+        if not fname:
+            ext = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "application/pdf": "pdf"}.get(ctype)
+            if not ext:
+                import mimetypes
+                ext = (mimetypes.guess_extension(ctype) or ".bin").lstrip(".")
+            fname = f"attachment-{n}.{ext}"
+        yield fname, payload
+
+
+def expand_eml(src: Source, sink: ChildSink):
+    raw = src.bytes()
+    msg = email.message_from_bytes(raw, policy=email.policy.compat32)
+    seen: dict[str, int] = {}
+
+    def uniq(n: str) -> str:
+        n = safe_name(n.replace("\\", "/").rsplit("/", 1)[-1])
+        if n in seen:
+            seen[n] += 1
+            root, dot, ext = n.rpartition(".")
+            n = f"{root} ({seen[n]}).{ext}" if dot else f"{n} ({seen[n]})"
+        else:
+            seen[n] = 1
+        return n
+
+    # attached messages (message/rfc822): keep as .eml
+    for part in _without_rfc822(msg).walk():
+        if part.get_content_type() == "message/rfc822":
+            inner = part.get_payload()
+            if isinstance(inner, list) and inner:
+                inner = inner[0]
+            try:
+                data = inner.as_bytes() if hasattr(inner, "as_bytes") else bytes(inner)
+            except Exception:
+                data = part.as_bytes()
+            fname = part.get_filename()
+            name = _decode_header(fname) if fname else (safe_name(_decode_header(inner.get("Subject", "")) or
+                                                                  "attached message", 80) + ".eml")
+            sink.add_bytes(uniq(name), data)
+    for fname, payload in _attachment_parts(_without_rfc822(msg)):
+        sink.add_bytes(uniq(fname), payload)
+
+
+def _without_rfc822(msg):
+    """Walk wrapper that yields message/rfc822 parts but does not descend into them
+    (attachments of an attached message belong to that message's own expansion)."""
+    class _W:
+        def walk(self_inner):
+            stack = [msg]
+            while stack:
+                p = stack.pop(0)
+                yield p
+                if p is not msg and p.get_content_type() == "message/rfc822":
+                    continue
+                if p.is_multipart():
+                    stack[0:0] = list(p.get_payload())
+    return _W()
+
+
+def expand_msg(src: Source, sink: ChildSink):
+    import extract_msg
+    m = extract_msg.openMsg(src.path if src.data is None else src.data, delayAttachments=False)
+    try:
+        seen: dict[str, int] = {}
+        for i, att in enumerate(getattr(m, "attachments", []) or [], 1):
+            data = getattr(att, "data", None)
+            name = None
+            for a in ("longFilename", "shortFilename", "displayName", "name"):
+                v = getattr(att, a, None)
+                if isinstance(v, str) and v.strip():
+                    name = v.strip()
+                    break
+            if data is not None and not isinstance(data, (bytes, bytearray)):
+                # embedded message
+                sub = data
+                try:
+                    data = sub.exportBytes()
+                except Exception:
+                    data = None
+                subj = getattr(sub, "subject", None) or name or f"embedded-{i}"
+                name = safe_name(str(subj), 80) + ".msg"
+            if not name:
+                name = f"attachment-{i}.bin"
+            name = safe_name(name)
+            if name in seen:
+                seen[name] += 1
+                root, dot, ext = name.rpartition(".")
+                name = f"{root} ({seen[name]}).{ext}" if dot else f"{name} ({seen[name]})"
+            else:
+                seen[name] = 1
+            if data is None:
+                sink.add_placeholder(name, "unsupported", "attachment type not supported (link/OLE)")
+                continue
+            sink.add_bytes(name, bytes(data))
+    finally:
+        try:
+            m.close()
+        except Exception:
+            pass
+
+
+def expand_pst(src: Source, sink: ChildSink):
+    try:
+        import pypff
+    except ImportError:
+        sink.set_status("unsupported", "PST support requires the optional 'pypff' (libpff-python) package")
+        return
+    if src.path is None:
+        fd, p = tempfile.mkstemp(prefix="pst-", suffix=".pst", dir=sink.tmp_dir)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(src.data)
+        path, own = p, True
+    else:
+        path, own = src.path, False
+    pf = pypff.file()
+    try:
+        pf.open(path)
+        idx = 0
+
+        def walk(folder, prefix):
+            nonlocal idx
+            for mi in range(folder.number_of_sub_messages):
+                try:
+                    msg = folder.get_sub_message(mi)
+                    headers = (msg.transport_headers or "").strip()
+                    body = msg.plain_text_body or b""
+                    if isinstance(body, str):
+                        body = body.encode("utf-8", "replace")
+                    if not headers:
+                        headers = f"Subject: {msg.subject or ''}\r\nFrom: {msg.sender_name or ''}"
+                    raw = headers.encode("utf-8", "replace").replace(b"\r\n", b"\n").rstrip(b"\n") + b"\n\n" + body
+                    idx += 1
+                    nm = _msg_name(idx, msg.subject or "")
+                    sink.add_bytes(f"{prefix}/{nm}" if prefix else nm, raw, name=nm)
+                except LimitReached:
+                    raise
+                except Exception as e:
+                    sink.add_placeholder(f"{prefix}/message-{mi}", "corrupt", f"{type(e).__name__}: {e}")
+            for fi in range(folder.number_of_sub_folders):
+                sf = folder.get_sub_folder(fi)
+                walk(sf, f"{prefix}/{safe_name(sf.name or 'folder')}" if prefix else safe_name(sf.name or "folder"))
+
+        walk(pf.get_root_folder(), "")
+    finally:
+        try:
+            pf.close()
+        except Exception:
+            pass
+        if own:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
+def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
+    """Dispatch on TypeInfo.container. Raises LimitReached handled by caller."""
+    if kind == "zip":
+        expand_zip(src, sink)
+    elif kind == "office":
+        expand_office(src, sink)
+    elif kind == "7z":
+        expand_7z(src, sink)
+    elif kind == "rar":
+        expand_rar(src, sink)
+    elif kind == "tar":
+        expand_tar(src, sink)
+    elif kind in ("gzip", "bzip2", "xz"):
+        expand_compressed(src, sink, kind, outer_name)
+    elif kind == "mbox":
+        expand_mbox(src, sink)
+    elif kind == "eml":
+        expand_eml(src, sink)
+    elif kind == "msg":
+        expand_msg(src, sink)
+    elif kind == "pst":
+        expand_pst(src, sink)

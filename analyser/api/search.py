@@ -1,0 +1,805 @@
+"""Search engine: user query language -> FTS5 MATCH + SQL filters, ranking, snippets, facets.
+
+Query language (docs/API.md):
+  words (implicit AND), AND / OR / NOT, parentheses, "phrases", prefix*, NEAR(a b, 5),
+  column scopes name: content: meta: (aliases filename:, body:, text:), -term (exclude),
+  shortcuts turned into SQL filters: ext: cat:/category: from: to: custodian: tag: status:
+  size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment.
+Every user token is quoted before reaching FTS5, so punctuation (emails, hyphens, dots,
+URLs) can never produce a syntax error; FTS operators are only recognised in upper case.
+"""
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
+
+from fastapi import HTTPException
+
+from analyser.core.categories import CATEGORIES, GROUP_OF, GROUPS
+
+from .items import summaries
+from .util import int_list, parse_size, parse_time, qmarks, str_list, time_param
+
+BM25 = "bm25(fts_items, 10.0, 1.0, 2.0)"
+COLUMN_SCOPES = {"name": "name", "filename": "name", "file": "name", "content": "content", "body": "content",
+                 "text": "content", "meta": "meta", "metadata": "meta"}
+SHORTCUTS = {"ext", "cat", "category", "from", "to", "custodian", "tag", "status", "dup", "after", "before",
+             "lang", "in", "has", "is"}
+_SIZE_RE = re.compile(r"^size(>=|<=|>|<|=|:)(\d+(?:\.\d+)?)(b|kb?|mb?|gb?|tb?)?$", re.I)
+_HAS_WORD = re.compile(r"\w", re.U)
+SNIP_START, SNIP_END = "\x02", "\x03"
+MAX_PAGE_SIZE = 1000
+SIZE_BANDS = [  # (value, label, min, max)
+    ("0-10240", "< 10 KB", 0, 10240),
+    ("10240-1048576", "10 KB – 1 MB", 10240, 1048576),
+    ("1048576-10485760", "1 – 10 MB", 1048576, 10485760),
+    ("10485760-104857600", "10 – 100 MB", 10485760, 104857600),
+    ("104857600-1073741824", "100 MB – 1 GB", 104857600, 1073741824),
+    ("1073741824-", "> 1 GB", 1073741824, None),
+]
+SORT_FIELDS = {"name": "name COLLATE NOCASE", "size": "size", "mtime": "mtime", "doc_time": "doc_time",
+               "category": "category", "ext": "ext", "hits": "hits", "score": "score"}
+
+
+class QueryError(Exception):
+    pass
+
+
+@dataclass
+class ParsedQuery:
+    fts: str = ""                       # positive FTS5 expression ('' = none)
+    negative: str = ""                  # FTS5 expression of excluded terms ('' = none)
+    terms: list = field(default_factory=list)   # [(text, is_prefix)] for highlighting
+    shortcuts: dict = field(default_factory=dict)  # key -> list of values
+    size_ops: list = field(default_factory=list)   # [(op, bytes)]
+
+    @property
+    def match(self) -> str:
+        """Single MATCH expression when there is a positive part."""
+        if self.fts and self.negative:
+            return f"({self.fts}) NOT ({self.negative})"
+        return self.fts
+
+
+# --------------------------------------------------------------------- lexer
+def _read_phrase(q: str, i: int) -> tuple[str, int]:
+    """q[i] == '"'; returns (text, index after closing quote). Unterminated -> to end."""
+    j = q.find('"', i + 1)
+    if j < 0:
+        return q[i + 1:], len(q)
+    return q[i + 1:j], j + 1
+
+
+def _lex(q: str) -> list[tuple]:
+    toks: list[tuple] = []
+    i, n = 0, len(q)
+    while i < n:
+        ch = q[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "(":
+            toks.append(("lp", None))
+            i += 1
+            continue
+        if ch == ")":
+            toks.append(("rp",))
+            i += 1
+            continue
+        if ch == '"':
+            text, i = _read_phrase(q, i)
+            prefix = i < n and q[i] == "*"
+            if prefix:
+                i += 1
+            toks.append(("phrase", text, prefix, None))
+            continue
+        if ch == "-" and i + 1 < n and not q[i + 1].isspace() and q[i + 1] not in ")-":
+            toks.append(("neg",))
+            i += 1
+            continue
+        j = i
+        while j < n and not q[j].isspace() and q[j] not in '()"':
+            j += 1
+        w = q[i:j]
+        i = j
+        if w.endswith(":") and len(w) > 1 and i < n and q[i] == '"':
+            text, i = _read_phrase(q, i)
+            prefix = i < n and q[i] == "*"
+            if prefix:
+                i += 1
+            toks.append(("kv", w[:-1], text, True, prefix))
+            continue
+        if w.endswith(":") and i < n and q[i] == "(" and w[:-1].lower() in COLUMN_SCOPES:
+            toks.append(("lp", COLUMN_SCOPES[w[:-1].lower()]))
+            i += 1
+            continue
+        if w == "NEAR" and i < n and q[i] == "(":
+            close = q.find(")", i)
+            close = n if close < 0 else close
+            toks.append(("near", q[i + 1:close]))
+            i = close + 1
+            continue
+        if w in ("AND", "OR", "NOT"):
+            toks.append(("op", w))
+            continue
+        m = _SIZE_RE.match(w)
+        if m:
+            toks.append(("size", m.group(1), m.group(2), m.group(3) or ""))
+            continue
+        if ":" in w:
+            k, v = w.split(":", 1)
+            if k and v and (k.lower() in SHORTCUTS or k.lower() in COLUMN_SCOPES):
+                prefix = v.endswith("*")
+                toks.append(("kv", k, v, False, prefix))
+                continue
+        toks.append(("word", w))
+    return toks
+
+
+def _phrase(text: str, prefix: bool = False, scope: str | None = None) -> str | None:
+    text = text.strip().strip("*").strip()
+    if not text or not _HAS_WORD.search(text):
+        return None
+    s = '"' + text.replace('"', '""') + '"' + ("*" if prefix else "")
+    return f"{scope} : {s}" if scope else s
+
+
+def _near(inner: str, terms: list) -> str | None:
+    dist = None
+    m = re.search(r",\s*(\d+)\s*$", inner)
+    if m:
+        dist = int(m.group(1))
+        inner = inner[: m.start()]
+    parts = []
+    for t in _lex(inner):
+        if t[0] == "phrase":
+            p = _phrase(t[1], t[2])
+            raw, pre = t[1], t[2]
+        elif t[0] == "word":
+            pre = t[1].endswith("*")
+            raw = t[1].rstrip("*")
+            p = _phrase(raw, pre)
+        elif t[0] == "kv":
+            raw, pre = f"{t[1]}:{t[2]}", False
+            p = _phrase(raw)
+        else:
+            continue
+        if p:
+            parts.append(p)
+            terms.append((raw.strip().strip("*"), pre))
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return parts[0]
+    return f"NEAR({' '.join(parts)}{', ' + str(dist) if dist is not None else ''})"
+
+
+def _cleanup(out: list[str]) -> list[str]:
+    """Remove dangling operators / empty groups / unbalanced parentheses."""
+    # balance parentheses
+    bal, res = 0, []
+    for t in out:
+        if t == ")":
+            if bal == 0:
+                continue
+            bal -= 1
+        elif t == "(" or t.endswith(": ("):
+            bal += 1
+        res.append(t)
+    res += [")"] * bal
+    changed = True
+    while changed:
+        changed = False
+        new: list[str] = []
+        for idx, t in enumerate(res):
+            prev = new[-1] if new else None
+            nxt = res[idx + 1] if idx + 1 < len(res) else None
+            is_open = lambda x: x is not None and (x == "(" or x.endswith(": ("))  # noqa: E731
+            if t in ("AND", "OR", "NOT"):
+                if prev is None or prev in ("AND", "OR", "NOT") or is_open(prev) or nxt is None or nxt in (
+                        ")", "AND", "OR"):
+                    changed = True
+                    continue
+            if t == ")" and is_open(prev):
+                new.pop()
+                changed = True
+                continue
+            new.append(t)
+        res = new
+    return res
+
+
+_INFIX_NEAR = re.compile(r'("[^"]+"\*?|[^\s()"]+)\s+NEAR(?:/(\d+))?\s+("[^"]+"\*?|[^\s()"]+)')
+
+
+def _infix_near(q: str) -> str:
+    """Rewrite analyst-style  a NEAR b  /  "x y" NEAR/5 b  into FTS5 NEAR(a b, n) (default 10)."""
+    for _ in range(10):
+        m = _INFIX_NEAR.search(q)
+        if not m:
+            break
+        a, dist, b = m.group(1), m.group(2) or "10", m.group(3)
+        if a.upper() in ("AND", "OR", "NOT") or b.upper() in ("AND", "OR", "NOT"):
+            break
+        q = q[: m.start()] + f"NEAR({a} {b}, {dist})" + q[m.end():]
+    return q
+
+
+def parse_query(q: str) -> ParsedQuery:
+    pq = ParsedQuery()
+    q = (q or "").strip()
+    if not q:
+        return pq
+    if len(q) > 10000:
+        raise QueryError("Query too long")
+    q = _infix_near(q)
+    toks = _lex(q)
+    out: list[str] = []
+    negatives: list[str] = []
+    depth = 0
+    negate_next = False
+    for idx, t in enumerate(toks):
+        kind = t[0]
+        atom = None
+        if kind == "neg":
+            negate_next = True
+            continue
+        if kind == "op":
+            if t[1] == "NOT" and (not out or out[-1] in ("AND", "OR") or out[-1] == "(" or out[-1].endswith(": (")):
+                # unary NOT: FTS5 NOT is binary -> treat like '-term'
+                negate_next = True
+                continue
+            out.append(t[1])
+            continue
+        if kind == "lp":
+            if negate_next and depth == 0:
+                # -( ... ) at top level: collect the group into negatives
+                negate_next = False
+                out.append("\x00NEGGROUP")
+                depth += 1
+                continue
+            out.append("(" if t[1] is None else f"{t[1]} : (")
+            depth += 1
+            continue
+        if kind == "rp":
+            out.append(")")
+            depth = max(0, depth - 1)
+            continue
+        if kind == "size":
+            try:
+                pq.size_ops.append((t[1], parse_size(t[2], t[3])))
+            except (KeyError, ValueError):
+                raise QueryError(f"Invalid size: {t[2]}{t[3]}")
+            continue
+        if kind == "kv":
+            key, val, quoted, prefix = t[1].lower(), t[2], t[3], t[4]
+            if key in SHORTCUTS:
+                for v in ([val] if quoted else [x for x in val.split(",") if x]):
+                    pq.shortcuts.setdefault("category" if key == "cat" else key, []).append(v)
+                negate_next = False
+                continue
+            scope = COLUMN_SCOPES[key]
+            atom = _phrase(val, prefix, scope)
+            if atom:
+                pq.terms.append((val.strip("*"), prefix)) if not negate_next else None
+        elif kind == "phrase":
+            atom = _phrase(t[1], t[2])
+            if atom and not negate_next:
+                pq.terms.append((t[1].strip(), t[2]))
+        elif kind == "word":
+            w = t[1]
+            prefix = w.endswith("*") and len(w.strip("*")) > 0
+            atom = _phrase(w, prefix)
+            if atom and not negate_next:
+                pq.terms.append((w.strip("*"), prefix))
+        elif kind == "near":
+            atom = _near(t[1], pq.terms if not negate_next else [])
+        if atom is None:
+            negate_next = False
+            continue
+        if negate_next:
+            negate_next = False
+            if depth == 0:
+                negatives.append(atom)
+            else:
+                out += ["NOT", atom]
+            continue
+        out.append(atom)
+
+    # handle -( group ) collected via marker: re-lex simply by moving tokens until the matching ')'
+    if "\x00NEGGROUP" in out:
+        fixed: list[str] = []
+        i = 0
+        while i < len(out):
+            if out[i] == "\x00NEGGROUP":
+                lvl, j, grp = 1, i + 1, ["("]
+                while j < len(out) and lvl > 0:
+                    if out[j] == "(" or out[j].endswith(": ("):
+                        lvl += 1
+                    elif out[j] == ")":
+                        lvl -= 1
+                    grp.append(out[j])
+                    j += 1
+                if lvl > 0:
+                    grp += [")"] * lvl
+                g = _cleanup(grp)
+                if len(g) > 2:
+                    negatives.append(" ".join(g))
+                i = j
+                continue
+            fixed.append(out[i])
+            i += 1
+        out = fixed
+
+    out = _cleanup(out)
+    pq.fts = " ".join(out)
+    if negatives:
+        pq.negative = " OR ".join(negatives) if len(negatives) > 1 else negatives[0]
+    return pq
+
+
+# ------------------------------------------------------------------- filters
+def _cat_lookup():
+    cats = {c.lower(): c for c in CATEGORIES}
+    groups = {g.lower(): g for g, _ in GROUPS}
+    return cats, groups
+
+
+def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None = None,
+                include_dirs: bool = False) -> tuple[list[str], list, list[int]]:
+    """Returns (where clauses on alias i, params, active keyword ids for hit counting)."""
+    f = filters or {}
+    w: list[str] = []
+    p: list = []
+
+    def in_clause(col: str, values: list):
+        if values:
+            w.append(f"{col} IN ({qmarks(len(values))})")
+            p.extend(values)
+
+    if not include_dirs and "Folder" not in str_list(f.get("category")):
+        w.append("i.is_dir = 0")
+    in_clause("i.category", str_list(f.get("category")))
+    groups = str_list(f.get("group"))
+    if groups:
+        cats = [c for c in CATEGORIES if GROUP_OF[c] in groups]
+        if cats:
+            in_clause("i.category", cats)
+        else:
+            w.append("0")
+    in_clause("i.ext", [e.lower().lstrip(".") for e in str_list(f.get("ext"))])
+    custs = str_list(f.get("custodian"))
+    if custs:
+        w.append(f"i.custodian_id IN (SELECT id FROM custodians WHERE name IN ({qmarks(len(custs))}))")
+        p.extend(custs)
+    in_clause("i.evidence_id", int_list(f.get("evidence")))
+    tags = int_list(f.get("tag"))
+    if tags:
+        w.append(f"i.id IN (SELECT item_id FROM item_tags WHERE tag_id IN ({qmarks(len(tags))}))")
+        p.extend(tags)
+    in_clause("i.status", str_list(f.get("status")))
+    in_clause("i.mime", str_list(f.get("mime")))
+    for eid in int_list(f.get("entity")):
+        w.append("EXISTS (SELECT 1 FROM entity_hits eh WHERE eh.entity_id = ? AND eh.item_id = i.id)")
+        p.append(eid)
+    etypes = str_list(f.get("entity_type"))
+    if etypes:
+        w.append("EXISTS (SELECT 1 FROM entity_hits eh JOIN entities e ON e.id = eh.entity_id "
+                 f"WHERE eh.item_id = i.id AND e.type IN ({qmarks(len(etypes))}))")
+        p.extend(etypes)
+    kw_ids: list[int] = []
+    lists = int_list(f.get("keyword_list"))
+    if lists:
+        kw_ids += [r[0] for r in con.execute(
+            f"SELECT id FROM keywords WHERE list_id IN ({qmarks(len(lists))})", lists)]
+    kws = int_list(f.get("keyword"))
+    kw_ids += kws
+    if lists or kws:
+        if kw_ids:
+            w.append(f"i.id IN (SELECT item_id FROM keyword_hits WHERE keyword_id IN ({qmarks(len(kw_ids))}))")
+            p.extend(kw_ids)
+        else:
+            w.append("0")
+    date_field = f.get("date_field") or "doc_time"
+    dexpr = {"doc_time": "COALESCE(i.doc_time, i.mtime)", "mtime": "i.mtime", "ctime": "i.ctime",
+             "sent_at": "(SELECT sent_at FROM emails em WHERE em.item_id = i.id)"}.get(date_field)
+    if dexpr is None:
+        raise HTTPException(400, f"Invalid date_field: {date_field}")
+    df = time_param(f.get("date_from"), "date_from")
+    dt = time_param(f.get("date_to"), "date_to", end=True)
+    if df is not None:
+        w.append(f"{dexpr} >= ?")
+        p.append(df)
+    if dt is not None:
+        w.append(f"{dexpr} <= ?")
+        p.append(dt)
+    if f.get("size_min") is not None:
+        w.append("i.size >= ?")
+        p.append(int(f["size_min"]))
+    if f.get("size_max") is not None:
+        w.append("i.size <= ?")
+        p.append(int(f["size_max"]))
+    if f.get("in_archive") is not None:
+        w.append("i.archive_depth > 0" if f["in_archive"] else "i.archive_depth = 0")
+    if f.get("has_text") is not None:
+        w.append("i.text_len > 0" if f["has_text"] else "i.text_len = 0")
+    if f.get("ext_mismatch") is not None:
+        w.append("i.ext_mismatch = ?")
+        p.append(1 if f["ext_mismatch"] else 0)
+    if f.get("hide_duplicates"):
+        w.append("i.is_duplicate = 0")
+    for key, col in (("family_id", "i.family_id"), ("parent_id", "i.parent_id"),
+                     ("near_dup_group", "i.near_dup_group")):
+        if f.get(key) is not None:
+            w.append(f"{col} = ?")
+            p.append(int(f[key]))
+    if f.get("thread_id") is not None:
+        w.append("i.id IN (SELECT item_id FROM emails WHERE thread_id = ?)")
+        p.append(int(f["thread_id"]))
+    froms = [x.lower() for x in str_list(f.get("from"))]
+    if froms:
+        w.append(f"i.id IN (SELECT item_id FROM emails WHERE from_addr IN ({qmarks(len(froms))}))")
+        p.extend(froms)
+    tos = [x.lower() for x in str_list(f.get("to"))]
+    if tos:
+        w.append("i.id IN (SELECT em.item_id FROM emails em, json_each(COALESCE(em.to_addrs,'[]')) j "
+                 f"WHERE j.value IN ({qmarks(len(tos))}))")
+        p.extend(tos)
+    ids = int_list(f.get("ids"))
+    if f.get("ids") is not None:
+        if ids:
+            w.append(f"i.id IN ({qmarks(len(ids))})")
+            p.extend(ids)
+        else:
+            w.append("0")
+
+    if pq is not None:
+        _shortcut_where(con, pq, w, p)
+    return w, p, kw_ids
+
+
+def _shortcut_where(con, pq: ParsedQuery, w: list, p: list):
+    sc = pq.shortcuts
+    cats, groups = _cat_lookup()
+    if "ext" in sc:
+        exts = [e.lower().lstrip(".") for e in sc["ext"]]
+        w.append(f"i.ext IN ({qmarks(len(exts))})")
+        p.extend(exts)
+    if "category" in sc:
+        wanted = []
+        for v in sc["category"]:
+            lv = v.lower().strip()
+            if lv in cats:
+                wanted.append(cats[lv])
+            elif lv in groups:
+                wanted += [c for c in CATEGORIES if GROUP_OF[c] == groups[lv]]
+            else:  # forgiving: prefix / plural match ("emails", "pic", "web")
+                wanted += [c for c in CATEGORIES if c.lower().startswith(lv.rstrip("s")) or lv.rstrip("s") in c.lower()]
+        if wanted:
+            w.append(f"i.category IN ({qmarks(len(wanted))})")
+            p.extend(wanted)
+        else:
+            w.append("0")
+    for key in ("from", "to"):
+        if key in sc:
+            ors = []
+            for v in sc[key]:
+                v = v.lower()
+                if key == "from":
+                    ors.append("i.id IN (SELECT item_id FROM emails WHERE from_addr LIKE ? OR lower(from_name) LIKE ?)")
+                    p += [f"%{v}%", f"%{v}%"]
+                else:
+                    ors.append("i.id IN (SELECT em.item_id FROM emails em, json_each(COALESCE(em.to_addrs,'[]')) j "
+                               "WHERE j.value LIKE ? UNION SELECT em.item_id FROM emails em, "
+                               "json_each(COALESCE(em.cc_addrs,'[]')) j WHERE j.value LIKE ?)")
+                    p += [f"%{v}%", f"%{v}%"]
+            w.append("(" + " OR ".join(ors) + ")")
+    if "custodian" in sc:
+        ors = []
+        for v in sc["custodian"]:
+            ors.append("lower(name) LIKE ?")
+            p.append(f"%{v.lower()}%")
+        w.append(f"i.custodian_id IN (SELECT id FROM custodians WHERE {' OR '.join(ors)})")
+    if "tag" in sc:
+        names = [v.lower() for v in sc["tag"]]
+        w.append(f"i.id IN (SELECT it.item_id FROM item_tags it JOIN tags t ON t.id = it.tag_id "
+                 f"WHERE lower(t.name) IN ({qmarks(len(names))}))")
+        p.extend(names)
+    if "status" in sc:
+        st = [v.lower() for v in sc["status"]]
+        w.append(f"i.status IN ({qmarks(len(st))})")
+        p.extend(st)
+    if "lang" in sc:
+        lg = [v.lower() for v in sc["lang"]]
+        w.append(f"lower(i.lang) IN ({qmarks(len(lg))})")
+        p.extend(lg)
+    for v in sc.get("dup", []):
+        v = v.lower()
+        if v in ("no", "false", "0", "hide", "none"):
+            w.append("i.is_duplicate = 0")
+        elif v in ("yes", "true", "1", "only"):
+            w.append("i.is_duplicate = 1")
+        else:
+            raise QueryError(f"dup: expects yes or no, got {v!r}")
+    for v in sc.get("in", []):
+        if v.lower() in ("archive", "archives", "container"):
+            w.append("i.archive_depth > 0")
+        elif v.lower() in ("email", "emails", "attachment"):
+            w.append("i.family_id IS NOT NULL AND i.family_id <> i.id AND i.family_id IN (SELECT item_id FROM emails)")
+        else:
+            raise QueryError(f"in: expects archive or email, got {v!r}")
+    for key in ("has", "is"):
+        for v in sc.get(key, []):
+            v = v.lower()
+            if v == "text":
+                w.append("i.text_len > 0")
+            elif v in ("attachment", "attachments"):
+                w.append("i.id IN (SELECT item_id FROM emails WHERE attachment_count > 0)")
+            elif v in ("tag", "tagged"):
+                w.append("i.id IN (SELECT item_id FROM item_tags)")
+            elif v in ("duplicate", "dup"):
+                w.append("i.is_duplicate = 1")
+            elif v in ("mismatch", "ext_mismatch"):
+                w.append("i.ext_mismatch = 1")
+            elif v in ("encrypted", "corrupt", "limit", "unsupported", "error"):
+                w.append("i.status = ?")
+                p.append(v)
+            else:
+                raise QueryError(f"Unknown {key}: value {v!r}")
+    for key, op in (("after", ">="), ("before", "<=")):
+        for v in sc.get(key, []):
+            try:
+                t = parse_time(v, end_of_period=(key == "before"))
+            except (ValueError, TypeError, OverflowError):
+                raise QueryError(f"Invalid date in {key}:{v}")
+            w.append(f"COALESCE(i.doc_time, i.mtime) {op} ?")
+            p.append(t)
+    for op, n in pq.size_ops:
+        w.append(f"i.size {'=' if op in ('=', ':') else op} ?")
+        p.append(n)
+
+
+# ---------------------------------------------------------------- execution
+def _fts_error(e: Exception) -> str:
+    msg = str(e)
+    msg = msg.replace("fts5: ", "")
+    return f"Invalid query: {msg}"
+
+
+def snippet_html(raw: str | None) -> str:
+    if not raw:
+        return ""
+    s = re.sub(r"\s+", " ", raw).strip()
+    return html.escape(s, quote=False).replace(SNIP_START, "<mark>").replace(SNIP_END, "</mark>")
+
+
+def _facets(con: sqlite3.Connection) -> dict:
+    """All facets over temp._m. One grouped scan for the per-row dimensions, then tags and entity types."""
+    band_case = " ".join(f"WHEN size < {mx} THEN {i}" for i, (_, _, _, mx) in enumerate(SIZE_BANDS) if mx is not None)
+    agg = {k: {} for k in ("category", "ext", "custodian_id", "status", "year", "band")}
+    for cat, ext, cust, status, year, band, n in con.execute(
+            f"SELECT category, COALESCE(ext, ''), custodian_id, status, strftime('%Y', dt, 'unixepoch'), "
+            f"CASE WHEN size IS NULL THEN NULL {band_case} ELSE {len(SIZE_BANDS) - 1} END, COUNT(*) "
+            f"FROM temp._m GROUP BY 1, 2, 3, 4, 5, 6"):
+        for k, v in (("category", cat or "Unknown"), ("ext", ext), ("custodian_id", cust), ("status", status),
+                     ("year", year), ("band", band)):
+            if v is not None:
+                agg[k][v] = agg[k].get(v, 0) + n
+    top = lambda d: sorted(d.items(), key=lambda kv: (-kv[1], str(kv[0])))  # noqa: E731
+    fac: dict = {"category": [{"value": k, "count": n} for k, n in top(agg["category"])]}
+    grp: dict[str, int] = {}
+    for k, n in agg["category"].items():
+        g = GROUP_OF.get(k, "Other")
+        grp[g] = grp.get(g, 0) + n
+    fac["group"] = [{"value": g, "count": grp[g]} for g, _ in GROUPS if g in grp]
+    fac["ext"] = [{"value": k, "label": "." + k if k else "(none)", "count": n} for k, n in top(agg["ext"])[:30]]
+    names = {r[0]: r[1] for r in con.execute("SELECT id, name FROM custodians")}
+    fac["custodian"] = [{"value": names.get(k, str(k)), "count": n} for k, n in top(agg["custodian_id"])]
+    fac["status"] = [{"value": k, "count": n} for k, n in top(agg["status"])]
+    fac["tag"] = [{"value": str(r[0]), "label": r[1], "count": r[2]} for r in con.execute(
+        "SELECT t.id, t.name, COUNT(*) FROM item_tags it JOIN temp._m m ON m.id = it.item_id "
+        "JOIN tags t ON t.id = it.tag_id GROUP BY t.id ORDER BY 3 DESC")]
+    fac["year"] = [{"value": k, "count": agg["year"][k]} for k in sorted(agg["year"])]
+    fac["entity_type"] = [{"value": r[0], "count": r[1]} for r in con.execute(
+        "SELECT e.type, COUNT(DISTINCT h.item_id) FROM temp._m m JOIN entity_hits h ON h.item_id = m.id "
+        "JOIN entities e ON e.id = h.entity_id GROUP BY e.type ORDER BY 2 DESC")]
+    fac["size_band"] = [{"value": v, "label": lab, "count": agg["band"][i]}
+                        for i, (v, lab, _, _) in enumerate(SIZE_BANDS) if i in agg["band"]]
+    return fac
+
+
+# Facet/total cache: paging, re-sorting and repeated identical searches skip the facet scan.
+_FACET_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
+_FACET_LOCK = threading.Lock()
+_FACET_MAX = 64
+
+
+def _db_version(db_file: str | None) -> tuple:
+    if not db_file:
+        return ()
+    out = []
+    for suffix in ("", "-wal"):
+        try:
+            st = os.stat(db_file + suffix)
+            out += [st.st_mtime_ns, st.st_size]
+        except OSError:
+            out += [0, 0]
+    return tuple(out)
+
+
+def _cache_key(con, req: dict) -> tuple | None:
+    try:
+        db_file = con.execute("PRAGMA database_list").fetchone()[2]
+    except sqlite3.Error:
+        return None
+    if not db_file:
+        return None
+    k = {key: req.get(key) for key in ("q", "filters", "include_dirs")}
+    return db_file, _db_version(db_file), json.dumps(k, sort_keys=True, default=str)
+
+
+def matching_ids(con: sqlite3.Connection, req: dict, limit: int | None = None) -> list[int]:
+    """All matching item ids (for export / bulk tagging); raises QueryError."""
+    _materialise(con, req)
+    sql = "SELECT id FROM temp._m ORDER BY id"
+    if limit:
+        sql += f" LIMIT {int(limit)}"
+    ids = [r[0] for r in con.execute(sql)]
+    con.execute("DROP TABLE IF EXISTS temp._m")
+    return ids
+
+
+def _materialise(con: sqlite3.Connection, req: dict) -> tuple[ParsedQuery, list[int]]:
+    q = (req.get("q") or "").strip()
+    pq = parse_query(q)
+    filters = req.get("filters") or {}
+    w, p, kw_ids = build_where(con, filters, pq, bool(req.get("include_dirs")))
+    if kw_ids:
+        hits = (f"(SELECT SUM(count) FROM keyword_hits kh WHERE kh.item_id = i.id "
+                f"AND kh.keyword_id IN ({qmarks(len(kw_ids))}))")
+        hp = list(kw_ids)
+    else:
+        hits, hp = "NULL", []
+    if pq.negative and not pq.fts:
+        w.append("i.id NOT IN (SELECT rowid FROM fts_items WHERE fts_items MATCH ?)")
+        p.append(pq.negative)
+    cols = ("i.id AS id, {score} AS score, i.name AS name, i.category AS category, i.ext AS ext, "
+            "i.custodian_id AS custodian_id, i.status AS status, i.size AS size, i.mtime AS mtime, "
+            "i.doc_time AS doc_time, COALESCE(i.doc_time, i.mtime) AS dt, " + hits + " AS hits")
+    con.execute("DROP TABLE IF EXISTS temp._m")
+    if pq.match:
+        sql = (f"CREATE TEMP TABLE _m AS SELECT {cols.format(score='-' + BM25)} FROM fts_items "
+               f"JOIN items i ON i.id = fts_items.rowid WHERE fts_items MATCH ?"
+               + "".join(f" AND {c}" for c in w))
+        params = hp + [pq.match] + p
+    else:
+        sql = (f"CREATE TEMP TABLE _m AS SELECT {cols.format(score='0.0')} FROM items i"
+               + (" WHERE " + " AND ".join(w) if w else ""))
+        params = hp + p
+    try:
+        con.execute(sql, params)
+    except sqlite3.OperationalError as e:
+        m = str(e)
+        if "fts5" in m or "syntax" in m or "MATCH" in m or "no such column" in m:
+            raise QueryError(_fts_error(e))
+        raise
+    return pq, kw_ids
+
+
+def run_search(con: sqlite3.Connection, req: dict) -> dict:
+    t0 = time.perf_counter()
+    page = max(1, int(req.get("page") or 1))
+    page_size = min(MAX_PAGE_SIZE, max(1, int(req.get("page_size") or 100)))
+    base = {"total": 0, "took_ms": 0, "page": page, "page_size": page_size, "items": []}
+    try:
+        pq, kw_ids = _materialise(con, req)
+    except QueryError as e:
+        base["query_error"] = str(e)
+        base["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        return base
+    try:
+        total = con.execute("SELECT COUNT(*) FROM temp._m").fetchone()[0]
+        sort = req.get("sort") or {}
+        sfield = sort.get("field") or ("score" if pq.match else None)
+        sdir = "ASC" if str(sort.get("dir") or "").lower() == "asc" else "DESC"
+        if sfield == "score" and not pq.match:
+            sfield = None
+        if sfield == "hits" and not kw_ids:
+            sfield = "score" if pq.match else None
+        if sfield is None:
+            order = "id ASC" if not sort.get("dir") else f"id {sdir}"
+        else:
+            col = SORT_FIELDS.get(sfield)
+            if col is None:
+                raise HTTPException(400, f"Invalid sort field: {sfield}")
+            nulls = "" if sfield in ("name", "category", "ext", "score") else f"{col.split()[0]} IS NULL, "
+            order = f"{nulls}{col} {sdir}, id ASC"
+        rows = con.execute(f"SELECT id, score, hits FROM temp._m ORDER BY {order} LIMIT ? OFFSET ?",
+                           (page_size, (page - 1) * page_size)).fetchall()
+        ids = [r[0] for r in rows]
+        items = summaries(con, ids)
+        extra = {r[0]: r for r in rows}
+        if pq.match and ids:
+            # one FTS pass bounded by the page's rowid range; '+rowid IN' keeps the IN out of FTS5 (which would
+            # otherwise re-run the MATCH per id - very slow for prefix queries)
+            snips = dict(con.execute(
+                f"SELECT rowid, snippet(fts_items, -1, ?, ?, '…', 24) FROM fts_items WHERE fts_items MATCH ? "
+                f"AND rowid >= ? AND rowid <= ? AND +rowid IN ({qmarks(len(ids))})",
+                (SNIP_START, SNIP_END, pq.match, min(ids), max(ids), *ids)).fetchall())
+            for it in items:
+                it["snippet"] = snippet_html(snips.get(it["id"], ""))
+                it["score"] = round(extra[it["id"]][1] or 0.0, 4)
+        if kw_ids:
+            for it in items:
+                it["hit_count"] = extra[it["id"]][2] or 0
+        res = dict(base, total=total, items=items)
+        if req.get("facets", True):
+            key = _cache_key(con, req)
+            with _FACET_LOCK:
+                hit = _FACET_CACHE.get(key) if key else None
+                if hit:
+                    _FACET_CACHE.move_to_end(key)
+            if hit and hit[0] == total:
+                res["facets"] = hit[1]
+            else:
+                res["facets"] = _facets(con)
+                if key:
+                    with _FACET_LOCK:
+                        _FACET_CACHE[key] = (total, res["facets"])
+                        while len(_FACET_CACHE) > _FACET_MAX:
+                            _FACET_CACHE.popitem(last=False)
+    finally:
+        con.execute("DROP TABLE IF EXISTS temp._m")
+    res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    return res
+
+
+# ------------------------------------------------------------- highlighting
+def highlight_terms(q: str) -> list[tuple[str, bool]]:
+    try:
+        return parse_query(q).terms
+    except QueryError:
+        return []
+
+
+def highlight_offsets(text: str, q: str, limit: int = 5000) -> list[list[int]]:
+    """Case-insensitive term/phrase occurrences as [start, end) in UTF-16 code units (JS string indices)."""
+    terms = highlight_terms(q)
+    if not terms or not text:
+        return []
+    pats = []
+    for t, prefix in terms:
+        words = re.findall(r"\w+", t)
+        if not words:
+            continue
+        pat = r"\W+".join(re.escape(x) for x in words)
+        pats.append(r"(?<!\w)" + pat + (r"\w*" if prefix else r"(?!\w)"))
+    if not pats:
+        return []
+    rx = re.compile("|".join(f"(?:{x})" for x in pats), re.I)
+    spans = []
+    for m in rx.finditer(text):
+        spans.append([m.start(), m.end()])
+        if len(spans) >= limit:
+            break
+    if spans and re.search("[\U00010000-\U0010FFFF]", text):
+        # convert code-point offsets to UTF-16 offsets
+        astral = [m.start() for m in re.finditer("[\U00010000-\U0010FFFF]", text)]
+        import bisect
+        spans = [[s + bisect.bisect_left(astral, s), e + bisect.bisect_left(astral, e)] for s, e in spans]
+    return spans
+
+
+def fts_expression(q: str) -> str:
+    """Translate user query (no shortcuts expected) into a MATCH expression for other FTS tables."""
+    pq = parse_query(q)
+    if pq.fts:
+        return pq.match
+    return ""

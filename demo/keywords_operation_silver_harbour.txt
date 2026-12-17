@@ -1,0 +1,22 @@
+spare parts
+the doctor
+Silver Harbour
+blue gaskets
+tea money
+customs
+cash
+shipment
+Coral Duchess
+Baltic Rotor
+Kestrel
+bitcoin
+delete
+Telegram
+envelope
+exam
+माल
+हिसाब
+/[A-Z]{3}U\d{7}/
+/BRC-2024-\d{3}/
+/SH-0\d[a-zA-Z]?/
+/AURL24\d{5}/
