@@ -27,10 +27,10 @@ def job_out(r) -> dict:
             "result": jloads(r["result"]), "started_at": iso(r["started_at"]), "finished_at": iso(r["finished_at"])}
 
 
-def case_summary(c: Case) -> dict:
+def case_summary(c: Case, cid: str | None = None) -> dict:
     info = c.info()
     n, b = c.db.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE is_dir=0").fetchone()
-    return {"id": c.id, "name": info.get("name", c.id), "description": info.get("description", ""),
+    return {"id": cid or c.id, "path": c.path, "name": info.get("name", c.id), "description": info.get("description", ""),
             "examiner": info.get("examiner", ""), "created_at": iso(info.get("created_at")), "items": n, "bytes": b}
 
 
@@ -43,7 +43,17 @@ def get_cases(request: Request):
         d["created_at"] = iso(c.get("created_at"))
         if c.get("error"):
             d["error"] = c["error"]
+        d["path"] = c.get("path")
         out.append(d)
+    for cid, path in list(st.registered.items()):
+        try:
+            c = Case(path, readonly=True)
+            try:
+                out.append(case_summary(c, cid))
+            finally:
+                c.close()
+        except Exception as e:  # noqa: BLE001
+            out.append({"id": cid, "name": os.path.basename(path), "path": path, "error": str(e)})
     out.sort(key=lambda d: d.get("created_at") or "", reverse=True)
     return out
 
@@ -52,6 +62,25 @@ class CaseIn(BaseModel):
     name: str
     description: str | None = ""
     examiner: str | None = ""
+    location: str | None = None   # parent folder to create the case in (default: workspace)
+
+
+class OpenIn(BaseModel):
+    path: str                     # a .case folder, or its case.db file
+
+
+@router.post("/cases/open")
+def open_case(body: OpenIn, request: Request):
+    st = state_of(request)
+    path = os.path.abspath(body.path)
+    if os.path.basename(path).lower() == "case.db":
+        path = os.path.dirname(path)
+    cid = st.register(path)
+    c = Case(path, readonly=True)
+    try:
+        return case_summary(c, cid)
+    finally:
+        c.close()
 
 
 @router.post("/cases")
@@ -60,9 +89,13 @@ def create_case(body: CaseIn, request: Request):
     name = body.name.strip()
     if not name:
         raise HTTPException(400, "Case name is required")
-    c = Case.create(st.workspace, name, body.description or "", body.examiner or actor_of(request) or "")
+    parent = os.path.abspath(body.location) if body.location else st.workspace
+    if body.location and not os.path.isdir(parent):
+        raise HTTPException(400, f"Folder does not exist: {parent}")
+    c = Case.create(parent, name, body.description or "", body.examiner or actor_of(request) or "")
+    cid = st.register(c.path) if os.path.normcase(parent) != os.path.normcase(st.workspace) else None
     try:
-        return case_summary(c)
+        return case_summary(c, cid)
     finally:
         c.close()
 

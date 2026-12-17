@@ -30,11 +30,35 @@ class State:
         self._audit_thread.start()
         self.live_jobs: set[tuple[str, int]] = set()   # (case_path, job_id) run by threads here
         self._last_search: dict[str, tuple[str, float]] = {}
+        self.registered: dict[str, str] = {}   # case id -> case folder opened/created outside the workspace
+
+    def register(self, path: str) -> str:
+        """Make a case folder anywhere on disk addressable as /api/cases/{id}. Returns its id."""
+        path = os.path.abspath(path)
+        if not os.path.exists(os.path.join(path, "case.db")):
+            raise HTTPException(404, f"Not a case folder: {path}")
+        with self._lock:
+            for cid, p in self.registered.items():
+                if os.path.normcase(p) == os.path.normcase(path):
+                    return cid
+            base = os.path.basename(path.rstrip("\\/"))
+            base = base[: -len(CASE_SUFFIX)] if base.lower().endswith(CASE_SUFFIX) else base
+            base = re.sub(r"[^A-Za-z0-9._-]+", "-", base).strip("-.") or "case"
+            cid, i = base, 2
+            while cid in self.registered or os.path.exists(os.path.join(self.workspace, cid + CASE_SUFFIX)):
+                cid, i = f"{base}-{i}", i + 1
+            self.registered[cid] = path
+            return cid
 
     # ------------------------------------------------------------ case paths
     def case_path(self, cid: str) -> str:
         if not cid or not _ID_RE.match(cid) or ".." in cid:
             raise HTTPException(404, f"Case not found: {cid}")
+        if cid in self.registered:
+            path = self.registered[cid]
+            if not os.path.exists(os.path.join(path, "case.db")):
+                raise HTTPException(404, f"Case folder is no longer available: {path}")
+            return path
         path = os.path.abspath(os.path.join(self.workspace, cid + CASE_SUFFIX))
         if os.path.dirname(path) != self.workspace:
             raise HTTPException(404, f"Case not found: {cid}")
