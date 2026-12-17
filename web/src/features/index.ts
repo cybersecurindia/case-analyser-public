@@ -3,3 +3,6 @@
 // hash sets, automation, search-term report, locations. Each sub-package is owned by one agent.
 export * from './core'
 export * from './extra'
+export * from './portable'
+export * from './pictures'
+export * from './review'

@@ -29,7 +29,6 @@ ICONS = os.path.join(SPECPATH, "icons")   # noqa: F821
 
 # ------------------------------------------------------------------ data files
 datas = [
-    (os.path.join(ROOT, "analyser", "core", "schema.sql"), os.path.join("analyser", "core")),
     (os.path.join(ICONS, "processor.ico"), "icons"),
     (os.path.join(ICONS, "examiner.ico"), "icons"),
 ]
@@ -38,6 +37,8 @@ if os.path.isdir(static) and os.listdir(static):
     datas.append((static, os.path.join("analyser", "api", "static")))
 else:
     print("WARNING: analyser/api/static is empty - the UI is not built (npm run build in web/)")
+for f in glob.glob(os.path.join(ROOT, "analyser", "core", "schema*.sql")):
+    datas.append((f, os.path.join("analyser", "core")))
 # feature data: offline gazetteer + licences, report fonts
 for f in glob.glob(os.path.join(ROOT, "analyser", "data", "*.csv")) + glob.glob(os.path.join(ROOT, "analyser", "data", "*.txt")):
     datas.append((f, os.path.join("analyser", "data")))

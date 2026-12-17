@@ -48,19 +48,31 @@ def connect(db_path: str, readonly: bool = False) -> sqlite3.Connection:
 _SCHEMA_OK: set[str] = set()
 
 
+def _schema_text() -> tuple[str, str]:
+    """schema.sql plus every schema_<feature>.sql (idempotent statements only), and a version stamp."""
+    import hashlib
+    d = resources.files("analyser.core")
+    names = ["schema.sql"] + sorted(f.name for f in d.iterdir() if f.name.startswith("schema_") and f.name.endswith(".sql"))
+    text = "\n".join(d.joinpath(n).read_text(encoding="utf-8") for n in names)
+    return text, f"{SCHEMA_VERSION}:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}"
+
+
 def ensure_schema(db_path: str) -> None:
     """Upgrade an existing case database to the current schema (idempotent, once per process)."""
     key = os.path.normcase(os.path.abspath(db_path))
     if key in _SCHEMA_OK:
         return
+    text, stamp = _schema_text()
     con = connect(db_path)
     try:
-        r = con.execute("SELECT value FROM case_info WHERE key='schema_version'").fetchone()
-        if r is None or int(r[0] or 0) < SCHEMA_VERSION:
-            schema = resources.files("analyser.core").joinpath("schema.sql").read_text(encoding="utf-8")
-            con.executescript(schema)
+        r = con.execute("SELECT value FROM case_info WHERE key='schema_stamp'").fetchone()
+        if r is None or r[0] != stamp:
+            ro = con.execute("SELECT value FROM case_info WHERE key='read_only'").fetchone()
+            con.executescript(text)
             con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+            con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_stamp', ?)", (stamp,))
             con.commit()
+            del ro
     finally:
         con.close()
     _SCHEMA_OK.add(key)
@@ -90,9 +102,10 @@ class Case:
         os.makedirs(os.path.join(path, "store"))
         os.makedirs(os.path.join(path, "exports"))
         con = connect(os.path.join(path, "case.db"))
-        schema = resources.files("analyser.core").joinpath("schema.sql").read_text(encoding="utf-8")
+        schema, stamp = _schema_text()
         con.executescript(schema)
         con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_stamp', ?)", (stamp,))
         now = time.time()
         con.executemany(
             "INSERT INTO case_info(key, value) VALUES (?,?)",
