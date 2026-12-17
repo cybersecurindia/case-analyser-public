@@ -49,9 +49,26 @@ if defined NEED_REOPEN (
 )
 
 echo [4/5] Python environment and libraries...
-if not exist .venv (
-  python -m venv .venv || (echo ERROR: could not create virtual environment & exit /b 1)
+REM A half-created .venv (interrupted earlier run) is removed and rebuilt.
+if exist .venv if not exist .venv\Scripts\python.exe rmdir /s /q .venv
+if exist .venv\Scripts\python.exe (
+  .venv\Scripts\python.exe -m pip --version >nul 2>&1 || rmdir /s /q .venv
 )
+if not exist .venv (
+  echo   creating virtual environment (may take a minute while antivirus scans it)...
+  python -m venv --without-pip .venv || (echo ERROR: could not create virtual environment & exit /b 1)
+)
+.venv\Scripts\python.exe -m pip --version >nul 2>&1
+if errorlevel 1 (
+  echo   installing pip into the environment...
+  curl.exe -sSfL -o "%TEMP%\get-pip.py" https://bootstrap.pypa.io/get-pip.py
+  if exist "%TEMP%\get-pip.py" (
+    .venv\Scripts\python.exe "%TEMP%\get-pip.py" --no-warn-script-location
+  ) else (
+    .venv\Scripts\python.exe -m ensurepip --upgrade --default-pip
+  )
+)
+.venv\Scripts\python.exe -m pip --version >nul 2>&1 || (echo ERROR: pip could not be installed - see docs\WINDOWS_SETUP.md & exit /b 1)
 call .venv\Scripts\activate.bat
 python -m pip install --upgrade pip >nul
 pip install -r requirements.txt || (echo ERROR: pip install failed & exit /b 1)
