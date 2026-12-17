@@ -1,0 +1,22 @@
+.ui-rail {
+  display: flex; flex-direction: column; align-items: center; gap: 28px; width: 88px; padding: 28px 0 24px;
+  background: var(--card-dark); color: var(--ink);
+}
+.ui-rail__logo { display: grid; place-items: center; min-height: 44px; color: var(--lime); }
+.ui-rail__list { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ui-rail__bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.ui-rail__btn {
+  position: relative; width: 46px; height: 46px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), transform var(--dur-1);
+}
+.ui-rail__btn svg { width: 20px; height: 20px; stroke-width: 1.9; }
+.ui-rail__btn:hover:not(.is-active):not(:disabled) { background: var(--fill); color: var(--ink); }
+.ui-rail__btn:active:not(:disabled) { transform: scale(0.94); }
+.ui-rail__btn.is-active { background: #FFFFFF; color: #16161D; box-shadow: 0 6px 16px rgb(0 0 0 / 25%); }
+.ui-rail__btn:disabled { opacity: 0.4; cursor: default; }
+.ui-rail__count {
+  position: absolute; top: 4px; right: 4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--r-pill);
+  display: grid; place-items: center; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+  box-shadow: 0 0 0 2px var(--card-dark); font-variant-numeric: tabular-nums;
+}

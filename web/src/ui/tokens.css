@@ -1,0 +1,355 @@
+/*
+ * Case Analyser UI v2 — design tokens (docs/DESIGN.md).
+ * Light is the default theme; set `document.documentElement.dataset.theme = 'dark' | 'light'` to switch.
+ *
+ * Import order: fonts.css → tokens.css → components (index.ts does this for you).
+ * Element-level base styles live in the `ui-base` cascade layer, so any un-layered legacy CSS still wins while a
+ * screen is being migrated. Tokens and utilities are un-layered.
+ *
+ * Contrast: --ink and --ink-2 meet WCAG AA (≥4.5:1) on --card, --card-nested and --canvas. --ink-3 is for
+ * placeholders, disabled states, axis ticks and decorative meta only — never for essential small text.
+ * Accent *fills* (--lime, --lavender, --cyan, --orange) are not text colours: use the matching *-text token for
+ * coloured text on light surfaces and *-ink for text placed on top of the accent fill.
+ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* ---- surfaces ---- */
+  --canvas: #ECEEF2;            /* app background */
+  --canvas-2: #F3F4F7;          /* inner app frame / board area */
+  --card: #FFFFFF;              /* cards */
+  --card-nested: #F6F7F9;       /* card inside a card */
+  --card-dark: #383842;         /* emphasis cards, icon rail */
+  --card-dark-2: #2E2E37;       /* panel inside a dark card */
+  --fill: #F1F2F5;              /* soft fill: circle buttons, selected pill tab, progress tracks */
+  --fill-2: #E7E9EE;            /* hover/pressed on --fill */
+  --overlay: rgb(22 22 29 / 38%);
+
+  /* ---- text ---- */
+  --ink: #16161D;
+  --ink-2: #5B5E6B;
+  --ink-3: #9A9DA8;
+  --on-dark: #F5F5F7;
+  --on-dark-2: #B9BAC4;
+  --on-dark-3: #8C8D99;
+
+  /* ---- lines ---- */
+  --line: #E4E6EB;
+  --line-strong: #CFD2DA;
+  --line-on-dark: rgb(255 255 255 / 12%);
+
+  /* ---- accents (fill / text-on-fill / soft background / text-on-light) ---- */
+  --lime: #3FD95A;      --lime-ink: #0E2A12;      --lime-soft: #DDF8E2;      --lime-text: #17843A;
+  --lavender: #B6A4F6;  --lavender-ink: #33227A;  --lavender-soft: #ECE7FF;  --lavender-text: #5B43C9;
+  --lavender-strong: #7C5CF0; /* chart strokes, selection outlines (≥3:1 on white) */
+  --orange: #F08A1C;    --orange-ink: #3D1F00;    --orange-soft: #FDEBD7;    --orange-text: #A85A05;
+  --red: #E5484D;       --red-ink: #FFFFFF;       --red-soft: #FDE5E6;       --red-text: #C42A30;
+  --cyan: #20C1E8;      --cyan-ink: #04323E;      --cyan-soft: #DCF4FB;      --cyan-text: #077A97;
+  /* warm "note" card (ref2 yellow widget) */
+  --note: #FAD46E;      --note-head: #FBE29E;     --note-ink: #3D2E05;       --note-ink-2: #5F4708;
+
+  --focus: #6C55E0;
+
+  /* ---- search-hit highlight (<mark>) ---- */
+  --hl: #D9CEFF;        --hl-ink: #22165C;
+
+  /* ---- categorical chart series (use in this order) ---- */
+  --series-1: var(--lavender-strong);
+  --series-2: var(--cyan);
+  --series-3: var(--orange);
+  --series-4: var(--lime);
+  --series-5: var(--contrast);
+  --series-6: var(--red);
+  --series-7: var(--lavender);
+  --series-8: var(--ink-3);
+
+  /* ---- sequential lavender ramp (heatmaps, keyword matrix tiles); text on 0–2 = --ink, 3–5 = #fff ---- */
+  --heat-0: #F4F1FF; --heat-1: #E4DBFF; --heat-2: #C9B8FA; --heat-3: #A58BF3; --heat-4: #7C5CF0; --heat-5: #5B43C9;
+  --btn-primary: #16161D;       --btn-primary-ink: #FFFFFF;
+  --contrast: #383842;          /* the "dark" data tone (bars, progress, legend) */
+
+  /* ---- hatching ---- */
+  --hatch-a: #DADCE2;   /* stripe */
+  --hatch-b: #F4F5F7;   /* gap */
+  --hatch-line: #C9CCD4; /* thin-line hatch on pills (ref1) */
+  --hatch: repeating-linear-gradient(135deg, var(--hatch-a) 0 6px, var(--hatch-b) 6px 12px);
+  --stripe-lime-a: #2FCB62;  --stripe-lime-b: #1FAF52;
+  --stripe-cyan-a: #3CCBEE;  --stripe-cyan-b: #1FB6E0;
+
+  /* ---- avatars: soft, deterministic (bg / fg) ---- */
+  --av-1-bg: #E9E3FF; --av-1-fg: #44309E;
+  --av-2-bg: #DCF6E1; --av-2-fg: #1B6A2D;
+  --av-3-bg: #D9F2FA; --av-3-fg: #0B5D73;
+  --av-4-bg: #FDE8D2; --av-4-fg: #864606;
+  --av-5-bg: #FBE0E6; --av-5-fg: #8E2440;
+  --av-6-bg: #F1EBDD; --av-6-fg: #66501F;
+  --av-7-bg: #E3E7EE; --av-7-fg: #36445A;
+  --av-8-bg: #D8F3EC; --av-8-fg: #165E4D;
+
+  /* ---- shadows ---- */
+  --shadow-card: 0 1px 2px rgb(16 18 27 / 4%), 0 12px 32px rgb(16 18 27 / 8%);
+  --shadow-raised: 0 1px 2px rgb(16 18 27 / 5%), 0 4px 14px rgb(16 18 27 / 7%);
+  --shadow-float: 0 1px 2px rgb(16 18 27 / 5%), 0 24px 60px rgb(16 18 27 / 14%);
+  --shadow-pop: 0 2px 6px rgb(16 18 27 / 8%), 0 16px 40px rgb(16 18 27 / 16%);
+
+  /* ---- scrollbars ---- */
+  --scroll-thumb: #C9CCD4;
+  --scroll-thumb-hover: #A9ADB8;
+
+  /* ---- radii ---- */
+  --r-card: 28px;
+  --r-inner: 20px;
+  --r-sm: 12px;
+  --r-xs: 6px;
+  --r-pill: 999px;
+
+  /* ---- spacing (4px base) ---- */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-7: 28px;
+  --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
+  --card-pad: 26px;
+  --grid-gap: 18px;
+
+  /* ---- type ---- */
+  --font-display: 'Manrope Variable', 'Manrope', 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI',
+    'Nirmala UI', 'Noto Sans Devanagari', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-ui: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Nirmala UI', 'Noto Sans Devanagari',
+    system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'SFMono-Regular', Menlo, 'Nirmala UI', monospace;
+
+  --fs-display-xl: 56px;  --lh-display-xl: 1.05;
+  --fs-display-l: 40px;   --lh-display-l: 1.1;
+  --fs-display-m: 30px;   --lh-display-m: 1.15;
+  --fs-title: 22px;       --lh-title: 1.25;
+  --fs-body: 14px;        --lh-body: 1.45;
+  --fs-small: 12.5px;     --lh-small: 1.4;
+  --fs-micro: 11px;       --lh-micro: 1.3;
+  --track-micro: 0.06em;
+  --fw-display: 300;
+  --fw-title: 500;
+
+  /* ---- motion ---- */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+
+  /* ---- layers ---- */
+  --z-popover: 900;
+  --z-dialog: 1000;
+  --z-toast: 1100;
+  --z-tooltip: 1200;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --canvas: #0F1115;
+  --canvas-2: #13161B;
+  --card: #171A21;
+  --card-nested: #1D2028;
+  --card-dark: #23262F;
+  --card-dark-2: #1A1C23;
+  --fill: #22252E;
+  --fill-2: #2B2F39;
+  --overlay: rgb(0 0 0 / 55%);
+
+  --ink: #F2F3F5;
+  --ink-2: #B4B8C3;
+  --ink-3: #7C808C;
+  --on-dark: #F2F3F5;
+  --on-dark-2: #B4B8C3;
+  --on-dark-3: #858995;
+
+  --line: #262A33;
+  --line-strong: #353A45;
+  --line-on-dark: rgb(255 255 255 / 9%);
+
+  --lime: #57E36F;      --lime-ink: #0B230F;      --lime-soft: rgb(87 227 111 / 14%);   --lime-text: #57E36F;
+  --lavender: #9C88F0;  --lavender-ink: #170E3D;  --lavender-soft: rgb(156 136 240 / 18%); --lavender-text: #B9A9FF;
+  --lavender-strong: #A08CFF;
+  --orange: #FF9D3A;    --orange-ink: #2E1600;    --orange-soft: rgb(255 157 58 / 15%);  --orange-text: #FFB061;
+  --red: #FF6369;       --red-ink: #2A0405;       --red-soft: rgb(255 99 105 / 15%);    --red-text: #FF8589;
+  --cyan: #3AD0F2;      --cyan-ink: #032A33;      --cyan-soft: rgb(58 208 242 / 14%);   --cyan-text: #6BDCF6;
+  --note: #3A3220;      --note-head: #453B25;     --note-ink: #F6E9C4;    --note-ink-2: #D2BF88;
+
+  --focus: #B5A5FF;
+
+  --hl: #6E58D8;        --hl-ink: #FFFFFF;
+  --heat-0: #1D2028; --heat-1: #2A2546; --heat-2: #3D3470; --heat-3: #5A4AA8; --heat-4: #8470E6; --heat-5: #B5A5FF;
+  --btn-primary: #F2F3F5;       --btn-primary-ink: #0F1115;
+  --contrast: #DADDE3;
+
+  --hatch-a: #2E323C;
+  --hatch-b: #1D2028;
+  --hatch-line: #3A3F4A;
+  --hatch: repeating-linear-gradient(135deg, var(--hatch-a) 0 6px, var(--hatch-b) 6px 12px);
+  --stripe-lime-a: #4BD467;  --stripe-lime-b: #33B850;
+  --stripe-cyan-a: #3AD0F2;  --stripe-cyan-b: #20B4D8;
+
+  --av-1-bg: #2D2752; --av-1-fg: #CFC4FF;
+  --av-2-bg: #1C3A25; --av-2-fg: #9BEBAA;
+  --av-3-bg: #173843; --av-3-fg: #9EE3F5;
+  --av-4-bg: #3E2A16; --av-4-fg: #FFC690;
+  --av-5-bg: #40202A; --av-5-fg: #FFB3C4;
+  --av-6-bg: #37301F; --av-6-fg: #E8D4A6;
+  --av-7-bg: #2A303B; --av-7-fg: #C5CEDC;
+  --av-8-bg: #17382F; --av-8-fg: #9CE6D3;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 32px rgb(0 0 0 / 28%);
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 14px rgb(0 0 0 / 25%);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 45%), 0 24px 60px rgb(0 0 0 / 50%);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 40%), 0 16px 40px rgb(0 0 0 / 50%);
+
+  --scroll-thumb: #333844;
+  --scroll-thumb-hover: #474D5B;
+}
+
+/*
+ * Dark surface context: anything inside a dark card / the icon rail re-maps the text, line and fill tokens, so
+ * every component automatically renders "on dark" without extra props.
+ */
+.ui-surface-dark {
+  --card: var(--card-dark);
+  --card-nested: var(--card-dark-2);
+  --ink: var(--on-dark);
+  --ink-2: var(--on-dark-2);
+  --ink-3: var(--on-dark-3);
+  --line: var(--line-on-dark);
+  --line-strong: rgb(255 255 255 / 22%);
+  --fill: rgb(255 255 255 / 9%);
+  --fill-2: rgb(255 255 255 / 15%);
+  --hatch-a: rgb(255 255 255 / 16%);
+  --hatch-b: rgb(255 255 255 / 4%);
+  --hatch-line: rgb(255 255 255 / 22%);
+  --lime-text: var(--lime);
+  --lavender-text: #CFC3FF;
+  --orange-text: #FFB061;
+  --red-text: #FF8A8E;
+  --cyan-text: #7FE0F7;
+  --scroll-thumb: rgb(255 255 255 / 18%);
+  --scroll-thumb-hover: rgb(255 255 255 / 28%);
+  --btn-primary: var(--on-dark);
+  --btn-primary-ink: #16161D;
+  --contrast: var(--on-dark);
+  color: var(--ink);
+}
+
+/* ======================================================================================
+ * Base element styles (layered, so legacy un-layered CSS keeps priority during migration)
+ * ====================================================================================== */
+@layer ui-base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    font-family: var(--font-ui);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--ink);
+    background: var(--canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11' 1, 'ss03' 1;
+  }
+  body { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  h1, h2, h3, h4 { font-family: var(--font-display); font-weight: var(--fw-title); margin: 0; letter-spacing: -0.01em; }
+  p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  ::selection { background: var(--lavender-soft); color: var(--ink); }
+  mark { background: var(--hl); color: var(--hl-ink); border-radius: 3px; padding: 0 2px; }
+  html { scrollbar-gutter: auto; }
+}
+
+/* Focus ring for every design-system element (:where keeps specificity low so component-specific rings win). */
+:where([class^='ui-'], [class*=' ui-']):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ui-focus-inset:focus-visible { outline-offset: -2px; }
+
+/* ======================================================================================
+ * Scrollbars — Chromium/WebView2 get rounded overlay-style thumbs; others the standard properties.
+ * ====================================================================================== */
+.ui-scroll::-webkit-scrollbar,
+.ui-app ::-webkit-scrollbar { width: 12px; height: 12px; }
+.ui-scroll::-webkit-scrollbar-thumb,
+.ui-app ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+.ui-scroll::-webkit-scrollbar-thumb:hover,
+.ui-app ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+.ui-scroll::-webkit-scrollbar-track,
+.ui-app ::-webkit-scrollbar-track,
+.ui-scroll::-webkit-scrollbar-corner,
+.ui-app ::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  .ui-scroll, .ui-app { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+}
+.ui-scroll { overflow: auto; overscroll-behavior: contain; }
+
+/* ======================================================================================
+ * Typography utilities
+ * ====================================================================================== */
+.ui-app { font-family: var(--font-ui); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--ink); }
+.ui-display-xl, .ui-display-l, .ui-display-m, .ui-title { font-family: var(--font-display); color: var(--ink); margin: 0; }
+.ui-display-xl { font-size: var(--fs-display-xl); line-height: var(--lh-display-xl); font-weight: var(--fw-display); letter-spacing: -0.025em; }
+.ui-display-l { font-size: var(--fs-display-l); line-height: var(--lh-display-l); font-weight: var(--fw-display); letter-spacing: -0.02em; }
+.ui-display-m { font-size: var(--fs-display-m); line-height: var(--lh-display-m); font-weight: var(--fw-display); letter-spacing: -0.015em; }
+.ui-title { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: var(--fw-title); letter-spacing: -0.01em; }
+.ui-body { font-size: var(--fs-body); line-height: var(--lh-body); }
+.ui-small { font-size: var(--fs-small); line-height: var(--lh-small); }
+.ui-micro {
+  font-size: var(--fs-micro); line-height: var(--lh-micro); text-transform: uppercase;
+  letter-spacing: var(--track-micro); font-weight: 600;
+}
+.ui-mark { background: var(--hl); color: var(--hl-ink); border-radius: 3px; padding: 0 2px; }
+.ui-muted { color: var(--ink-2); }
+.ui-faint { color: var(--ink-3); }
+.ui-tnum, .ui-num { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1, 'cv11' 1; }
+.ui-mono { font-family: var(--font-mono); font-size: 12.5px; }
+.ui-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ui-sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ======================================================================================
+ * Surfaces & patterns
+ * ====================================================================================== */
+.ui-canvas { background: var(--canvas); color: var(--ink); }
+/* ref2 dotted canvas */
+.ui-dots {
+  background-color: var(--canvas);
+  background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 1px, transparent 1.2px);
+  background-size: 14px 14px;
+}
+/* Hatching. Gradients are written out here (not via var(--hatch)) so local --hatch-a/-b overrides apply. */
+.ui-hatch { background: repeating-linear-gradient(135deg, var(--hatch-a) 0 6px, var(--hatch-b) 6px 12px); }
+.ui-hatch-fine {
+  background: repeating-linear-gradient(135deg, var(--hatch-line) 0 1.25px, transparent 1.25px 7px), var(--card);
+}
+.ui-hatch-lime { background: repeating-linear-gradient(135deg, var(--stripe-lime-a) 0 5px, var(--stripe-lime-b) 5px 10px); }
+.ui-hatch-cyan { background: repeating-linear-gradient(135deg, var(--stripe-cyan-a) 0 9px, var(--stripe-cyan-b) 9px 18px); }
+.ui-dashed-rule { height: 0; border: 0; border-top: 1.5px dashed var(--line-strong); margin: 0; }
+.ui-dotted-rule { height: 0; border: 0; border-top: 1.5px dotted var(--line-strong); margin: 0; }
+
+/* ======================================================================================
+ * Reduced motion
+ * ====================================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+  @layer ui-base {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

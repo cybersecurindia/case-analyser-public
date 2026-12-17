@@ -1,0 +1,17 @@
+.ui-checkitem { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 7px 0; }
+.ui-checkitem__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; }
+.ui-checkitem__text--btn { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; cursor: pointer; border-radius: 8px; }
+.ui-checkitem__text--btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ui-checkitem__title { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.ui-checkitem__meta { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ui-checkitem.is-done .ui-checkitem__title { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--ink-2); }
+.ui-checkitem__check {
+  flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; background: transparent; color: var(--lime-ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink-2); cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-1);
+}
+.ui-checkitem__check:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ui-checkitem__check:active:not(:disabled) { transform: scale(0.92); }
+.ui-checkitem__check:disabled { cursor: default; }
+.ui-checkitem.is-done .ui-checkitem__check { background: var(--lime); box-shadow: none; }

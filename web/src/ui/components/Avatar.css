@@ -1,0 +1,33 @@
+.ui-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--_bg, var(--fill));
+  color: var(--_fg, var(--ink-2));
+  font-family: var(--font-display);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  user-select: none;
+  vertical-align: middle;
+}
+.ui-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.ui-avatar--ring { box-shadow: 0 0 0 2px var(--card); }
+.ui-avatar__status {
+  position: absolute; right: -1px; bottom: -1px; width: 30%; height: 30%; min-width: 7px; min-height: 7px;
+  border-radius: 50%; box-shadow: 0 0 0 2px var(--card);
+}
+.ui-avatar--c1 { --_bg: var(--av-1-bg); --_fg: var(--av-1-fg); }
+.ui-avatar--c2 { --_bg: var(--av-2-bg); --_fg: var(--av-2-fg); }
+.ui-avatar--c3 { --_bg: var(--av-3-bg); --_fg: var(--av-3-fg); }
+.ui-avatar--c4 { --_bg: var(--av-4-bg); --_fg: var(--av-4-fg); }
+.ui-avatar--c5 { --_bg: var(--av-5-bg); --_fg: var(--av-5-fg); }
+.ui-avatar--c6 { --_bg: var(--av-6-bg); --_fg: var(--av-6-fg); }
+.ui-avatar--c7 { --_bg: var(--av-7-bg); --_fg: var(--av-7-fg); }
+.ui-avatar--c8 { --_bg: var(--av-8-bg); --_fg: var(--av-8-fg); }
+.ui-avatar--more { --_bg: var(--fill-2); --_fg: var(--ink-2); font-family: var(--font-ui); font-weight: 600; }
+
+.ui-avstack { display: inline-flex; align-items: center; flex: none; }
+.ui-avstack > .ui-avatar + .ui-avatar { margin-left: var(--_ov, -8px); }

@@ -1,0 +1,15 @@
+.ui-tooltip-anchor { display: inline-flex; }
+.ui-popover.ui-tooltip {
+  z-index: var(--z-tooltip);
+  min-width: 0;
+  max-width: 280px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--btn-primary);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.35;
+  pointer-events: none;
+  animation-duration: var(--dur-1);
+}

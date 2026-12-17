@@ -1,0 +1,48 @@
+.ui-chip {
+  --_bg: var(--lavender); --_fg: var(--lavender-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--_bg);
+  color: var(--_fg);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  flex: none;
+}
+.ui-chip--sm { height: 24px; padding: 0 9px; font-size: 12px; gap: 5px; }
+.ui-chip--lavender { --_bg: var(--lavender); --_fg: var(--lavender-ink); }
+.ui-chip--cyan { --_bg: var(--cyan-soft); --_fg: var(--cyan-text); }
+.ui-chip--lime { --_bg: var(--lime); --_fg: var(--lime-ink); }
+.ui-chip--orange { --_bg: var(--orange-soft); --_fg: var(--orange-text); }
+.ui-chip--neutral { --_bg: var(--fill); --_fg: var(--ink); }
+.ui-chip--dark { --_bg: var(--btn-primary); --_fg: var(--btn-primary-ink); }
+.ui-chip--outline { --_bg: var(--card); --_fg: var(--ink); box-shadow: inset 0 0 0 1.25px var(--line-strong); }
+.ui-chip__icon { display: inline-flex; }
+.ui-chip__icon svg { width: 15px; height: 15px; }
+.ui-chip--sm .ui-chip__icon svg { width: 13px; height: 13px; }
+.ui-chip__dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ui-chip__label { overflow: hidden; text-overflow: ellipsis; }
+
+.ui-chip--clickable { cursor: pointer; transition: box-shadow var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease); }
+button.ui-chip--neutral:hover, .ui-chip--outline.ui-chip--clickable:hover { box-shadow: inset 0 0 0 1.25px var(--ink-3); }
+.ui-chip--clickable.is-selected { --_bg: var(--btn-primary); --_fg: var(--btn-primary-ink); box-shadow: none; }
+.ui-chip:disabled { opacity: 0.5; cursor: default; }
+
+.ui-chip--removable { padding-right: 4px; }
+.ui-chip__main { all: unset; display: inline-flex; align-items: center; gap: inherit; cursor: pointer; border-radius: var(--r-pill); }
+.ui-chip__remove {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; margin-left: 2px;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: 0.7;
+}
+.ui-chip--sm .ui-chip__remove { width: 18px; height: 18px; }
+.ui-chip__remove:hover { opacity: 1; background: rgb(0 0 0 / 8%); }
+[data-theme='dark'] .ui-chip__remove:hover { background: rgb(255 255 255 / 12%); }

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Case Analyser — UI v2 showcase</title>
+    <script>
+      // Apply the theme before first paint (?theme=dark or the last choice).
+      (function () {
+        var q = new URLSearchParams(location.search).get('theme');
+        var t = q || localStorage.getItem('ca.ui2.theme') || 'light';
+        document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/ui/showcase/main.tsx"></script>
+  </body>
+</html>

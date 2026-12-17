@@ -1,0 +1,33 @@
+.ui-iconbtn {
+  --_size: 40px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--_size);
+  height: var(--_size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.ui-iconbtn--sm { --_size: 32px; }
+.ui-iconbtn--lg { --_size: 44px; }
+.ui-iconbtn:disabled { opacity: 0.4; cursor: default; }
+.ui-iconbtn:active:not(:disabled) { transform: scale(0.95); }
+
+.ui-iconbtn--soft { background: var(--fill); }
+.ui-iconbtn--soft:hover:not(:disabled) { background: var(--fill-2); }
+.ui-iconbtn--card { background: var(--card); box-shadow: var(--shadow-raised); }
+.ui-iconbtn--card:hover:not(:disabled) { background: var(--fill); }
+.ui-iconbtn--outline { box-shadow: inset 0 0 0 1.5px var(--line); }
+.ui-iconbtn--outline:hover:not(:disabled) { background: var(--fill); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.ui-iconbtn--ghost { color: var(--ink-2); }
+.ui-iconbtn--ghost:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+.ui-iconbtn--solid { background: var(--btn-primary); color: var(--btn-primary-ink); }
+.ui-iconbtn--solid:hover:not(:disabled) { opacity: 0.88; }
+.ui-iconbtn--accent { background: var(--lime); color: var(--lime-ink); }
+.ui-iconbtn--accent:hover:not(:disabled) { filter: brightness(0.96); }
+.ui-iconbtn.is-pressed { background: var(--btn-primary); color: var(--btn-primary-ink); box-shadow: none; }

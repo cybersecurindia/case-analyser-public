@@ -1,0 +1,33 @@
+.ui-minibars { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ui-minibars__plot { position: relative; box-sizing: border-box; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; padding: 0; list-style: none; }
+.ui-minibars__ref {
+  position: absolute; left: 0; right: 0; height: 0; margin-bottom: -0.75px; border-top: 1.5px dashed var(--line-strong); pointer-events: none;
+}
+.ui-minibars__col { position: relative; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
+.ui-minibars__hit {
+  all: unset; position: relative; display: flex; align-items: flex-end; justify-content: center;
+  width: max(28px, calc(var(--_bw) * 3)); height: 100%; border-radius: 10px;
+}
+button.ui-minibars__hit { cursor: pointer; }
+button.ui-minibars__hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button.ui-minibars__hit:hover .ui-minibars__bar:not(.is-highlight):not(.is-ghost) { background: var(--ink-2); }
+.ui-minibars__bar {
+  position: relative; width: var(--_bw); border-radius: var(--r-pill); background: var(--ink);
+  transition: height var(--dur-3) var(--ease-out), background-color var(--dur-1);
+}
+.ui-surface-dark .ui-minibars__bar { background: var(--on-dark); }
+.ui-minibars__bar.is-highlight { background: var(--lavender); }
+.ui-minibars__bar.is-ghost {
+  background: repeating-linear-gradient(135deg, var(--hatch-line) 0 1.5px, transparent 1.5px 4.5px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ui-minibars__chip {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  height: 24px; padding: 0 9px; display: inline-flex; align-items: center; white-space: nowrap;
+  border-radius: var(--r-pill); background: var(--lavender); color: var(--lavender-ink); font-size: 12px; font-weight: 500;
+}
+.ui-minibars__dots, .ui-minibars__labels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; justify-items: center; }
+.ui-minibars__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+.ui-minibars__dot.is-highlight { background: var(--lavender); }
+.ui-minibars__dot.is-ghost { background: transparent; }
+.ui-minibars__labels { font-size: 13px; color: var(--ink-2); }

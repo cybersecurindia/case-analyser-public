@@ -1,0 +1,6 @@
+.ui-signal { --_c: var(--ink); display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; flex: none; vertical-align: middle; }
+.ui-signal--lime { --_c: var(--lime-text); }
+.ui-signal--orange { --_c: var(--orange); }
+.ui-signal--red { --_c: var(--red); }
+.ui-signal i { width: 3px; border-radius: 2px; background: var(--line-strong); }
+.ui-signal i.is-on { background: var(--_c); }

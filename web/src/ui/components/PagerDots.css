@@ -1,0 +1,5 @@
+.ui-pager { display: flex; justify-content: center; align-items: center; gap: 5px; }
+.ui-pager__dot { width: 6px; height: 6px; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--line-strong); transition: width var(--dur-2) var(--ease), background-color var(--dur-2); }
+button.ui-pager__dot { cursor: pointer; position: relative; }
+button.ui-pager__dot::after { content: ''; position: absolute; inset: -8px -3px; }
+.ui-pager__dot.is-active { width: 30px; background: var(--ink); }

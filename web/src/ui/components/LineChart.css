@@ -1,0 +1,46 @@
+.ui-linechart { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ui-linechart--framed { padding: 18px 12px 12px; border-radius: var(--r-inner); background: var(--card-nested); }
+.ui-linechart__legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.ui-linechart__legend-item {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 0;
+  border-radius: var(--r-pill); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--dur-1), box-shadow var(--dur-1);
+}
+.ui-linechart__legend-item.is-primary { background: var(--btn-primary); color: var(--btn-primary-ink); }
+.ui-linechart__legend-item.is-secondary { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.25px var(--line-strong); }
+.ui-linechart__legend-item.is-off { opacity: 0.45; text-decoration: line-through; }
+.ui-linechart__swatch { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
+
+.ui-linechart__plot { position: relative; width: 100%; border-radius: 12px; outline-offset: 4px; }
+.ui-linechart__plot svg { display: block; overflow: visible; }
+.ui-linechart__grid { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 4 5; }
+.ui-linechart__goal { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 1.5 5; stroke-linecap: round; }
+.ui-linechart__goal-label { position: absolute; right: 0; font-size: 13px; color: var(--ink-2); pointer-events: none; }
+.ui-linechart__cursor { stroke: var(--ink-3); stroke-width: 1.25; }
+.ui-linechart__dot { stroke: var(--card); stroke-width: 2.5; }
+.ui-linechart--framed .ui-linechart__dot { stroke: var(--card-nested); }
+.ui-linechart__end {
+  position: absolute; transform: translateX(-100%); height: 26px; padding: 0 10px; display: inline-flex; align-items: center;
+  border-radius: var(--r-pill); background: var(--lavender); color: var(--lavender-ink); font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; pointer-events: none;
+}
+.ui-linechart__tip {
+  position: absolute; z-index: 2; transform: translate(-50%, -100%); pointer-events: none;
+  min-width: 120px; padding: 9px 11px; border-radius: 14px;
+  background: var(--btn-primary); color: var(--btn-primary-ink);
+  box-shadow: var(--shadow-pop); font-size: 12px; line-height: 1.35;
+}
+.ui-linechart__tip-title { font-weight: 600; margin-bottom: 4px; opacity: 0.85; }
+.ui-linechart__tip-row { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ui-linechart__tip-label { flex: 1; opacity: 0.8; }
+
+.ui-linechart__x { display: grid; gap: 8px; }
+.ui-linechart__xpill {
+  height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-pill); font: inherit; font-size: 13.5px; cursor: pointer;
+  background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line);
+  transition: background-color var(--dur-1), box-shadow var(--dur-1);
+}
+.ui-linechart__xpill:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.ui-linechart__xpill.is-selected { background: var(--fill-2); box-shadow: none; font-weight: 500; }
+.ui-linechart__xlabel { text-align: center; font-size: 13px; color: var(--ink-2); }

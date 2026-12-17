@@ -1,0 +1,35 @@
+.ui-badge {
+  --_bg: var(--fill); --_fg: var(--ink-2); --_soft: var(--fill); --_soft-fg: var(--ink-2); --_dot: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  flex: none;
+}
+.ui-badge--sm { height: 18px; padding: 0 6px; font-size: 10.5px; gap: 4px; }
+.ui-badge--pill { border-radius: var(--r-pill); padding: 0 10px; }
+.ui-badge--sm.ui-badge--pill { padding: 0 8px; }
+.ui-badge--caps { text-transform: uppercase; letter-spacing: 0.06em; }
+.ui-badge svg { width: 12px; height: 12px; }
+
+.ui-badge--success { --_bg: var(--lime); --_fg: var(--lime-ink); --_soft: var(--lime-soft); --_soft-fg: var(--lime-text); --_dot: var(--lime); }
+.ui-badge--warn { --_bg: var(--orange); --_fg: var(--orange-ink); --_soft: var(--orange-soft); --_soft-fg: var(--orange-text); --_dot: var(--orange); }
+.ui-badge--alert { --_bg: var(--red); --_fg: var(--red-ink); --_soft: var(--red-soft); --_soft-fg: var(--red-text); --_dot: var(--red); }
+.ui-badge--info { --_bg: var(--cyan); --_fg: var(--cyan-ink); --_soft: var(--cyan-soft); --_soft-fg: var(--cyan-text); --_dot: var(--cyan); }
+.ui-badge--lavender { --_bg: var(--lavender); --_fg: var(--lavender-ink); --_soft: var(--lavender-soft); --_soft-fg: var(--lavender-text); --_dot: var(--lavender); }
+.ui-badge--neutral { --_bg: var(--ink-2); --_fg: var(--card); --_soft: var(--fill); --_soft-fg: var(--ink-2); --_dot: var(--ink-3); }
+.ui-badge--dark { --_bg: var(--btn-primary); --_fg: var(--btn-primary-ink); --_soft: var(--fill-2); --_soft-fg: var(--ink); --_dot: var(--ink); }
+
+.ui-badge--solid { background: var(--_bg); color: var(--_fg); }
+.ui-badge--soft { background: var(--_soft); color: var(--_soft-fg); }
+.ui-badge--outline { background: transparent; color: var(--_soft-fg); box-shadow: inset 0 0 0 1.25px currentColor; }
+.ui-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--_dot); flex: none; }
+.ui-badge--solid .ui-badge__dot { background: currentColor; }

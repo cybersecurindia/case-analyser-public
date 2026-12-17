@@ -1,0 +1,34 @@
+.ui-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--ink); }
+.ui-stat__row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ui-stat__value {
+  font-family: var(--font-display);
+  font-weight: var(--fw-display);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.ui-stat--regular .ui-stat__value { font-weight: 400; }
+.ui-stat--medium .ui-stat__value { font-weight: 500; letter-spacing: -0.035em; }
+.ui-stat__unit { font-size: 0.32em; letter-spacing: 0; margin-left: 0.28em; color: var(--ink-2); font-weight: 400; vertical-align: baseline; }
+.ui-stat--hero .ui-stat__value { font-size: 80px; }
+.ui-stat--xl .ui-stat__value { font-size: var(--fs-display-xl); }
+.ui-stat--l .ui-stat__value { font-size: var(--fs-display-l); }
+.ui-stat--m .ui-stat__value { font-size: var(--fs-display-m); }
+.ui-stat--s .ui-stat__value { font-size: 22px; letter-spacing: -0.02em; }
+.ui-stat--s .ui-stat__unit, .ui-stat--m .ui-stat__unit { font-size: 0.5em; }
+.ui-stat__label { font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.ui-stat--label-right .ui-stat__label { max-width: 16ch; }
+.ui-stat__icon { display: inline-flex; color: var(--ink-2); }
+.ui-stat__icon svg { width: 0.75em; height: 0.75em; }
+.ui-stat--hero .ui-stat__icon svg, .ui-stat--xl .ui-stat__icon svg { width: 40px; height: 40px; }
+.ui-stat--l .ui-stat__icon svg { width: 32px; height: 32px; }
+.ui-stat--m .ui-stat__icon svg, .ui-stat--s .ui-stat__icon svg { width: 22px; height: 22px; }
+.ui-stat__delta { font-size: 15px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; align-self: center; margin-top: -0.2em; }
+.ui-stat__delta:has(.ui-stat__delta-caption) { align-self: flex-start; margin-top: 0.3em; }
+.ui-stat--hero .ui-stat__delta, .ui-stat--xl .ui-stat__delta { font-size: 20px; }
+.ui-stat__delta--positive { color: var(--lime-text); }
+.ui-stat__delta--negative { color: var(--red-text); }
+.ui-stat__delta--neutral { color: var(--ink-2); }
+.ui-stat__delta-caption { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.ui-stat__spark { color: var(--ink-3); flex: none; }
