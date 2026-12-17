@@ -15,3 +15,4 @@ rarfile>=4.1
 libpff-python>=20231205
 pypdfium2>=4.0
 xlrd>=2.0
+fpdf2>=2.7          # demo data generator (python -m analyser demo-data)
