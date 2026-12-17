@@ -55,7 +55,7 @@ if exist .venv\Scripts\python.exe (
   .venv\Scripts\python.exe -m pip --version >nul 2>&1 || rmdir /s /q .venv
 )
 if not exist .venv (
-  echo   creating virtual environment (may take a minute while antivirus scans it)...
+  echo   creating virtual environment - may take a minute while antivirus scans it...
   python -m venv --without-pip .venv || (echo ERROR: could not create virtual environment & exit /b 1)
 )
 .venv\Scripts\python.exe -m pip --version >nul 2>&1
