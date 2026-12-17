@@ -257,6 +257,7 @@ if (-not $registered) {
 
 # ------------------------------------------------------------------ 7. check
 Step 7 'Final check'
+Set-Location $CA_Dir
 & $venvPy -c "import analyser.api.app, analyser.ingest, analyser.extract; print('      engine OK')"
 if ($LASTEXITCODE) { Fail 'The engine failed to load - see the messages above.' }
 & $venvPy -c "from analyser.api.routes.system import _archives as a; r=a(); r.pop('tools', None); m=[k for k,v in r.items() if not v]; print('      archives: all supported' if not m else '      archives missing: ' + ', '.join(m))"
@@ -268,4 +269,5 @@ Write-Host '  Case Analyser is installed.' -ForegroundColor Green
 Write-Host '  Open "Case Processor" or "Case Examiner" from the desktop or Start menu.' -ForegroundColor Green
 Write-Host '  Updates now install automatically - you will get a Windows notification each time.' -ForegroundColor Green
 Write-Host ''
+Set-Location $env:USERPROFILE
 try { Stop-Transcript | Out-Null } catch {}
