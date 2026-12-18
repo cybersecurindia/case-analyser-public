@@ -94,6 +94,11 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
         recovery_insights(con, add)
     except Exception:  # noqa: BLE001 - an optional feature must not break the overview
         pass
+    try:   # YARA / Sigma / IOC / entropy hits (analyser/features/threat.py)
+        from analyser.features.threat import threat_insights
+        threat_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
 
     st = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM items WHERE is_dir=0 GROUP BY status")}
     if st.get("encrypted"):

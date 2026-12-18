@@ -87,8 +87,8 @@ export interface ImageOptions {
   carve_options?: import('./carving').CarveOptions;
 }
 
-export const IMAGE_FILTER = 'Disk images (*.E01;*.Ex01;*.S01;*.dd;*.raw;*.img;*.001;*.vmdk;*.vhd;*.vhdx;*.qcow2)';
-export const IMAGE_EXT = /\.(e01|ex01|s01|l01|dd|raw|img|001|vmdk|vhd|vhdx|qcow2?)$/i;
+export const IMAGE_FILTER = 'Disk images (*.E01;*.Ex01;*.S01;*.dd;*.raw;*.img;*.001;*.vmdk;*.vhd;*.vhdx;*.qcow2;*.caarray)';
+export const IMAGE_EXT = /\.(e01|ex01|s01|l01|dd|raw|img|001|vmdk|vhd|vhdx|qcow2?|caarray)$/i;  // .caarray = RAID / multi-disk array (features/volarrays)
 export const isImagePath = (p: string) => IMAGE_EXT.test(p.trim().replace(/^"|"$/g, ''));
 
 // ------------------------------------------------------------------ transport

@@ -1,5 +1,5 @@
 // Start screen: hero "Process new evidence", recent cases (ref3 rows) and system readiness.
-import { Briefcase, CircleCheck, Cpu, FolderOpen, FolderPlus, HardDrive, Inbox, ListChecks, Archive, ScanText, Settings2, TriangleAlert } from 'lucide-react';
+import { Briefcase, CircleCheck, Disc3, Cpu, FolderOpen, FolderPlus, HardDrive, Inbox, ListChecks, Archive, ScanText, Settings2, TriangleAlert } from 'lucide-react';
 import { Badge, Button, Card, Chip, EmptyState, ListRow, RowList, Skeleton, SkeletonGroup } from '../ui';
 import { fmtBytes, fmtDate, fmtNum } from '../lib/format';
 import { IconTile } from './bits';
@@ -56,6 +56,7 @@ export default function StartScreen({ go, openPath, onOpenCase, opening }: { go:
               <div className="pp-hero__actions">
                 <Button variant="primary" size="lg" leadingIcon={<FolderPlus size={17} />} onClick={() => go({ kind: 'new' })}>New case</Button>
                 <Button variant="secondary" size="lg" leadingIcon={<FolderOpen size={17} />} onClick={onOpenCase}>Open case…</Button>
+                <Button variant="ghost" size="lg" leadingIcon={<Disc3 size={17} />} onClick={() => go({ kind: 'acquire' })}>Acquire image…</Button>
                 <span className="pp-hero__keys ui-small ui-muted"><kbd className="pp-kbd">Ctrl N</kbd> new · <kbd className="pp-kbd">Ctrl O</kbd> open</span>
               </div>
             </div>

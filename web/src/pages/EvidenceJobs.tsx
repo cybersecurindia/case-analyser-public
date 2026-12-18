@@ -21,6 +21,9 @@ import {
 import { HashText, Page, PageHead } from './screenKit';
 import './EvidenceJobs.css';
 import { ImageEvidenceCard } from '../features/images';
+import { useNavigate } from 'react-router-dom';
+import { FolderDown } from 'lucide-react';
+import { dataExportHref } from '../features/dataexport';
 
 const STATUS_TONE: Record<string, StatusTone> = {
   ok: 'success', done: 'success', ready: 'success', processed: 'success',
@@ -110,6 +113,8 @@ function JobRow({ j, casePath }: { j: Job; casePath?: string | null }) {
 
 function EvidenceRow({ e }: { e: Evidence }) {
   const ctx = useContextMenu();
+  const cid = useCaseId();
+  const nav = useNavigate();
   const toast = useToast();
   const copyHash = async (v: string) => { if (await copyText(v)) toast('info', 'Manifest SHA-256 copied'); };
   return (
@@ -118,6 +123,7 @@ function EvidenceRow({ e }: { e: Evidence }) {
         copyItem('Copy source path', () => e.source_root),
         copyItem('Copy manifest SHA-256', () => e.manifest_sha256),
         copyItem('Copy label', () => e.label),
+        { label: 'Export data…', icon: <FolderDown size={14} />, onClick: () => nav(dataExportHref(cid, { evidence_ids: [e.id] }, e.label)) },
       ])}
       leading={e.custodian ? <Avatar name={e.custodian} size="md" /> : <span className="evd-drive" aria-hidden="true"><HardDrive size={18} /></span>}
       title={e.label}

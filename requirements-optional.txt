@@ -17,3 +17,7 @@ sentencepiece>=0.2   # offline translation (Apache-2.0); also uses ctranslate2 a
 llama-cpp-python>=0.3
 # Optional face clustering (YuNet MIT + SFace Apache-2.0 run through OpenCV, Apache-2.0)
 opencv-python-headless>=4.8
+
+# Optional threat analysis (analyser/features/threat*.py): YARA scanning and PE imphash
+yara-python>=4.5      # Apache-2.0 (bundles libyara, BSD-3)
+pefile>=2024.8.26     # MIT

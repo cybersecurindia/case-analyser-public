@@ -51,7 +51,7 @@ USAGE_TYPES = ("app.usage", "app.usage.event", "app.event", "app.focus", "device
 USAGE_W = (f"(a.type IN ({','.join(repr(t) for t in USAGE_TYPES)}) OR a.type LIKE 'app.usage%' "
            f"OR a.type LIKE 'device.state%')")
 FIN_TYPE = "finance.transaction"
-EMPTY_HINT = ("Add a mobile extraction: CLBX, UFDR, iTunes backup, ADB backup, or a full-file-system zip/tar. "
+EMPTY_HINT = ("Add a mobile extraction: CLBX, UFDR, UFD/UFDX, Oxygen OFB, iTunes backup, ADB backup, Huawei HiSuite/KoBackup backup, or a full-file-system zip/tar. "
               "Devices, apps, usage and financial transactions decoded from it appear here.")
 DERIVED_NOTE = ("DERIVED: no device record was found in this evidence; the platform comes from the locators of the "
                 "decoded app records. Device identifiers must be taken from the extraction report.")

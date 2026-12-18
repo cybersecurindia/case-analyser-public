@@ -29,6 +29,8 @@ export interface ProcOptions {
   // finalise-step features (offline models; slow)
   transcribe: boolean;
   translate: boolean;
+  // keychain secrets (GrayKey / Elcomsoft keychain files): false = masked + SHA-256 only
+  include_secrets: boolean;
   // two-phase processing: first results fast, OCR / transcription / translation in phase 2 (analyser/ingest/speed.py)
   two_phase: boolean;
 }
@@ -55,6 +57,7 @@ export const DEFAULT_OPTIONS: ProcOptions = {
   mobile_apps: null,
   transcribe: false,
   translate: false,
+  include_secrets: false,
   two_phase: false,
 };
 
@@ -136,6 +139,7 @@ export function optionsSummary(o: ProcOptions): string[] {
   if (o.transcribe) out.push('Speech-to-text');
   if (o.two_phase) out.push('First results fast (two-phase)');
   if (o.translate) out.push('Machine translation');
+  if (o.include_secrets) out.push('Keychain secrets stored in clear');
   out.push(o.workers ? `${o.workers} workers` : 'All CPU cores');
   return out;
 }

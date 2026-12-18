@@ -175,6 +175,7 @@ export default function Timeline() {
         actions={<>
           {(from || to) && <Button variant="secondary" leadingIcon={<ZoomOut />} onClick={() => set({ from: undefined, to: undefined, bucket: undefined })}>Reset zoom</Button>}
           <XlsxButton cid={cid} kind="timeline" variant="secondary" label="Excel" params={{ date_from: from || undefined, date_to: to || undefined, category: catParam }} title="Every event in the current range and categories to Excel (time, kind, title, path, SHA-256)" />
+          <Button variant="secondary" onClick={() => nav(`/cases/${encodeURIComponent(cid)}/super-timeline`)} title="Every timestamped event incl. file-system MACB / $FN times, logs and records, with time-basis notes">Super timeline</Button>
           <Button variant="primary" trailingIcon={<ArrowRight />} onClick={openRange}>Open range in Analyse</Button>
         </>} />
 

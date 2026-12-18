@@ -19,6 +19,7 @@ import { toast } from '../components/ui';
 import { useWorkbench } from './workbench';
 import { openBookmarkDialog } from '../features';
 import { keStatusKey, useKeyEvidenceChange } from '../features/keyevidence';
+import { usePluginActionMenu } from '../features/plugins/actions';
 
 export interface ItemLike {
   id: number;
@@ -71,6 +72,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
   const open = useContextMenu();
   const tagItems = useTagItems(cid);
   const keChange = useKeyEvidenceChange(cid);
+  const pluginActions = usePluginActionMenu(cid);   // enabled action plugins (features/plugins)
   const { data: tags } = useQuery({ queryKey: qk.sub(cid, 'tags'), queryFn: () => api.tags(cid), staleTime: 30_000 });
   const { onOpen, onBrowse, onFilter, extra } = opts;
 
@@ -98,6 +100,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       ...(it.parent_id != null ? [{ label: 'Open parent / container', icon: <CornerUpLeft size={14} />, onClick: () => browse(it.parent_id!, it.id) }] : []),
       { label: 'Show in File Tree', icon: <FolderTree size={14} />, onClick: () => nav(`/cases/${encodeURIComponent(cid)}/tree?node=${it.parent_id ?? it.id}&item=${it.id}`) },
       ...(it.family_id != null ? [{ label: 'Show family', icon: <Users size={14} />, onClick: () => filter({ family_id: it.family_id! }) }] : []),
+      ...(!it.is_dir ? [{ label: 'File provenance', onClick: () => nav(`/cases/${encodeURIComponent(cid)}/provenance?item=${it.id}`) }] : []),
       SEP,
       { label: 'Add to findings…', icon: <Bookmark size={14} />, shortcut: 'Ctrl+B', onClick: () => openBookmarkDialog(cid, { kind: 'item', item_id: it.id }) },
       (() => {   // key evidence star (features/keyevidence); state from the status cache when known
@@ -138,10 +141,11 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       } }] : []),
       SEP,
       { label: 'Filter to this', icon: <Filter size={14} />, submenu: filters, disabled: !filters.length },
+      ...pluginActions(ids),
       ...((typeof extra === 'function' ? extra(it) : extra) || []),
     ];
     open(e, items);
-  }, [cid, nav, qc, wb, open, tagItems, keChange, tags, onOpen, onBrowse, onFilter, extra]);
+  }, [cid, nav, qc, wb, open, tagItems, keChange, pluginActions, tags, onOpen, onBrowse, onFilter, extra]);
 }
 
 /** Entity right-click: show items, filter, copy value. */

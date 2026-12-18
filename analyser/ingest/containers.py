@@ -1059,6 +1059,7 @@ def expand_zstd(src: Source, sink: ChildSink, outer_name: str):
         r = reader(f)
         peek = r.read(512)
     if _is_tar_header(peek):
+        sink.item_meta["compressed_tar"] = "zstd"
         with src.open() as f:
             r = reader(f)
             with tarfile.open(fileobj=r, mode="r|") as tf:
@@ -1101,13 +1102,14 @@ def expand_compressed(src: Source, sink: ChildSink, kind: str, outer_name: str):
     with src.open() as f:
         head = f.read(4096)
     with src.open() as f:
-        d = _DECOMP[kind](fileobj=f) if kind != "xz" else lzma.LZMAFile(f)
+        d = _DECOMP[kind](fileobj=f) if kind == "gzip" else _DECOMP[kind](f)   # BZ2File has no fileobj=
         try:
             peek = d.read(512)
         except Exception:
             raise
         if _is_tar_header(peek):
             d.close()
+            sink.item_meta["compressed_tar"] = kind   # phone dumps as .tar.gz / .tar.xz: platform detection runs
             return expand_tar(src, sink)
     base = outer_name
     low = base.lower()
@@ -1124,7 +1126,7 @@ def expand_compressed(src: Source, sink: ChildSink, kind: str, outer_name: str):
         if hname:
             base = hname.replace("\\", "/").rsplit("/", 1)[-1] or base
     with src.open() as f:
-        d = _DECOMP[kind](fileobj=f) if kind != "xz" else lzma.LZMAFile(f)
+        d = _DECOMP[kind](fileobj=f) if kind == "gzip" else _DECOMP[kind](f)   # BZ2File has no fileobj=
         with d:
             sink.add_stream(base or "data", d.read, mtime, comp_size=total_comp)
 
@@ -1587,6 +1589,9 @@ _SPLIT_ZIP = re.compile(r"^(.*)\.z(\d{2})$", re.I)
 
 
 def expand_split(src: Source, sink: ChildSink, outer_name: str):
+    from .logical.split_tar import expand_split_tar   # name.tar.0/.1, name.tar.001/.002 joined natively
+    if expand_split_tar(src, sink, outer_name):
+        return
     base = os.path.basename(outer_name.replace("\\", "/"))
     m = _SPLIT_ZIP.match(base)
     if m:
@@ -1641,7 +1646,10 @@ def _with_cli_fallback(fn, src: Source, sink: ChildSink, outer_name: str, label:
 def _mobile_after(kind: str, src: Source, sink: ChildSink, outer_name: str):
     """Phone file-system dumps in a ZIP / TAR: platform detection + UFD beside the ZIP (never raises)."""
     from .logical.mobile_detect import after_expand
+    from .logical.vendor_dumps import after_detect, before_detect   # Magnet ACQUIRE, GrayKey, EIFT, ADB tars
+    before_detect(kind, src, sink, outer_name)
     after_expand(kind, src, sink, outer_name)
+    after_detect(kind, src, sink, outer_name)
 
 
 def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
@@ -1663,10 +1671,18 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
         finally:   # also after max_members: a phone file system is usually larger than the limit
             _mobile_after(kind, src, sink, outer_name)
     elif kind in ("gzip", "bzip2", "xz"):
-        _with_cli_fallback(lambda: expand_compressed(src, sink, kind, outer_name), src, sink, outer_name,
-                           kind)
+        try:
+            _with_cli_fallback(lambda: expand_compressed(src, sink, kind, outer_name), src, sink, outer_name,
+                               kind)
+        finally:
+            if sink.item_meta.get("compressed_tar"):
+                _mobile_after("tar", src, sink, outer_name)
     elif kind == "zstd":
-        expand_zstd(src, sink, outer_name)
+        try:
+            expand_zstd(src, sink, outer_name)
+        finally:
+            if sink.item_meta.get("compressed_tar"):
+                _mobile_after("tar", src, sink, outer_name)
     elif kind == "mbox":
         expand_mbox(src, sink)
     elif kind == "eml":
@@ -1717,8 +1733,23 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     elif kind == "itunes_manifest":  # Manifest.plist of a backup folder: catalogue + files read from beside it
         from .logical.itunes_backup import expand_itunes_folder
         expand_itunes_folder(src, sink, outer_name)
+    elif kind == "oxygen_backup":  # Oxygen Forensic .ofb / .ofbx / .ofbr (analyser/ingest/logical/oxygen.py)
+        from .logical.oxygen import expand_oxygen
+        expand_oxygen(src, sink, outer_name)
     elif kind == "adb_backup":    # Android adb backup (.ab)
         from .logical.adb_backup import expand_adb_backup
         expand_adb_backup(src, sink)
+    elif kind == "huawei_backup":  # ZIP of a Huawei HiSuite / KoBackup backup folder
+        from .logical.huawei_backup import expand_huawei_zip
+        expand_huawei_zip(src, sink)
+    elif kind == "huawei_backup_info":  # info.xml of a Huawei backup folder: backup read from beside it
+        from .logical.huawei_backup import expand_huawei_folder
+        expand_huawei_folder(src, sink, outer_name)
+    elif kind == "keychain":      # iOS keychain export (GrayKey keychain.plist, EIFT keychain.xml)
+        from .logical.vendor_dumps import expand_keychain
+        expand_keychain(src, sink, outer_name)
+    elif kind == "vendor_guide":  # vendor format not readable natively: 'unsupported' + export guidance
+        from .logical.vendor_guide import expand_vendor_guide
+        expand_vendor_guide(src, sink, outer_name)
     elif kind in CLI_KINDS:
         expand_7zcli(src, sink, outer_name, fmt=_FMT_NAMES.get(kind, kind.upper()))

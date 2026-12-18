@@ -27,7 +27,8 @@ def source_path(con, row) -> str | None:
     m = re.match(r"^ev\d+:/(.*)$", vpath)
     if not m:
         return None
-    root = os.path.abspath(ev[0])
+    from analyser.ingest.file_evidence import source_base
+    root = os.path.abspath(source_base(con, row["evidence_id"], ev[0]))   # single-file evidence: its folder
     rel = m.group(1)
     p = os.path.abspath(os.path.join(root, *[x for x in rel.split("/") if x])) if rel else root
     if p != root and not p.startswith(root.rstrip("\\/") + os.sep):

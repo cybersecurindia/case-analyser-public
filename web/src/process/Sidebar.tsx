@@ -1,7 +1,7 @@
 // ref3 white sidebar: brand, New / Open case, current case (+ evidence with status dots), recent cases, readiness.
 import { useMemo } from 'react';
 import {
-  Activity, Briefcase, CircleCheck, Cog, FolderOpen, FolderPlus, HardDrive, House, LoaderCircle, Plus, ScrollText, TriangleAlert,
+  Activity, Briefcase, Disc3, CircleCheck, Cog, FolderOpen, FolderPlus, HardDrive, House, LoaderCircle, Plus, ScrollText, TriangleAlert, Layers,
 } from 'lucide-react';
 import { NavTree, type NavItem, type NavSection } from '../ui';
 import { fmtNum } from '../lib/format';
@@ -40,7 +40,7 @@ function Readiness() {
 
 export default function Sidebar({ view, go, status: s, caseName, caseNo, onOpenCase, openPath, opening, focusEv, onFocusEv }: Props) {
   const { rows: recent } = useCaseRows(8);
-  const cid = view.kind === 'case' || view.kind === 'add' ? view.cid : null;
+  const cid = view.kind === 'case' || view.kind === 'add' || view.kind === 'arrays' ? view.cid : null;
   const q = useQueue(s?.case.path);
 
   const sections = useMemo<NavSection[]>(() => {
@@ -50,6 +50,7 @@ export default function Sidebar({ view, go, status: s, caseName, caseNo, onOpenC
         { id: 'home', label: 'Start', icon: <House /> },
         { id: 'new', label: 'New case', icon: <FolderPlus />, count: <kbd className="pp-kbd">Ctrl N</kbd> },
         { id: 'open', label: 'Open case…', icon: <FolderOpen />, count: <kbd className="pp-kbd">Ctrl O</kbd> },
+        { id: 'acquire', label: 'Acquire image…', icon: <Disc3 /> },
       ],
     }];
     if (cid) {
@@ -65,6 +66,7 @@ export default function Sidebar({ view, go, status: s, caseName, caseNo, onOpenC
             { id: 'tab:issues', label: 'Problem items', icon: <TriangleAlert />, count: problems ? fmtNum(problems) : undefined },
             { id: 'tab:log', label: 'Processing log', icon: <ScrollText /> },
             { id: 'tab:add', label: 'Add evidence', icon: <Plus /> },
+            { id: 'arrays', label: 'RAID / multi-disk…', icon: <Layers /> },
           ],
         }],
       });
@@ -100,15 +102,17 @@ export default function Sidebar({ view, go, status: s, caseName, caseNo, onOpenC
     return out;
   }, [cid, s, caseName, caseNo, recent, opening, q]);
 
-  const value = view.kind === 'start' ? 'home' : view.kind === 'new' ? 'new' : view.kind === 'add' ? 'tab:add'
+  const value = view.kind === 'arrays' ? 'arrays' : view.kind === 'acquire' ? 'acquire' : view.kind === 'start' ? 'home' : view.kind === 'new' ? 'new' : view.kind === 'add' ? 'tab:add'
     : view.tab === 'evidence' && focusEv != null ? `ev:${focusEv}` : `tab:${view.tab}`;
 
   const onSelect = (id: string) => {
     if (id === 'home') go({ kind: 'start' });
     else if (id === 'new') go({ kind: 'new' });
     else if (id === 'open') onOpenCase();
+    else if (id === 'acquire') go({ kind: 'acquire', cid: cid || undefined });
     else if (id === 'case' && cid) go({ kind: 'case', cid, tab: 'processing' });
     else if (id === 'tab:add' && cid) go({ kind: 'add', cid });
+    else if (id === 'arrays' && cid) go({ kind: 'arrays', cid });
     else if (id.startsWith('tab:') && cid) go({ kind: 'case', cid, tab: id.slice(4) as 'processing' });
     else if (id.startsWith('ev:')) onFocusEv(Number(id.slice(3)));
     else if (id.startsWith('q:') && cid) go({ kind: 'case', cid, tab: 'processing' });

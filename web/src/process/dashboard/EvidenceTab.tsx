@@ -5,6 +5,7 @@ import { Button, Card, Chip, EmptyState, ListRow, TaskTree } from '../../ui';
 import { isActive, type ProcEvidence, type ProcStatus } from '../api';
 import { ReprocessDialog } from './Reprocess';
 import { ImageEvidenceBadge, ImageEvidenceInfo, looksLikeImage } from '../../features/images';
+import { MobileEvidenceInfo } from '../wizard/MobileSource';
 import { KV, RunBadge, STATUS_LABEL, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, type RunState } from '../bits';
 
 const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
@@ -75,6 +76,9 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                   />
                   {isOpen && img !== false && (
                     <div className="img-evimage"><ImageEvidenceInfo cid={status.case.id} evidenceId={e.id} hint={img} /></div>
+                  )}
+                  {isOpen && (e.kind === 'file' || !!(e.options as { mobile_source?: unknown } | undefined)?.mobile_source) && (
+                    <div className="img-evimage"><MobileEvidenceInfo cid={status.case.id} evidenceId={e.id} /></div>
                   )}
                   {isOpen && (
                     <div className="pp-evdetail">

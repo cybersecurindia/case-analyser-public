@@ -274,11 +274,14 @@ def check_duplicate(con, path: str, kind: str = "folder", options: dict | None =
                     max_seconds: float = 30.0) -> dict:
     """Compare a source about to be added with the evidence already in the case."""
     path = os.path.abspath(path)
-    kind = "image" if kind == "image" else "folder"
+    kind = kind if kind in ("image", "file") else "folder"
     t0 = time.monotonic()
     sample: list = []
     if kind == "image":
         fp = image_fingerprint(path, options)
+    elif kind == "file":    # single-file evidence (analyser/ingest/file_evidence.py)
+        from .file_evidence import file_fingerprint
+        fp = file_fingerprint(path)
     else:
         fp, sample = folder_fingerprint(path, max_seconds=max_seconds)
     matches = []
@@ -295,7 +298,7 @@ def check_duplicate(con, path: str, kind: str = "folder", options: dict | None =
                 m = {"match": "identical", "text": f"same acquisition {common[0].upper()} hash"}
             elif efp.get("fingerprint") == fp["fingerprint"]:
                 m = {"match": "identical", "text": "same media size and the same first and last MiB of data"}
-        elif kind == "folder" and ev["kind"] == "folder" and efp and not fp.get("partial"):
+        elif kind == ev["kind"] and kind in ("folder", "file") and efp and not fp.get("partial"):
             if efp.get("fingerprint") == fp["fingerprint"]:
                 m = {"match": "identical", "text": f"same {fp['files']:,} files (paths, sizes and dates)"}
             elif efp.get("loose") and efp.get("loose") == fp["loose"]:

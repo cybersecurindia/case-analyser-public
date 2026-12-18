@@ -57,7 +57,12 @@ def evidence_kinds(con) -> dict[int, str]:
         ids = {r[0] for r in con.execute("SELECT evidence_id FROM evidence_image")}
     except sqlite3.OperationalError:
         ids = set()
-    return {r[0]: ("image" if r[0] in ids else "folder") for r in con.execute("SELECT id FROM evidence")}
+    try:   # single-file evidence, e.g. a mobile extraction file (analyser/ingest/file_evidence.py)
+        files = {r[0] for r in con.execute("SELECT evidence_id FROM evidence_source WHERE kind='file'")}
+    except sqlite3.OperationalError:
+        files = set()
+    return {r[0]: ("image" if r[0] in ids else "file" if r[0] in files else "folder")
+            for r in con.execute("SELECT id FROM evidence")}
 
 
 def verification_statement(status: str | None, result: dict | None) -> str:

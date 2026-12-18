@@ -25,10 +25,21 @@ databases, ``sp`` shared_prefs, ``r`` root of the data dir, ``c`` cache, ``nb`` 
 ``obb``, ``k`` key/value, ``_manifest``) with the tar times; the child's meta records the on-device path
 (``/data/data/<package>/databases/...``) and the package. The container gets ``meta.adb_backup`` (header,
 encryption, packages) and ONE device record (platform android, packages; the backup holds no model / IMEI).
+
+Vendor-prefixed streams (Xiaomi MIUI ``.bak``): some phone backup apps write a short text header and THEN a standard
+``ANDROID BACKUP`` stream. ``find_stream_offset`` accepts such a file when the magic line starts a line within the
+first 8 KiB, everything before it is printable text, and the three lines after it are a valid ADB header (version
+1..5, compression 0/1, encryption none/AES-256). The header lines are recorded as written (``meta.adb_backup.
+vendor_header``); field names are only picked out where a line is ``key=value`` / ``key: value`` or a package name.
+The MIUI header layout is NOT publicly documented (John the Ripper's ``androidbackup2john.py`` simply skips lines
+until the magic): confirm against real samples before relying on the parsed fields. Plain ``.ab`` files are read
+exactly as before (offset 0).
 """
 from __future__ import annotations
 
 import hashlib
+import os
+import re
 import tarfile
 import zlib
 
@@ -53,8 +64,61 @@ class AdbPasswordError(AdbError):
     pass
 
 
+_PRINTABLE = re.compile(rb"^[\x20-\x7e\t\r\n\x80-\xff]*$")
+_PKG = re.compile(r"^[A-Za-z][\w]*(\.[A-Za-z_][\w]*)+$")
+PREFIX_MAX = 8192
+
+
+def find_stream_offset(head: bytes) -> int | None:
+    """Offset of the ``ANDROID BACKUP`` stream: 0 for a plain .ab, the offset after a short vendor text header (MIUI
+    .bak), or None."""
+    if head.startswith(MAGIC):
+        return 0
+    i = head.find(b"\n" + MAGIC, 0, PREFIX_MAX)
+    if i < 0:
+        return None
+    pre = head[:i + 1]
+    if not pre.strip() or b"\x00" in pre or not _PRINTABLE.match(pre):
+        return None
+    rest = head[i + 1 + len(MAGIC):i + 1 + len(MAGIC) + 64].split(b"\n")
+    if len(rest) < 4:
+        return None
+    try:
+        ver = int(rest[0].strip())
+    except ValueError:
+        return None
+    if not 1 <= ver <= 5 or rest[1].strip() not in (b"0", b"1") or \
+            rest[2].strip().upper() not in (b"NONE", b"AES-256"):
+        return None
+    return i + 1
+
+
 def is_adb_head(head: bytes) -> bool:
-    return head.startswith(MAGIC)
+    return find_stream_offset(head) is not None
+
+
+def parse_vendor_header(raw: bytes) -> dict:
+    """Text lines before the ADB magic -> {'vendor', 'lines', fields picked out where unambiguous}."""
+    lines = [ln.decode("utf-8", "replace").strip() for ln in raw.splitlines()][:32]
+    lines = [ln[:200] for ln in lines if ln]
+    out: dict = {"lines": lines,
+                 "vendor": "Xiaomi MIUI" if any("miui" in ln.lower() or "xiaomi" in ln.lower() for ln in lines)
+                 else "unknown (text header before ANDROID BACKUP)"}
+    fields: dict = {}
+    for ln in lines:
+        m = re.match(r"^([A-Za-z][\w .-]{0,40}?)\s*[:=]\s*(.+)$", ln)
+        if m:
+            fields.setdefault(m.group(1).strip().lower().replace(" ", "_"), m.group(2).strip())
+            continue
+        for tok in ln.split():
+            if _PKG.match(tok) and "package" not in fields:
+                fields["package"] = tok
+                lbl = ln.replace(tok, "", 1).strip()
+                if lbl:
+                    fields.setdefault("app_label", lbl)
+    if fields:
+        out["fields"] = fields
+    return out
 
 
 def _line(f) -> bytes:
@@ -70,8 +134,16 @@ def _line(f) -> bytes:
 
 
 def read_header(f) -> dict:
-    if f.read(len(MAGIC)) != MAGIC:
-        raise AdbError("not an Android backup (magic missing)")
+    first = f.read(len(MAGIC))
+    vendor = None
+    if first != MAGIC:
+        rest = f.read(PREFIX_MAX + 64)
+        off = find_stream_offset(first + rest)
+        if not off:
+            raise AdbError("not an Android backup (magic missing)")
+        vendor = parse_vendor_header((first + rest)[:off])
+        vendor["stream_offset"] = off
+        f.seek(off + len(MAGIC))
     h = {"version": int(_line(f).strip() or b"0"), "compressed": _line(f).strip() == b"1",
          "encryption": _line(f).strip().decode("ascii", "replace")}
     if h["encryption"].upper() == "AES-256":
@@ -82,6 +154,8 @@ def read_header(f) -> dict:
         h["mk_blob"] = bytes.fromhex(_line(f).decode())
     elif h["encryption"].lower() != "none":
         raise AdbError(f"unknown ADB backup encryption {h['encryption']!r}")
+    if vendor is not None:
+        h["vendor_header"] = vendor
     return h
 
 
@@ -211,6 +285,11 @@ def expand_adb_backup(src: Source, sink: ChildSink):
     with src.open() as f:
         h = read_header(f)
         meta = {"version": h["version"], "compressed": h["compressed"], "encryption": h["encryption"]}
+        if h.get("vendor_header"):
+            meta["vendor_header"] = h["vendor_header"]
+            desc = _miui_descriptor(src)
+            if desc:
+                meta["vendor_descriptor"] = desc
         sink.item_meta["adb_backup"] = meta
         key = iv = None
         if h["encryption"].upper() == "AES-256":
@@ -284,14 +363,84 @@ def expand_adb_backup(src: Source, sink: ChildSink):
             _device(sink, meta, pkgs)
 
 
+_DESC_KEYS = {"device": "device", "devicename": "device", "model": "device", "miuiversion": "miui_version",
+              "version": "miui_version", "romversion": "miui_version", "date": "date", "backuptime": "date",
+              "time": "date", "packagename": "package", "package": "package"}
+
+
+def _miui_descriptor(src) -> dict | None:
+    """Fields of a MIUI backup descriptor (``descript.xml``) beside the .bak, as written (layout unverified)."""
+    p = getattr(src, "path", None)
+    if not p:
+        return None
+    d = os.path.dirname(os.path.abspath(p))
+    try:
+        names = [n for n in os.listdir(d) if n.lower() in ("descript.xml", "description.xml")]
+    except OSError:
+        return None
+    if not names:
+        return None
+    try:
+        with open(os.path.join(d, names[0]), "rb") as fh:
+            raw = fh.read(256 * 1024)
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(raw)
+    except Exception:  # noqa: BLE001 - not XML / damaged
+        return None
+    out: dict = {"file": names[0]}
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1].lower().replace("_", "")
+        key = _DESC_KEYS.get(tag)
+        val = (el.text or "").strip()
+        if key and val and key not in out:
+            out[key] = val[:200]
+    return out if len(out) > 1 else None
+
+
 def _device(sink: ChildSink, meta: dict, pkgs: set):
+    vh = meta.get("vendor_header") or {}
+    desc = meta.get("vendor_descriptor") or {}
+    miui = vh.get("vendor") == "Xiaomi MIUI"
     info = {"platform": "android", "os": "Android", "backed_up_packages": len(pkgs) or None,
-            "extraction_source": "Android ADB backup (.ab)"}
-    ext = {"tool": "adb backup", "extraction_type": "Logical (ADB backup)",
+            "extraction_source": "Xiaomi MIUI backup (.bak: MIUI header + ADB backup stream)" if miui
+            else ("Android backup with a vendor text header" if vh else "Android ADB backup (.ab)")}
+    if miui:
+        info["make"] = "Xiaomi"
+        if desc.get("device"):
+            info["model"] = desc["device"]
+        if desc.get("miui_version"):
+            info["os_build"] = f"MIUI {desc['miui_version']}"
+    ext = {"tool": "Xiaomi MIUI Backup" if miui else "adb backup",
+           "extraction_type": "Logical (MIUI backup)" if miui else "Logical (ADB backup)",
            "encrypted": meta.get("encryption", "none").lower() != "none",
            "container_version": meta.get("version")}
+    if desc.get("date"):
+        ext["backup_date_as_written"] = desc["date"]
     mobile_detect.record(sink, {k: v for k, v in info.items() if v is not None}, "adb_backup",
                          "adb:android:device", extraction=ext)
 
 
-__all__ = ["expand_adb_backup", "read_header", "master_key", "is_adb_head", "device_path", "MAGIC"]
+def annotate_adb_tar_children(sink, min_share: float = 0.5) -> int:
+    """A plain TAR in the ``adb backup`` member layout (``apps/<pkg>/<token>/...``, e.g. Magnet ACQUIRE's
+    ``adb-data.tar`` or an .ab converted with abe): add the package and on-device path to each child's meta, as
+    ``expand_adb_backup`` does. Only when most file members use the layout. Returns the number annotated."""
+    kids = [c for c in sink.children if c.get("member")]
+    hits = [(c, device_path(c["member"].lstrip("/"))) for c in kids]
+    good = [(c, pd) for c, pd in hits if pd[0]]
+    if not good or len(good) < min_share * len(kids):
+        return 0
+    pkgs = set()
+    for c, (pkg, dev) in good:
+        cm = dict(c.get("meta") or {})
+        cm["android_package"] = pkg
+        if dev:
+            cm["android_device_path"] = dev
+        c["meta"] = cm
+        pkgs.add(pkg)
+    sink.item_meta["adb_tar"] = {"layout": "adb backup (apps/<package>/<token>/...)", "members": len(good),
+                                 "packages": sorted(pkgs)[:500], "package_count": len(pkgs)}
+    return len(good)
+
+
+__all__ = ["expand_adb_backup", "read_header", "master_key", "is_adb_head", "device_path", "MAGIC",
+           "find_stream_offset", "parse_vendor_header", "annotate_adb_tar_children"]

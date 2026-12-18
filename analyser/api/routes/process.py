@@ -16,6 +16,7 @@ status, problem-item list and the processing report.
   POST /api/process/check-duplicate {path, kind, case}   fast fingerprint of a source vs the evidence of a case
   POST /api/cases/{c}/process/check-duplicate {path, kind}   same, case from the URL
   POST /api/cases/{c}/evidence/{id}/reprocess {scope: all|problems, options}   re-process one evidence (job)
+  POST /api/cases/{c}/evidence/{id}/reingest {confirm?}   full re-ingest (refused if annotations exist, unless confirmed)
   GET  /api/cases/{c}/parsers                parsers changelog + which have run on this case
   POST /api/cases/{c}/reparse {parsers?, evidence_id?}   re-run newer parsers on stored natives (job)
   GET  /api/cases/{c}/items/{id}/content-source   where an item's content is read from (case store / source / image)
@@ -973,8 +974,17 @@ class DupIn(BaseModel):
 def _check_dup(st, c: str | None, body: DupIn) -> dict:
     path = os.path.abspath(os.path.expanduser((body.path or "").strip().strip('"')))
     kind = (body.kind or "folder").lower()
-    if kind not in ("folder", "image"):
-        raise HTTPException(400, "kind must be 'folder' or 'image'")
+    if kind == "mobile":
+        kind = "file" if os.path.isfile(path) else "folder"
+    if kind not in ("folder", "image", "file"):
+        raise HTTPException(400, "kind must be 'folder', 'image' or 'file'")
+    if os.path.isfile(path) and kind != "image":
+        from analyser.ingest.file_evidence import mobile_folder_of
+        mf = mobile_folder_of(path)      # backup chosen by its Manifest.plist / info.xml
+        if mf is not None:
+            path, kind = mf, "folder"
+        elif kind == "folder":
+            kind = "file"
     if not c:
         raise HTTPException(400, "case is required")
     if not body.path or not os.path.exists(path):
@@ -1054,6 +1064,35 @@ def reprocess_evidence(c: str, ev_id: int, body: ReprocessIn, request: Request):
     return {"scope": body.scope, "jobs": jobs, "queued": queued, "items": sum(j["items"] for j in jobs)}
 
 
+class ReingestIn(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/cases/{c}/evidence/{ev_id}/reingest")
+def reingest_evidence(c: str, ev_id: int, body: ReingestIn, request: Request):
+    """Full re-ingest of a folder / single-file evidence (re-scan of the source; analyser/ingest/reingest.py).
+    409 when examiner annotations refer to its items and confirm is not set (use Re-process instead); with confirm
+    the annotated items are kept (same ids) and their annotations preserved."""
+    if not licence_ok():
+        raise HTTPException(403, LICENCE_MESSAGE)
+    from analyser.ingest.reingest import ReingestRefused, create_reingest_job
+    st = state_of(request)
+    with st.rw(c) as case:
+        try:
+            out = create_reingest_job(case, ev_id, actor_of(request), confirm=body.confirm)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except ReingestRefused as e:
+            raise HTTPException(409, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        case_path = case.path
+    out["queued"] = _start_ingest_jobs(st, case_path, [out["job_id"]], "re-ingest")
+    return out
+
+
 @router.get("/cases/{c}/parsers")
 def get_parsers(c: str, request: Request):
     from analyser.ingest.reprocess import parsers_status
@@ -1093,3 +1132,40 @@ def item_content_source(c: str, iid: int, request: Request):
         if r is None:
             raise HTTPException(404, f"Item not found: {iid}")
         return {"item_id": iid, **cm.content_source(case, r)}
+
+
+# ================================================= mobile extractions as evidence (analyser/ingest/file_evidence.py)
+class MobileProbeIn(BaseModel):
+    path: str
+    passwords: list[str] | None = None
+
+
+@router.post("/process/mobile-probe")
+def mobile_probe(body: MobileProbeIn):
+    """Detect a mobile extraction by content (UFDR, CLBX, UFD/UFDX, ADB backup, iTunes/Finder backup folder,
+    file-system ZIP/TAR): device, extraction, size, members, encryption and whether a password is needed."""
+    from analyser.ingest.file_evidence import probe
+    raw = (body.path or "").strip().strip('"')
+    if not raw:
+        raise HTTPException(400, "Path is required")
+    path = os.path.abspath(os.path.expanduser(raw))
+    if not os.path.exists(fs_path(path)):
+        raise HTTPException(400, f"Not found: {path}")
+    try:
+        return probe(path, body.passwords or [])
+    except Exception as e:  # noqa: BLE001 - unreadable file
+        raise HTTPException(400, f"Cannot read {path}: {type(e).__name__}: {e}")
+
+
+@router.get("/cases/{c}/evidence/{ev_id}/source")
+def evidence_source_ep(c: str, ev_id: int, request: Request):
+    """Single-file / mobile-backup evidence details: detected kind, device, acquisition files and their hashes."""
+    from analyser.ingest.file_evidence import evidence_source
+    with state_of(request).ro(c) as case:
+        if case.db.execute("SELECT 1 FROM evidence WHERE id=?", (ev_id,)).fetchone() is None:
+            raise HTTPException(404, f"Evidence not found: {ev_id}")
+        src = evidence_source(case.db, ev_id)
+        if src is None:
+            return {"evidence_id": ev_id, "kind": None}
+        files = [{k: v for k, v in f.items() if k not in ("path",)} for f in (src.get("files") or [])]
+        return {"evidence_id": ev_id, **{k: v for k, v in src.items() if k != "files"}, "files": files}

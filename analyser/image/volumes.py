@@ -1,4 +1,6 @@
 """Volume discovery: MBR (incl. extended/logical), GPT, whole-disk file systems, BitLocker, LUKS, VSS, APFS.
+Linux md RAID, LVM2, Windows dynamic disks (LDM), Storage Spaces (detection) and VeraCrypt/TrueCrypt are added
+by analyser/image/volsys.py (hooks below: _volsys_disk / _volsys_expand).
 
 Partition tables are parsed in pure Python (MBR: libvsmbr-python has no Linux / py3.13 wheels; GPT is parsed
 by the same code for consistent behaviour and is cross-checked against libvsgpt in the tests).
@@ -227,9 +229,12 @@ class Volume:
             d = self.info.get("created_iso", "")[:10]
             inner = " ".join(x for x in (fs, d) if x)
             return f"VSS {self.info.get('store_number', self.id[3:])} ({inner})" if inner else f"VSS {self.id[3:]}"
-        what = fs or ({"bitlocker": "BitLocker", "luks": "LUKS"}.get(self.encrypted or "", None)) or "Unknown"
+        what = fs or ({"bitlocker": "BitLocker", "luks": "LUKS", "veracrypt": "VeraCrypt"}.get(
+            self.encrypted or "", None)) or self.info.get("container_label") or "Unknown"
         if self.encrypted and not self.unlocked:
             what = f"{what}, locked"
+        if self.info.get("display_prefix"):        # md / LVM / LDM volumes (analyser/image/volsys.py)
+            return f"{self.info['display_prefix']} ({what})"
         if self.scheme == "none":
             return f"Volume ({what})"
         num = self.id[1:] if self.id.startswith("p") else self.id
@@ -277,12 +282,19 @@ class Volume:
 def discover_volumes(image, include_vss: bool = False) -> list[Volume]:
     sector = image.sector_size or 512
     vols: list[Volume] = []
-    _discover_in(image, image, 0, image.size, "", vols, sector, depth=0)
+    members = getattr(getattr(image, "_b", None), "volume_members", None)
+    if members:   # multi-image LVM / LDM array evidence (analyser/image/arrays.py): volumes come from the members
+        from . import volsys
+        return volsys.array_children(image, members, _setup_volume)
+    disk = _volsys_disk(image)       # image, or the plaintext view of an unlocked VeraCrypt system drive
+    _discover_in(image, disk, 0, image.size, "", vols, sector, depth=0)
     out: list[Volume] = []
     for v in vols:
         _setup_volume(image, v)
         out.append(v)
         out.extend(getattr(v, "_apfs_extra", []))
+        _volsys_expand(image, v)
+        out.extend(getattr(v, "_volsys_extra", []))
     vols = out
     if include_vss:
         n = 0
@@ -290,6 +302,28 @@ def discover_volumes(image, include_vss: bool = False) -> list[Volume]:
             if v.fs_type == "ntfs":
                 n = _add_vss(image, v, vols, n)
     return vols
+
+
+def _volsys_disk(image):
+    """VeraCrypt/TrueCrypt MBR system encryption hook (analyser/image/volsys.py); never fails discovery."""
+    try:
+        from . import volsys
+        return volsys.disk_source(image)
+    except Exception as e:  # noqa: BLE001
+        image.volsys_info = {"error": f"{type(e).__name__}: {e}"}
+        return image
+
+
+def _volsys_expand(image, v: Volume) -> None:
+    """md RAID / LVM2 / Windows LDM / Storage Spaces / VeraCrypt for a volume without a known file system
+    (analyser/image/volsys.py). Child volumes land in ``v._volsys_extra``. Never fails discovery."""
+    try:
+        from . import volsys
+        if (v.fs_type or (v.encrypted and not v.unlocked)) and not volsys.is_ldm_partition(v):
+            return
+        volsys.expand(image, v, _setup_volume)
+    except Exception as e:  # noqa: BLE001
+        v.info["volume_system_error"] = f"{type(e).__name__}: {e}"
 
 
 def _discover_in(image, src: Source, base: int, size: int, prefix: str, vols: list, sector: int, depth: int):

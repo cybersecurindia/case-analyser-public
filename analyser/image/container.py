@@ -35,8 +35,11 @@ def _tail(path: str, n: int = 512) -> bytes:
 
 
 def detect_format(path: str) -> str:
-    """Return 'ewf' | 'vmdk' | 'vhdi' | 'qcow' | 'raw' by content signature (extension only for split raw)."""
+    """Return 'ewf' | 'vmdk' | 'vhdi' | 'qcow' | 'array' | 'raw' by content signature (extension only for split
+    raw)."""
     head = _head(path, 1024)
+    if re.match(rb'\s*\{\s*"case_analyser_array"', head):   # multi-image array descriptor (image/arrays.py)
+        return "array"
     if head.startswith(_EWF_SIGS):
         return "ewf"
     if head.startswith(_LEF_SIGS):
@@ -399,7 +402,11 @@ class Image:
         self.bitlocker_keys = [k for k in bitlocker_keys if k]
         fmt = detect_format(self.path)
         backend = {"ewf": _EwfBackend, "vmdk": _VmdkBackend, "vhdi": _VhdiBackend, "raw": _RawBackend}.get(fmt)
-        self._b = _QcowBackend(self.path, self.passwords) if fmt == "qcow" else backend(self.path)
+        if fmt == "array":    # several member images assembled as one evidence (analyser/image/arrays.py)
+            from .arrays import ArrayBackend
+            self._b = ArrayBackend(self.path, self.passwords, self.bitlocker_keys)
+        else:
+            self._b = _QcowBackend(self.path, self.passwords) if fmt == "qcow" else backend(self.path)
         self.format: str = fmt
         self.size: int = self._b.size
         self.segments: list[str] = [os.path.abspath(s) for s in self._b.segments]

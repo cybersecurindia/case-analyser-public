@@ -127,6 +127,7 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
   const engines = ocr?.engines || [];
   const cpu = defs.data?.cpu_count || navigator.hardwareConcurrency || 4;
   const pwCount = parsePasswords(st.passwords).length;
+  const hasMobile = st.sources.some((x) => x.kind === 'mobile' && !!x.mobile?.mobile);
 
   // ---------- keyword lists
   const setLists = (f: (l: KwDraft[]) => KwDraft[]) => update('keywordLists', f);
@@ -145,6 +146,15 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
 
   return (
     <div className="pp-stack">
+      {hasMobile && (
+        <div className="pp-stack pp-mobileopts" data-testid="mobile-options">
+          <Note tone="info" icon={<Smartphone size={15} />}>
+            A mobile extraction is among the sources: it is expanded with its device paths and the app decoders below turn app
+            databases into chats, calls, contacts and locations. The other defaults need no change for phone data.
+          </Note>
+          <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />
+        </div>
+      )}
       <Card padding="md" className="pp-profiles">
         <div className="pp-profiles__row">
           <span className="ui-micro ui-muted">Profile</span>
@@ -214,6 +224,13 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
               <div className="pp-field__hint">Slow. Needs the translation engine and a language model downloaded first (Case Examiner → an item → Translation tab); without them the step is skipped. Machine translations are labelled and kept next to the original text.</div>
             </div>
           </OptCard>
+
+          <OptCard icon={<Smartphone size={17} />} title="Keychain secrets" subtitle="GrayKey / Elcomsoft keychain files from phone extractions">
+            <div className="pp-checkopt">
+              <Checkbox label="Store keychain secret values (passwords, tokens) in the case" checked={o.include_secrets} onChange={(v) => set('include_secrets', v)} />
+              <div className="pp-field__hint">Off by default: each secret is stored masked, with its SHA-256 and length, so it can be matched without being readable. Turn on only when the secrets themselves are needed and the case is stored securely — anyone who can open the case can then read them. The choice is recorded in the audit log.</div>
+            </div>
+          </OptCard>
           <OptCard icon={<Gauge size={17} />} title="Speed" subtitle="First results fast; GPU when present">
             <SpeedOptions twoPhase={!!o.two_phase} onTwoPhase={(v) => set('two_phase', v)} />
           </OptCard>
@@ -270,7 +287,7 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
             <FixedRow title="Full-text index & artifacts" desc="Extracted text and metadata; chats, browser history, contacts, calendars and logs are parsed into records." />
           </OptCard>
 
-          <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />
+          {!hasMobile && <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />}
 
           <OptCard icon={<Cpu size={17} />} title="Performance">
             <PillTabs aria-label="Workers" value={o.workers === null ? 'auto' : 'limit'}

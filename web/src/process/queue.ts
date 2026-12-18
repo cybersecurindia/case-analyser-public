@@ -12,7 +12,7 @@ export interface QueueItem {
   notes: string;
   options: Record<string, unknown>;
   /** 'image' for disk images (POST /evidence {kind:'image'}); absent = folder */
-  kind?: 'image';
+  kind?: 'image' | 'mobile';
   profile?: string;
   scan?: Pick<ScanResult, 'files' | 'folders' | 'bytes' | 'partial'> & { containers?: number } | null;
   added_at: string;

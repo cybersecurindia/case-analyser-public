@@ -95,6 +95,31 @@ ARTIFACT: list[tuple[str, str]] = [
     (r"^/private/var/log/", "macOS logs"),
     (r"^/library/(logs|preferences)/", "macOS system logs and preferences"),
     (r"^/etc/(passwd|group|shadow|hosts|hostname|fstab|crontab)$", "Unix account / host configuration"),
+    # --- os-artifacts --- (analyser/extract/parsers/windows|macos|linux; docs/validation/os-artifacts.md)
+    (r"^/programdata/microsoft/windows defender/scans/history/", "Defender detection history"),
+    (r"(^|/)activitiescache\.db(-wal|-shm)?$", "Windows Timeline (ActivitiesCache.db)"),
+    (r"(^|/)wpndatabase\.db(-wal|-shm)?$", "Windows notifications database"),
+    (r"(^|/)recentfilecache\.bcf$", "RecentFileCache.bcf (Windows 7 program execution)"),
+    (r"(^|/)consolehost_history\.txt$", "PowerShell console history"),
+    (r"^/program files[^/]*/teamviewer/(connections(_incoming)?\.txt|[^/]*logfile[^/]*\.log)$", "TeamViewer logs"),
+    (r"^/programdata/anydesk/", "AnyDesk service logs"),
+    (r"(^|/)(ad|ad_svc)\.trace$|(^|/)anydesk/connection_trace\.txt$", "AnyDesk trace / connection logs"),
+    (r"(^|/)default\.rdp$|/terminal server client/cache/", "RDP client settings / bitmap cache"),
+    (r"^/private/var/db/(diagnostics|uuidtext)/", "macOS unified logs (tracev3 + uuidtext)"),
+    (r"(^|/)\.fseventsd/", "macOS FSEvents"),
+    (r"^/private/var/db/com\.apple\.backgroundtaskmanagement/|\.btm$", "macOS login / background items"),
+    (r"/com\.apple\.notificationcenter/db2?/db(-wal|-shm)?$", "macOS Notification Center database"),
+    (r"(^|/)com\.apple\.launchservices\.quarantineeventsv2(-wal|-shm)?$", "macOS quarantine events"),
+    (r"\.sfl[23]?$", "macOS recent items (shared file lists)"),
+    (r"(^|/)\.(bash|zsh|sh|ksh|mysql|psql|python)_history$|(^|/)\.zsh_sessions/|/fish/fish_history$",
+     "shell / interpreter history"),
+    (r"^/etc/(cron\.(d|daily|hourly|weekly|monthly)/|anacrontab$)|^/var/spool/cron/", "cron jobs"),
+    (r"^/etc/ssh/|(^|/)\.ssh/(known_hosts|authorized_keys2?|config)$", "SSH configuration / keys"),
+    (r"^/etc/systemd/system/", "systemd units (persistence)"),
+    (r"^/etc/(timezone|localtime)$", "system time zone"),
+    (r"^/var/lib/(dnf|yum/history)/", "dnf / yum transaction history"),
+    (r"^/run/log/journal/", "volatile systemd journal"),
+    # --- end os-artifacts ---
 ]
 
 _SYS = [re.compile(p) for p, _ in SYSTEM]

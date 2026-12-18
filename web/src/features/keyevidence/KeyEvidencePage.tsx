@@ -20,6 +20,8 @@ import { Page, PageHead, Pager, Field, TextInput, TextArea } from '../../pages/s
 import { saveCaseExport } from '../exports/save';
 import { cpath, req } from '../exports/api';
 import { keApi, type KeExportFormat, type KeKind, type KeListQuery, type KeSort, type KeyEvidence } from './api';
+import { FolderDown } from 'lucide-react';
+import { dataExportHref } from '../dataexport/api';
 import './keyevidence.css';
 import './keyevidence-page.css';
 
@@ -294,6 +296,7 @@ export function KeyEvidencePage() {
           <Button ref={setMenuAnchor} variant="secondary" leadingIcon={<FileDown size={15} />} onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} disabled={!data?.total}>Export</Button>
           <Menu open={menuOpen} onClose={() => setMenuOpen(false)} anchor={menuAnchor} placement="bottom-end" aria-label="Export key evidence" items={[
             { id: 'dlg', label: 'Export…', icon: <FileArchive size={14} />, description: 'Package ZIP (natives + manifest), Word, PDF, HTML or Excel', onSelect: () => setExportOpen(true) },
+            { id: 'dx', label: 'Export data…', icon: <FolderDown size={14} />, description: 'Copy the starred items out: original folders or by category, with a manifest', onSelect: () => nav(dataExportHref(cid, { key_evidence: true }, 'Key evidence')) },
             { type: 'separator' },
             { type: 'label', label: 'To add key evidence to the court report, tick “Include key evidence annex” in Reports.' },
           ]} />

@@ -178,8 +178,21 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
         raise HTTPException(503, f"Ingest module unavailable: {e}")
     label = (body.label or "").strip() or os.path.basename(path.rstrip("\\/")) or path
     kind = (body.kind or (body.options or {}).get("kind") or "folder").lower()
-    if kind not in ("folder", "image"):
+    if kind == "mobile":     # mobile extraction: a single file, or an iTunes / Finder backup folder
+        kind = "file" if os.path.isfile(path) and os.path.basename(path).lower() not in ("manifest.plist",
+                                                                                           "info.xml") else "folder"
+    if kind not in ("folder", "image", "file"):
         raise HTTPException(400, f"Unknown evidence kind: {body.kind}")
+    if kind == "folder" and os.path.isfile(path):
+        from analyser.ingest.file_evidence import mobile_folder_of
+        if mobile_folder_of(path) is None:
+            kind = "file"    # a file given as a folder: single-file evidence
+    if kind == "file":
+        from analyser.ingest.file_evidence import UNSUPPORTED_EXT, UNSUPPORTED_MESSAGE
+        if not os.path.isfile(path):
+            raise HTTPException(400, f"Evidence file not found: {body.path}")
+        if os.path.splitext(path)[1].lower() in UNSUPPORTED_EXT:
+            raise HTTPException(400, UNSUPPORTED_MESSAGE)
     if kind == "image":
         from analyser.ingest.image_ingest import engine_available
         if not os.path.isfile(path):
@@ -192,7 +205,7 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
         try:
             ev_id, job_id = add_evidence(case, path, label, (body.custodian or "").strip() or None,
                                          body.options or {}, actor_of(request),
-                                         kind="image" if kind == "image" else None)
+                                         kind="image" if kind == "image" else "file" if kind == "file" else None)
         except (ValueError, OSError) as e:
             raise HTTPException(400, f"Cannot add evidence: {type(e).__name__}: {e}")
         except Exception as e:  # noqa: BLE001 - e.g. ImageError from the image engine

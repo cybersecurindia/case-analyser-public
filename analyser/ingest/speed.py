@@ -45,7 +45,7 @@ MAX_RUNS = 50
 
 # ------------------------------------------------------------------ file groups
 GROUP_EXT = {
-    "archive": {"zip", "7z", "rar", "tar", "tgz", "gz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "zstd", "lz", "cab",
+    "archive": {"zip", "7z", "rar", "ofb", "ofbx", "ofbr", "tar", "tgz", "gz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "zstd", "lz", "cab",
                 "iso", "arj", "lzh", "wim", "dmg", "cpio", "rpm", "z", "ad1", "l01", "lx01", "ufdr", "clbx", "ufd",
                 "ab", "001"},
     "mail_store": {"pst", "ost", "mbox", "mbx", "mboxrd", "olm", "dbx", "nsf", "edb"},

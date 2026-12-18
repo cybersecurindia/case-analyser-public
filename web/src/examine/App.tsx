@@ -36,12 +36,18 @@ import { AssistantPage } from '../features/assistant';
 import { FacesPage } from '../features/faces';
 import { TemplatesPage } from '../features/templates';
 import { KeyEvidencePage } from '../features/keyevidence/KeyEvidencePage';
+import { AppFinderPage } from '../features/appfinder';
+import { DataExportPage } from '../features/dataexport';
+import { ProvenancePage, SuperTimelinePage } from '../features/connections';
+import { RawSearchPage } from '../features/rawsearch';
+import { ThreatPage } from '../features/threat';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
 import { useContextMenu } from '../components/Menu';
 import { copyText } from '../lib/clipboard';
 import { toast } from '../components/ui';
+import { PluginsPage } from '../features/plugins';
 
 /** Window-level desktop behaviour: no browser drop navigation, no browser context menu, shell hooks. */
 function DesktopBehaviour() {
@@ -143,6 +149,13 @@ export default function App() {
           <Route path="colocation" element={<ColocationPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="key-evidence" element={<KeyEvidencePage />} />
+          <Route path="app-finder" element={<AppFinderPage />} />
+          <Route path="threat" element={<ThreatPage />} />
+          <Route path="data-export" element={<DataExportPage />} />
+          <Route path="provenance" element={<ProvenancePage />} />
+          <Route path="super-timeline" element={<SuperTimelinePage />} />
+          <Route path="raw-search" element={<RawSearchPage />} />
+          <Route path="plugins" element={<PluginsPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

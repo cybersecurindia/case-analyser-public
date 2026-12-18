@@ -43,6 +43,7 @@ ARTIFACT_TYPES = {
     "account.login": "Log",
     "account.device": "Log",
     "account.info": "Contacts",
+    "account.credential": "Data File",   # keychain items (analyser/ingest/logical/vendor_dumps.py; secrets masked)
     "note": "Text",
     "maps.place": "Data File",
     "youtube.comment": "Web History",
@@ -116,6 +117,28 @@ ARTIFACT_TYPES = {
     "finance.voucher": "Financial",
     "finance.ledger": "Financial",
     # --- end tally ---
+    # --- os-artifacts --- (analyser/extract/parsers/windows/{shimcache,activities,tasks,defender,remote_access,wmi,
+    # usbextra,pshistory}.py, analyser/extract/parsers/macos/*, analyser/extract/parsers/linux/*)
+    "win.shimcache": "Executable",
+    "win.activity": "Log",
+    "win.task": "Executable",
+    "win.defender": "Log",
+    "win.remote_access": "Log",
+    "win.wmi": "Executable",
+    "win.powershell_history": "Log",
+    "win.setupapi": "Log",
+    "shell.command": "Log",
+    "os.log": "Log",
+    "os.logon": "Log",
+    "os.event": "Log",
+    "persistence.task": "Executable",
+    "persistence.autostart": "Executable",
+    "remote.ssh": "Data File",
+    "program.install": "Executable",
+    "fs.event": "Log",
+    "privacy.permission": "Data File",
+    "user.recent_item": "Data File",
+    # --- end os-artifacts ---
 }
 
 ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person",

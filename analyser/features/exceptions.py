@@ -243,6 +243,9 @@ def zip_declared(case, r: dict, source_root: str | None) -> tuple[int | None, st
             where = "case store copy"
         elif r["depth"] == 0 and source_root:
             rel = r["vpath"].split(":/", 1)[1] if ":/" in r["vpath"] else ""
+            if os.path.isfile(source_root) and r.get("evidence_id") is not None:   # single-file evidence
+                from analyser.ingest.file_evidence import source_base
+                source_root = source_base(case.db, r["evidence_id"], source_root)
             p = os.path.join(source_root, *rel.split("/"))
             if os.path.isfile(p):
                 f = open(p, "rb")

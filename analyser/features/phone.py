@@ -99,6 +99,8 @@ def _open_item(case, con, iid: int):
     rel = vpath.split(":/", 1)[1] if ":/" in vpath else ""
     if "!/" in rel or not root:
         return None
+    from analyser.ingest.file_evidence import source_base
+    root = source_base(con, ev, root)     # single-file evidence: paths are relative to the file's folder
     p = os.path.join(root, *rel.split("/")) if rel else root
     try:
         return open(p, "rb")

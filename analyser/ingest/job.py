@@ -43,6 +43,9 @@ class Cancelled(Exception):
     pass
 
 
+from .reingest import ReingestRefused  # noqa: E402 - re-queued ingest refused (examiner annotations present)
+
+
 def log(msg: str):
     try:
         print(f"[ingest {time.strftime('%H:%M:%S')}] {msg}", flush=True)
@@ -67,9 +70,22 @@ def add_evidence(case: Case, path: str, label: str, custodian: str | None, optio
         except Exception as e:  # noqa: BLE001 - never block adding evidence over a fingerprint
             log(f"ev{ev_id}: image fingerprint not recorded: {type(e).__name__}: {e}")
         return ev_id, job_id
+    from . import file_evidence as FE
+    k = kind or (options or {}).get("kind")
+    backup = FE.mobile_folder_of(path) if k != "file" else None   # iTunes/Finder or Huawei backup folder
+    if backup is not None:
+        path = backup
+    elif k == "file" or os.path.isfile(fs_path(path)):
+        # a single file (mobile extraction: UFDR, CLBX, UFD/UFDX, ADB backup, file-system ZIP/TAR ...)
+        return FE.add_file_evidence(case, path, label, custodian, options, actor)
     if not os.path.isdir(fs_path(path)):
         raise FileNotFoundError(f"Evidence folder not found: {path}")
     opts = dict(options or {})
+    if backup is not None:
+        hw = FE.backup_folder_of(backup) is None
+        opts["mobile_source"] = {"container": "huawei_backup_folder" if hw else "itunes_folder",
+                                 "platform": "android" if hw else "ios",
+                                 "label": "Huawei / Honor backup folder" if hw else "iTunes / Finder backup folder"}
     db = case.db
     cust_id = case.custodian_id(custodian)
     now = time.time()
@@ -83,6 +99,8 @@ def add_evidence(case: Case, path: str, label: str, custodian: str | None, optio
         "INSERT INTO items(evidence_id, parent_id, family_id, custodian_id, vpath, name, ext, is_dir, "
         "is_container, archive_depth, category, status) VALUES (?, NULL, NULL, ?, ?, ?, '', 1, 1, 0, 'Folder', 'ok')",
         (ev_id, cust_id, f"ev{ev_id}:/", label or os.path.basename(os.path.abspath(path))))
+    if backup is not None:
+        FE.mark_mobile_backup_folder(case, ev_id, backup, opts.get("passwords"))
     case.audit("evidence.add", actor=actor, target=f"ev{ev_id}",
                detail={"path": os.path.abspath(path), "label": label, "custodian": custodian, "options": opts})
     cur = db.execute("INSERT INTO jobs(kind, status, params) VALUES ('ingest', 'queued', ?)",
@@ -251,6 +269,7 @@ class Ingestor:
         self.n_present = 0
         self.present_bytes = 0
         self._fp = None           # source fingerprint accumulated during the scan (reprocess.FolderFingerprint)
+        self._reingest = None     # confirmed re-ingest keeping annotated items (analyser/ingest/reingest.py)
         _speed_call("attach", self)   # profiler + two-phase option overlay (analyser/ingest/speed.py)
 
     # ------------------------------------------------------------ plumbing
@@ -377,6 +396,8 @@ class Ingestor:
             _speed_call("after_scan", self)   # processing-time estimate (analyser/ingest/speed.py)
             self.set_phase("process")
             self.process()
+            if self._reingest is not None:   # kept annotated items / records not produced again -> superseded
+                self.reingest_stats = self._reingest.finish()
             self.set_phase("finalise")
             # the source manifest hash is fixed once processing ends; record it before the feature hooks
             # (hash matching, automation) so findings created there carry it in their provenance
@@ -420,6 +441,20 @@ class Ingestor:
             db.commit()
             log(f"ev{self.ev_id} done: {self.n_items_total} items in {elapsed:.1f}s")
             _speed_call("after_phase1", self)   # two-phase: queue the deep-processing job (speed.py)
+        except ReingestRefused as e:
+            # re-queued ingest of an evidence whose items carry examiner annotations, not confirmed: nothing was
+            # deleted; the evidence keeps its earlier results (analyser/ingest/reingest.py)
+            db.rollback()
+            from .reingest import status_after_refusal
+            db.execute("UPDATE evidence SET status=? WHERE id=?", (status_after_refusal(db, self.ev_id), self.ev_id))
+            self.note(f"ev{self.ev_id} re-ingest refused: {e}", "warn", echo=False)
+            self.case.job_update(self.job_id, commit=False, status="failed", phase="refused", finished_at=time.time(),
+                                 message=str(e)[:2000], result={"refused": True, "annotations": e.counts,
+                                                                "live": False, "log": list(self.log_tail)})
+            self.case.audit("ingest.reingest.refused", actor=self.actor, target=f"ev{self.ev_id}",
+                            detail={"job_id": self.job_id, "annotations": e.counts})
+            db.commit()
+            log(f"ev{self.ev_id} re-ingest refused (examiner annotations present)")
         except Cancelled:
             self._shutdown_pool(kill=True)
             db.rollback()
@@ -462,7 +497,16 @@ class Ingestor:
         except OSError:
             pass
 
+    @property
+    def is_file_source(self) -> bool:
+        """Single-file evidence (analyser/ingest/file_evidence.py): the source root is one file."""
+        return (self.opts.get("kind") == "file")
+
     def check_source(self):
+        if self.is_file_source:
+            if not os.path.isfile(fs_path(self.source_root)):
+                raise FileNotFoundError(f"Evidence file not found: {self.source_root}")
+            return
         if not os.path.isdir(fs_path(self.source_root)):
             raise FileNotFoundError(f"Evidence folder not found: {self.source_root}")
 
@@ -471,35 +515,11 @@ class Ingestor:
         self.purge_previous()
 
     def purge_previous(self):
-        """A re-run of an interrupted job starts over: remove items from the earlier attempt."""
-        db = self.db
-        n = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND id<>?",
-                       (self.ev_id, self.root_id or -1)).fetchone()[0]
-        if not n:
-            if self.root_id is None:
-                self._insert_root()
-            return
-        self.note(f"ev{self.ev_id}: removing {n} items from a previous attempt")
-        sub = "SELECT id FROM items WHERE evidence_id=? AND id<>?"
-        a = (self.ev_id, self.root_id or -1)
-        for sql in (f"DELETE FROM finding_links WHERE item_id IN ({sub}) OR artifact_id IN "
-                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub})) OR finding_id IN "
-                    f"(SELECT id FROM findings WHERE item_id IN ({sub}) OR artifact_id IN "
-                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub})))",
-                    f"DELETE FROM findings WHERE item_id IN ({sub}) OR artifact_id IN "
-                    f"(SELECT id FROM artifacts WHERE item_id IN ({sub}))",
-                    f"DELETE FROM hash_hits WHERE item_id IN ({sub})",
-                    f"DELETE FROM keyword_hits WHERE item_id IN ({sub})",
-                    f"DELETE FROM entity_hits WHERE item_id IN ({sub})",
-                    f"DELETE FROM item_tags WHERE item_id IN ({sub})",
-                    f"DELETE FROM comms WHERE item_id IN ({sub})",
-                    f"DELETE FROM fts_artifacts WHERE rowid IN (SELECT id FROM artifacts WHERE item_id IN ({sub}))",
-                    f"DELETE FROM artifacts WHERE item_id IN ({sub})",
-                    f"DELETE FROM emails WHERE item_id IN ({sub})",
-                    f"DELETE FROM fts_items WHERE rowid IN ({sub})",
-                    "DELETE FROM items WHERE evidence_id=? AND id<>?"):
-            db.execute(sql, a * (sql.count("?") // 2))
-        db.commit()
+        """A re-run of an interrupted or finished job starts over: remove items from the earlier attempt with their
+        derived rows (FOREIGN-KEY safe). Examiner annotations are never deleted: without confirmation the job is
+        refused (ReingestRefused), with it the annotated items are kept and reused (analyser/ingest/reingest.py)."""
+        from .reingest import purge
+        purge(self)
 
     def _insert_root(self):
         cur = self.db.execute(
@@ -512,6 +532,18 @@ class Ingestor:
     def insert_item(self, parent_id, vpath, name, *, is_dir=0, is_container=0, depth=0, size=None,
                     category=None, ctime=None, mtime=None, atime=None, status="ok", detail=None,
                     family_id=None, mime=None, ext=None, ext_mismatch=0) -> int:
+        if self._reingest is not None and vpath in self._reingest.kept:   # kept annotated item: same id
+            iid = self._reingest.reuse(vpath, {
+                "parent_id": parent_id, "family_id": family_id, "custodian_id": self.custodian_id, "name": name,
+                "ext": file_ext(name) if ext is None else ext, "is_dir": is_dir, "is_container": is_container,
+                "archive_depth": depth, "size": size, "mime": mime, "category": category,
+                "ext_mismatch": ext_mismatch, "ctime": ctime, "mtime": mtime, "atime": atime, "status": status,
+                "status_detail": detail})
+            if iid is not None:
+                self._uncommitted += 1
+                self.n_items += 1
+                self.first_item_id = iid if self.first_item_id is None else min(self.first_item_id, iid)
+                return iid
         cur = self.db.execute(
             "INSERT INTO items(evidence_id, parent_id, family_id, custodian_id, vpath, name, ext, is_dir, "
             "is_container, archive_depth, size, mime, category, ext_mismatch, ctime, mtime, atime, status, status_detail) "
@@ -526,7 +558,60 @@ class Ingestor:
         return cur.lastrowid
 
     # ------------------------------------------------------------------ scan
+    def _scan_file(self):
+        """Single-file evidence: the file (+ the files a UFD / UFDX descriptor names beside it) as top-level items,
+        paths relative to the file's folder (analyser/ingest/file_evidence.py)."""
+        from . import file_evidence as FE
+        from .reprocess import FolderFingerprint, record_fingerprint
+        self._fp = FolderFingerprint()
+        self.real_tasks = []
+        ev = self.ev_id
+        src = FE.evidence_source(self.db, ev) or {}
+        try:
+            files = FE.acquisition_files(self.source_root, src.get("container") or FE.detect_kind(self.source_root)[0])
+        except Exception as e:  # noqa: BLE001 - a damaged descriptor: still process the file itself
+            self.note(f"ev{ev}: descriptor not read ({type(e).__name__}: {e}); processing the file only", "warn")
+            files = FE.acquisition_files(self.source_root, None)
+        folders: dict[str, int] = {"": self.root_id}
+        for f in files:
+            if f.get("missing"):
+                self.note(f"ev{ev}: {f.get('role')} named by the descriptor not found beside it: {f.get('ref')}",
+                          "warn")
+                continue
+            if not f.get("rel") or f.get("outside"):
+                continue          # outside the descriptor's folder: expanded by the descriptor itself
+            parts = f["rel"].split("/")
+            for i in range(1, len(parts)):
+                d = "/".join(parts[:i])
+                if d not in folders:
+                    folders[d] = self.insert_item(folders["/".join(parts[:i - 1])], f"ev{ev}:/{d}", parts[i - 1],
+                                                  is_dir=1, is_container=1, category="Folder", ext="")
+            pid = folders["/".join(parts[:-1])]
+            p = fs_path(f["path"])
+            st = os.stat(p)
+            vpath = f"ev{ev}:/{f['rel']}"
+            iid = self.insert_item(pid, vpath, parts[-1], size=st.st_size, mtime=st.st_mtime, atime=st.st_atime,
+                                   ctime=_birth(st))
+            self.real_tasks.append((iid, p, parts[-1], vpath))
+            self.bytes_real += st.st_size
+            self._fp.add(f["rel"], st.st_size, st.st_mtime)
+            self.done += 1
+            self.total = self.done
+        fp = self._fp.result()
+        fp["kind"] = "file"
+        try:
+            record_fingerprint(self.db, ev, fp)
+        except Exception:  # noqa: BLE001
+            pass
+        if self.new_only:
+            self.db.execute("DELETE FROM evidence_already_present WHERE evidence_id=?", (ev,))
+        self.note(f"ev{ev} single-file evidence: {len(self.real_tasks)} file(s), {self.bytes_real} bytes", echo=False)
+        self.progress(force=True, message=f"{len(self.real_tasks)} files found")
+        self.commit(force=True)
+
     def scan(self):
+        if self.is_file_source:
+            return self._scan_file()
         root_fs = fs_path(self.source_root)
         ev = self.ev_id
         stack = [(root_fs, "", self.root_id)]
@@ -791,7 +876,8 @@ class Ingestor:
                 db.execute("INSERT OR REPLACE INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
                            (iid, task["name"], "", ""))
                 return
-            if self.new_only and not meta.get("existing") and not meta.get("listed"):
+            if (self.new_only and not meta.get("existing") and not meta.get("listed")
+                    and not (self._reingest is not None and iid in self._reingest.reused)):
                 ex = self._already_present(res["sha256"])
                 if ex is not None:
                     self._skip_present(job, res, ex)
@@ -960,8 +1046,18 @@ class Ingestor:
     def _write_artifacts_comms(self, iid, arts, comms):
         db = self.db
         ids = []
+        ri = self._reingest if self._reingest is not None and iid in self._reingest.reused else None
         for a in arts:
             data = a.get("data") or {}
+            aid = ri.match_artifact(iid, (a.get("type") or "unknown", a.get("locator"), a.get("title"), a.get("ts"))) \
+                if ri is not None else None
+            if aid is not None:   # annotated record of a kept item produced again: same id (re-ingest)
+                db.execute("UPDATE artifacts SET category=?, data=? WHERE id=?",
+                           (a.get("category") or "Unknown", json.dumps(data, default=str, ensure_ascii=False), aid))
+                db.execute("INSERT OR REPLACE INTO fts_artifacts(rowid, title, body) VALUES (?,?,?)",
+                           (aid, a.get("title") or "", flatten(data)))
+                ids.append(aid)
+                continue
             cur = db.execute("INSERT INTO artifacts(item_id, type, category, ts, title, data, locator) "
                              "VALUES (?,?,?,?,?,?,?)",
                              (iid, a.get("type") or "unknown", a.get("category") or "Unknown", a.get("ts"),
@@ -1093,6 +1189,12 @@ class Ingestor:
         self.n_items_total = n
         db.execute("UPDATE evidence SET status=?, item_count=?, total_bytes=?, manifest_sha256=? WHERE id=?",
                    (status, n, tb, h.hexdigest(), self.ev_id))
+        if status in ("running", "done"):
+            try:   # acquisition hashes of a single-file evidence (analyser/ingest/file_evidence.py)
+                from .file_evidence import record_hashes
+                record_hashes(db, self.ev_id)
+            except Exception as e:  # noqa: BLE001
+                log(f"ev{self.ev_id}: acquisition hashes not recorded: {type(e).__name__}: {e}")
 
 
 def _speed_call(fn: str, *args):

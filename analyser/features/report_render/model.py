@@ -48,7 +48,7 @@ INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence"
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
                     "exceptions": True, "chronology": False, "qa_review": None, "diary": False,
                     "tar": False, "tags": False, "tagged_messages": False,
-                    "key_evidence": False}
+                    "key_evidence": False, "connections": False, "supertimeline": False}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -110,6 +110,21 @@ def normalise_settings(body: dict | None) -> dict:
             inc[k] = str(v).strip() if v not in (None, "") and str(v).strip() else None
         elif k == "qa_review":
             inc[k] = None if v is None else bool(v)     # None = automatic (included when a QA review exists)
+        elif k == "connections":                         # list of item ids: file provenance annex
+            if isinstance(v, list):
+                try:
+                    inc[k] = list(dict.fromkeys(int(x) for x in v))[:50] or False
+                except (TypeError, ValueError):
+                    raise SettingsError(f"Invalid item id list: {v!r}")
+            else:
+                inc[k] = False
+        elif k == "supertimeline":                       # true or a filter object (analyser/features/supertimeline.py)
+            if isinstance(v, dict):
+                keep = ("types", "evidence", "custodian", "date_from", "date_to", "around", "minutes", "folders",
+                        "deleted", "max_rows")
+                inc[k] = {kk: v[kk] for kk in keep if v.get(kk) not in (None, "", [])} or True
+            else:
+                inc[k] = bool(v)
         elif k in ("tags", "tagged_messages"):          # true = every tag, list of tag ids = those tags
             if isinstance(v, list):
                 try:
@@ -1566,6 +1581,18 @@ class _Builder:
         from analyser.features.key_evidence import report_section as ke_section
         return ke_section(self, self.annex.get("key-evidence"))
 
+    def connections_annex(self):
+        """Annex "File provenance (connections)" (analyser/features/connections_provenance.py; include option
+        ``connections``: list of item ids)."""
+        from analyser.features.connections_provenance import report_section as conn_section
+        return conn_section(self, self.annex.get("connections"))
+
+    def supertimeline_annex(self):
+        """Annex "Super timeline" (analyser/features/supertimeline.py; include option ``supertimeline``: true or a
+        filter object)."""
+        from analyser.features.supertimeline import report_section as st_section
+        return st_section(self, self.annex.get("supertimeline"))
+
     def file_index(self):
         ids = sorted(self.refs)
         self.load_items(ids)
@@ -1593,7 +1620,8 @@ class _Builder:
                     "exceptions": "Exceptions and reconciliation", "chronology": "Fact chronology",
                     "qa-review": "Peer review (quality assurance)", "diary": "Examination record (case diary)",
                     "tar": "Technology-assisted review", "tags": "Tag summary",
-                    "tagged-messages": "Tagged messages and records", "key-evidence": "Key evidence"}
+                    "tagged-messages": "Tagged messages and records", "key-evidence": "Key evidence",
+                    "connections": "File provenance (connections)", "supertimeline": "Super timeline"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1614,7 +1642,9 @@ class _Builder:
             ("qa-review", self._qa_auto()), ("diary", bool(inc.get("diary"))),
             ("tar", bool(inc.get("tar"))), ("tags", bool(inc.get("tags"))),
             ("tagged-messages", bool(inc.get("tagged_messages"))),
-            ("key-evidence", bool(inc.get("key_evidence")))) if on]
+            ("key-evidence", bool(inc.get("key_evidence"))),
+            ("connections", bool(inc.get("connections"))),
+            ("supertimeline", bool(inc.get("supertimeline")))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
         self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
         return body, annex
@@ -1661,7 +1691,8 @@ class _Builder:
             "chronology": self.chronology_annex,
             "qa-review": self.qa_review_annex, "diary": self.diary_annex,
             "tar": self.tar_annex, "tags": self.tags_annex,
-            "tagged-messages": self.tagged_messages_annex, "key-evidence": self.key_evidence_annex}
+            "tagged-messages": self.tagged_messages_annex, "key-evidence": self.key_evidence_annex,
+            "connections": self.connections_annex, "supertimeline": self.supertimeline_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

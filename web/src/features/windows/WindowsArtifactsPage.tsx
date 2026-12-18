@@ -1,6 +1,7 @@
 // Route /cases/:caseId/windows — Windows forensic artifacts (analyser/features/windows_artifacts.py): system profile,
 // USB devices, program execution (Prefetch/Amcache/UserAssist/BAM/SRUM), file & folder access (LNK/Jump Lists/
-// ShellBags/MRU), event logs (curated + every record on demand), installed programs/autoruns, deleted files, network.
+// ShellBags/MRU), event logs (curated + every record on demand), installed programs/autoruns, deleted files, network,
+// persistence (tasks / WMI), remote access (AnyDesk / TeamViewer / RDP) and activity (Timeline / PowerShell / Defender).
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -24,17 +25,22 @@ const TABS = [
   { id: 'programs', label: 'Installed & autoruns' },
   { id: 'deleted', label: 'Deleted files' },
   { id: 'network', label: 'Network' },
+  { id: 'persistence', label: 'Persistence' },
+  { id: 'remote', label: 'Remote access' },
+  { id: 'activity', label: 'Activity & Defender' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
-const FAMILY_TAB: Record<string, TabId> = { usb: 'usb', execution: 'execution', file_access: 'files', events: 'events', programs: 'programs', deleted: 'deleted', network: 'network' };
+const FAMILY_TAB: Record<string, TabId> = { usb: 'usb', execution: 'execution', file_access: 'files', events: 'events', programs: 'programs', deleted: 'deleted', network: 'network', persistence: 'persistence', remote_access: 'remote', activity: 'activity' };
 const FAMILY_LABEL: Record<string, string> = {
   usb: 'USB & mounts', execution: 'Program execution', file_access: 'File/folder access', events: 'Event log events',
   programs: 'Installed & autoruns', deleted: 'Deleted files', network: 'Network', system: 'System facts',
+  persistence: 'Persistence', remote_access: 'Remote access', activity: 'Activity & Defender',
 };
 const EVENT_CATS: Record<string, string> = {
   logon: 'Logons', logon_failed: 'Failed logons', logoff: 'Logoffs', logon_explicit: 'Explicit credentials', account: 'Account changes',
   rdp: 'Remote Desktop', usb: 'USB / storage', start_stop: 'Start / stop', time_change: 'Time changes', log_cleared: 'Log cleared',
   service_install: 'Service installs', powershell: 'PowerShell', defender: 'Defender', wifi: 'Wi-Fi',
+  task: 'Scheduled tasks', wmi: 'WMI', rdp_outgoing: 'Outgoing RDP', process: 'Process creation',
 };
 const PAGE = 200;
 const s = (v: unknown) => (v == null ? '' : String(v));
@@ -158,6 +164,9 @@ export function WindowsArtifactsPage() {
           {tab === 'programs' && <GenericTab ev={ev} family="programs" title="Installed programs and autorun entries" />}
           {tab === 'deleted' && <GenericTab ev={ev} family="deleted" title="Deleted files (Recycle Bin, USN journal)" />}
           {tab === 'network' && <GenericTab ev={ev} family="network" title="Network interfaces, Wi-Fi profiles and per-app network usage" />}
+          {tab === 'persistence' && <GenericTab ev={ev} family="persistence" title="Persistence: autoruns, scheduled tasks (XML, .job, TaskCache), WMI event consumers (best effort)" />}
+          {tab === 'remote' && <GenericTab ev={ev} family="remote_access" title="Remote access: AnyDesk, TeamViewer, RDP client (MRU, .rdp files, bitmap cache) — vendor log times marked when assumed UTC" />}
+          {tab === 'activity' && <GenericTab ev={ev} family="activity" title="Windows Timeline, PowerShell console history and Microsoft Defender logs" />}
         </div>
       )}
     </div>
@@ -290,10 +299,10 @@ function ExecutionTab({ ev }: { ev?: number }) {
   const [source, setSource] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const q = useQuery({ queryKey: qk.sub(cid, 'windows', 'execution', ev, query, source), queryFn: ({ signal }) => winApi.execution(cid, { q: query, source, evidence_id: ev }, signal) });
-  const srcOpts = [{ value: '', label: 'All sources' }, ...['Prefetch', 'Amcache', 'UserAssist', 'BAM', 'SRUM'].map((x) => ({ value: x, label: `${x}${q.data ? ` · ${q.data.facets.source.find((f) => f.value === x)?.count ?? 0}` : ''}` }))];
+  const srcOpts = [{ value: '', label: 'All sources' }, ...['Prefetch', 'Amcache', 'UserAssist', 'BAM', 'SRUM', 'ShimCache'].map((x) => ({ value: x, label: `${x}${q.data ? ` · ${q.data.facets.source.find((f) => f.value === x)?.count ?? 0}` : ''}` }))];
   return (
     <>
-      <Derived>{q.data?.basis ?? 'Executions grouped by file name across Prefetch, Amcache, UserAssist, BAM and SRUM.'} Amcache times are first-seen/inventory times, not proof of a run.</Derived>
+      <Derived>{q.data?.basis ?? 'Executions grouped by file name across Prefetch, Amcache, UserAssist, BAM and SRUM.'} Amcache times are first-seen/inventory times, not proof of a run. ShimCache shows the file was present (from Windows 8 on, not proof of execution); its time is the file's last-modified time and is not used for first/last seen.</Derived>
       <TableCard title="Program execution" sub={q.data ? `${fmtNum(q.data.total)} programs` : undefined}
         actions={<>
           <SearchField size="sm" variant="soft" label="Filter programs" placeholder="Program, path or hash" value={text} onChange={setText} onSubmit={setQuery} />

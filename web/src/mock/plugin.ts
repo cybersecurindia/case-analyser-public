@@ -3,6 +3,7 @@
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as F from './fixtures';
+import { dataExportMock } from './dataexport';
 import type { Facet, ItemSummary, Job, SearchFilters, SearchRequest } from '../api/types';
 
 const { items, getItem, entities, artifacts, comms, tags, keywordLists, jobs, audit, cases, evidence, summary } = F;
@@ -296,6 +297,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const empty = cid !== 'operation-nightjar';
   jobs.forEach(tickJob);
 
+  if (await dataExportMock(rest, method, req, res, send, readBody)) return;
   if (rest === '/process/info') return send(res, 200, F.caseInfo(cs, empty));
   if (rest === '' ) return send(res, 200, { ...cs, evidence: empty ? [] : evidence, running_jobs: empty ? [] : jobs.filter((j) => j.status === 'running') });
   if (empty) {

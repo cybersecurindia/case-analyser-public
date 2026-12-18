@@ -260,7 +260,8 @@ class RetryIngestor(Ingestor):
         vp = r["vpath"]
         if r["archive_depth"] or "!/" in vp or not vp.startswith(prefix):
             return None
-        p = os.path.join(self.source_root, *vp[len(prefix):].split("/"))
+        from .file_evidence import source_base
+        p = os.path.join(source_base(self.db, self.ev_id, self.source_root), *vp[len(prefix):].split("/"))
         return p if os.path.isfile(fs_path(p)) else None
 
     def _native(self, r):

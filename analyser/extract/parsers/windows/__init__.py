@@ -11,6 +11,12 @@ the parser failed — the generic extractor then runs as before, so nothing is e
 Modules: regf (own hive reader) + registry (SYSTEM / SOFTWARE / SAM / NTUSER / UsrClass / Amcache), evtx
 (libevtx-python), lnk (LNK + Jump Lists; olefile), fileart (Prefetch via libscca-python, Recycle Bin, SRUM via
 libesedb-python, $UsnJrnl:$J, $LogFile summary), shellitems (shell item lists for ShellBags / LNK / MRUs).
+
+os-artifacts additions: shimcache (AppCompatCache + RecentFileCache.bcf), tasks (task XML / .job / TaskCache), activities
+(Timeline ActivitiesCache.db), defender (MPLog / Detection History), remote_access (AnyDesk / TeamViewer / RDP client),
+wmi (OBJECTS.DATA consumers, best effort), usbextra (setupapi.dev.log / EMDMgmt), pshistory (PSReadLine history).
+Items the recognisers below do not claim are offered to ``parsers/os_dispatch.py`` (those new Windows modules plus
+the macOS and Linux parsers), so this module's ``run`` is the single per-item OS-artifact hook used by analyse().
 """
 from __future__ import annotations
 
@@ -76,13 +82,16 @@ def detect(name: str, head: bytes, size: int = 0) -> Optional[str]:
 
 
 def run(opener, name: str, size: int, ti, opts) -> Optional[dict]:
-    if not candidate(name, ti):
+    from .. import os_dispatch   # os-artifacts: new Windows modules + macOS + Linux (parsers/os_dispatch.py)
+    win = candidate(name, ti)
+    other = os_dispatch.candidate(name, ti, opts)
+    if not (win or other):
         return None
     with opener() as f:
         head = f.read(HEAD)
-    kind = detect(name, head, size)
+    kind = detect(name, head, size) if win else None
     if not kind:
-        return None
+        return os_dispatch.run(opener, name, size, ti, opts, head) if other else None
     limit = int(getattr(opts, "max_artifacts", 200_000) or 200_000)
     max_text = int(getattr(opts, "max_text_chars", 5_000_000) or 5_000_000)
     r = _dispatch(kind, opener, _base(name), size, limit, max_text, opts)

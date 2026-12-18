@@ -1,0 +1,13 @@
+{
+  "id": "example-name-tagger",
+  "name": "Example: tag items by file name",
+  "version": "1.0.0",
+  "author": "Case Analyser examples",
+  "description": "Tags every item whose file name matches a regular expression (setting 'pattern') with the tag in setting 'tag'. Shows how an enricher iterates items and writes tags. The tags are an aid for review, not a finding.",
+  "api_version": "1.0",
+  "kind": "enricher",
+  "permissions": ["read_items", "write_tags"],
+  "settings": {"pattern": "(?i)(invoice|passport|aadhaar|statement)", "tag": "Name pattern (plugin)"},
+  "run_on_ingest": true,
+  "limits": {"timeout_s": 600}
+}

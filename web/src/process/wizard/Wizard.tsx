@@ -18,6 +18,7 @@ import ReviewStep from './ReviewStep';
 import WizardSteps from './WizardSteps';
 import { imageIngestOptions, type ImageDraft } from '../../features/images';
 import { TemplatePicker, tplApi, type TemplateSummary } from '../../features/templates';
+import { mobileProblem, type MobileProbe } from './MobileSource';
 
 export interface SourceDraft {
   key: string;
@@ -28,9 +29,13 @@ export interface SourceDraft {
   scan: ScanResult | null;
   scanning: boolean;
   scanError: string | null;
-  /** 'image' = forensic disk image (probe instead of folder pre-scan); absent = folder */
-  kind?: 'folder' | 'image';
+  /** 'image' = forensic disk image (probe instead of folder pre-scan); 'mobile' = mobile extraction file or
+   * iTunes / Huawei backup folder (analyser/ingest/file_evidence.py); absent = folder */
+  kind?: 'folder' | 'image' | 'mobile';
   image?: ImageDraft;
+  mobile?: MobileProbe | null;
+  /** password for an encrypted mobile extraction (added to this run's password list, never saved) */
+  mobilePassword?: string;
   /** duplicate-source check against the evidence already in the case (add-evidence mode) */
   dup?: DupCheck | null;
   dupChecking?: boolean;
@@ -56,7 +61,7 @@ export interface WizardState {
 type StepId = 'case' | 'sources' | 'options' | 'review';
 const STEP_META: Record<StepId, { title: string; hint: string; lead: string }> = {
   case: { title: 'Case details', hint: 'Name, reference, location', lead: 'These details are stored in the case and printed on processing and examination reports.' },
-  sources: { title: 'Evidence sources', hint: 'Folders or disk images', lead: 'Add each pre-extracted logical folder or forensic disk image (one per device or custodian). Folders are pre-scanned and images are read (partitions, encryption) so you can see what will be processed; processing runs them one after another.' },
+  sources: { title: 'Evidence sources', hint: 'Folders, disk images or mobile extractions', lead: 'Add each pre-extracted logical folder, forensic disk image or mobile extraction (one per device or custodian). Folders are pre-scanned and images and mobile extractions are read (partitions, device, encryption) so you can see what will be processed; processing runs them one after another.' },
   options: { title: 'Processing options', hint: 'Containers, OCR, keywords', lead: 'Choose what processing extracts. Options apply to every evidence source added in this run.' },
   review: { title: 'Review & start', hint: 'Check and start', lead: 'Processing runs in the background — you can close this window; it continues and the dashboard picks it up again when you reopen the case.' },
 };
@@ -120,8 +125,10 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
   const step = steps[idx];
   const sourceProblems = useMemo(() => {
     const p: string[] = [];
-    if (!st.sources.length) p.push('Add at least one evidence folder or disk image.');
-    if (st.sources.some((s) => s.scanning)) p.push(st.sources.some((s) => s.scanning && s.kind === 'image') ? 'Waiting for the disk image to be read…' : 'Waiting for the pre-scan to finish…');
+    if (!st.sources.length) p.push('Add at least one evidence folder, disk image or mobile extraction.');
+    if (st.sources.some((s) => s.scanning)) p.push(st.sources.some((s) => s.scanning && s.kind === 'image') ? 'Waiting for the disk image to be read…' : st.sources.some((s) => s.scanning && s.kind === 'mobile') ? 'Waiting for the mobile extraction to be read…' : 'Waiting for the pre-scan to finish…');
+    const unsup = st.sources.filter((s) => s.kind === 'mobile' && mobileProblem(s.mobile));
+    if (unsup.length) p.push(`${unsup[0].label || unsup[0].path} cannot be processed (${unsup[0].mobile?.label || 'format not supported'}) — see its details, then remove it.`);
     if (st.sources.some((s) => s.dupAsk)) p.push('Decide how to add the source that is already in this case.');
     const bad = st.sources.filter((s) => s.scanError);
     if (bad.length) p.push(`${bad.length} source${bad.length > 1 ? 's' : ''} cannot be read — fix or remove ${bad.length > 1 ? 'them' : 'it'}.`);
@@ -182,16 +189,21 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
       }
       setStarting('Queueing evidence…');
       const pw = parsePasswords(st.passwords);
-      const items: QueueItem[] = st.sources.map((s) => ({
+      const items: QueueItem[] = st.sources.map((s) => {
+        const spw = s.kind === 'mobile' && s.mobilePassword?.trim() && !pw.includes(s.mobilePassword.trim()) ? [...pw, s.mobilePassword.trim()] : pw;
+        return {
         key: newKey(), path: s.path, label: s.label.trim(), custodian: s.custodian.trim(), notes: s.notes.trim(),
         options: {
-          ...(s.kind === 'image' && s.image ? { ...toIngestOptions(st.options, pw, s.notes), ...imageIngestOptions(s.image) } : toIngestOptions(st.options, pw, s.notes)),
+          ...(s.kind === 'image' && s.image ? { ...toIngestOptions(st.options, spw, s.notes), ...imageIngestOptions(s.image) } : toIngestOptions(st.options, spw, s.notes)),
           ...(s.mode === 'new_only' ? { mode: 'new_only' } : {}),
         },
-        ...(s.kind === 'image' ? { kind: 'image' as const } : {}),
+        ...(s.kind === 'image' ? { kind: 'image' as const } : s.kind === 'mobile' ? { kind: 'mobile' as const } : {}),
         profile: st.profileId, added_at: new Date().toISOString(),
-        scan: s.kind === 'image' && s.image?.probe ? { files: 0, folders: 0, bytes: s.image.probe.size, partial: true, containers: 0 } : s.scan ? { files: s.scan.files, folders: s.scan.folders, bytes: s.scan.bytes, partial: s.scan.partial, containers: s.scan.containers.total } : null,
-      }));
+        scan: s.kind === 'image' && s.image?.probe ? { files: 0, folders: 0, bytes: s.image.probe.size, partial: true, containers: 0 }
+          : s.kind === 'mobile' && s.mobile ? { files: 0, folders: 0, bytes: s.mobile.size || 0, partial: true, containers: 1 }
+            : s.scan ? { files: s.scan.files, folders: s.scan.folders, bytes: s.scan.bytes, partial: s.scan.partial, containers: s.scan.containers.total } : null,
+        };
+      });
       // a new run starts when nothing from the previous one is still running or waiting
       const prev = getQueue(casePath);
       if (prev && !prev.pending.length && !caseStatus.data?.active) {
@@ -216,10 +228,10 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
   };
 
   const err = canNext(step);
-  const totals = st.sources.reduce((a, s) => ({ files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || 0) }), { files: 0, bytes: 0 });
+  const totals = st.sources.reduce((a, s) => ({ files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || s.mobile?.size || 0) }), { files: 0, bytes: 0 });
   const stepSummary = (s: StepId): string => {
     if (s === 'case') return st.form.name.trim() || STEP_META.case.hint;
-    if (s === 'sources') return st.sources.length ? `${st.sources.length} source${st.sources.length > 1 ? 's' : ''} · ${st.sources.every((x) => x.kind === 'image') ? '' : `${fmtNum(totals.files)} files · `}${fmtBytes(totals.bytes)}` : STEP_META.sources.hint;
+    if (s === 'sources') return st.sources.length ? `${st.sources.length} source${st.sources.length > 1 ? 's' : ''} · ${st.sources.every((x) => x.kind === 'image' || x.kind === 'mobile') ? '' : `${fmtNum(totals.files)} files · `}${fmtBytes(totals.bytes)}` : STEP_META.sources.hint;
     if (s === 'options') {
       const p = [...PRESETS, ...loadProfiles()].find((x) => x.id === st.profileId);
       const kw = st.keywordLists.filter((l) => l.name.trim() && l.terms.trim()).length;

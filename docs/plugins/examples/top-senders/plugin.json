@@ -1,0 +1,11 @@
+{
+  "id": "example-top-senders",
+  "name": "Example: top senders",
+  "version": "1.0.0",
+  "author": "Case Analyser examples",
+  "description": "Report section listing the senders with the most communications (e-mail, chat, SMS, calls) per channel. Shows how a report plugin reads communications and returns a section for the Word / PDF / HTML renderer.",
+  "api_version": "1.0",
+  "kind": "report",
+  "permissions": ["read_artifacts"],
+  "settings": {"limit": 20}
+}

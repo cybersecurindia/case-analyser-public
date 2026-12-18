@@ -27,6 +27,7 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
         ("password", re.compile(r"password|encrypt|aes")),
     ],
     "unsupported": [
+        ("vendor", re.compile(r"vendor mobile format")),
         ("link", re.compile(r"symbolic link|junction|link entry")),
         ("special", re.compile(r"special file")),
         ("tool", re.compile(r"tool|install|requires|7-zip|unrar|libpff|readpst")),
@@ -61,6 +62,7 @@ _TITLES = {
     "unsupported:tool": "Unsupported — external tool missing",
     "unsupported:method": "Unsupported — compression method",
     "unsupported:other": "Unsupported format",
+    "unsupported:vendor": "Unsupported — vendor mobile format (export needed)",
     "error:crash": "Error — worker crashed or timed out",
     "error:folder": "Error — folder could not be listed",
     "error:permission": "Error — access denied",
@@ -102,6 +104,10 @@ _EXPLAIN = {
     "unsupported:method": ("The archive uses a compression method this build cannot decode.",
                            "Install 7-Zip (System readiness) and retry."),
     "unsupported:other": ("The format is recognised but cannot be examined.", "Examine it with a specialist tool."),
+    "unsupported:vendor": ("A mobile forensic tool's own file (MSAB XRY, Magnet AXIOM case, MOBILedit package, "
+                           "Samsung Smart Switch, ...) that cannot be read natively.",
+                           "Follow the export steps in the detail (docs/MOBILE.md), add the export as evidence, and "
+                           "record the vendor tool version and export hashes for the s.63 BSA certificate."),
     "error:crash": ("The worker processing this item crashed or ran out of time.",
                     "Retry; if it fails again, examine the file with a specialist tool."),
     "error:folder": ("The folder could not be read from the evidence source (permissions or a damaged file system).",

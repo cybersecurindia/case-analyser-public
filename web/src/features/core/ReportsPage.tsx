@@ -15,6 +15,7 @@ import { coreApi, findingsHref, fk, type ReportFile, type ReportInclude, type Re
 import { orderFolders } from './BookmarkDialog';
 import { HashValue } from './parts';
 import { ExceptionReportDialog } from './ReportsPageExceptions';
+import { PluginReportsCard } from '../plugins/PluginReportsCard';
 import { TextArea, TextInput } from './fields';
 import { errMsg, useNotify } from './notify';
 import './core.css';
@@ -24,7 +25,7 @@ const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Wor
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
 /** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
-type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean };
+type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean; supertimeline?: boolean; connections?: number[] | false };
 
 const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
@@ -45,6 +46,7 @@ const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'tags', label: 'Include tag summary annex', desc: 'Items per tag (with families), per custodian / evidence, and the tagged items with path, SHA-256 and document date' },
   { key: 'tagged_messages', label: 'Include tagged messages annex', desc: 'Chat messages, calls, locations and other records tagged individually, grouped by tag, with source item and locator' },
   { key: 'key_evidence', label: 'Include key evidence annex', desc: 'Starred items and records in your rank order, with snapshot hashes, verification, notes, thumbnails and message text' },
+  { key: 'supertimeline', label: 'Include super timeline annex', desc: 'Every timestamped event in time order (first 2,000; export the full list from the Super timeline page) with source and time-basis notes' },
 ];
 
 const MARKINGS = ['CONFIDENTIAL — LAW ENFORCEMENT SENSITIVE', 'OFFICIAL-SENSITIVE', 'RESTRICTED', 'SECRET', 'NOT PROTECTIVELY MARKED'];
@@ -74,6 +76,8 @@ export function ReportsPage() {
     cover: true, toc: true, case_summary: true, evidence: true, methodology: true, findings: true, linked_data: true,
     excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true, chronology: false, diary: false,
   });
+  // File provenance annex (features/connections): item ids queued from the File provenance page ("Add to report")
+  const [provIds, setProvIds] = useState(() => { try { return (JSON.parse(localStorage.getItem(`ca.report.provenance.${cid}`) || '[]') as number[]).join(', '); } catch { return ''; } });
   const [notes, setNotes] = useState('');
   const [formats, setFormats] = useState<Fmt[]>(['html', 'pdf', 'docx']);
   const [examiner, setExaminer] = useState('');
@@ -132,7 +136,7 @@ export function ReportsPage() {
     mutationFn: () => coreApi.createReport(cid, {
       title: title.trim() || 'Forensic examination report',
       folders: chosen.map((r) => r.id),
-      include: { ...inc, notes: notes.trim() || undefined },
+      include: { ...({ ...inc, connections: provIds.split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0) } as Include), notes: notes.trim() || undefined },
       formats,
       examiner: examiner.trim() || undefined,
       confidentiality: marking === '__custom__' ? customMarking.trim() : marking,
@@ -222,8 +226,11 @@ export function ReportsPage() {
                 </div>
               </div>
             </div>
+            <TextInput label="File provenance annex — item IDs (optional)" value={provIds} placeholder="e.g. 1234, 5678 — added from the File provenance page"
+              onChange={(e) => { setProvIds(e.target.value); try { localStorage.setItem(`ca.report.provenance.${cid}`, JSON.stringify(e.target.value.split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0))); } catch { /* storage unavailable */ } }} />
             <TextArea label="Examiner notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Declaration, scope or limitations — printed in the report." />
           </Card>
+          <PluginReportsCard cid={cid} casePath={cs?.path} />
 
         </div>
 

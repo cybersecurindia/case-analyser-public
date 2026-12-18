@@ -33,6 +33,7 @@ import { EmailPartyFacets, EmailSortHeader, addressLabel, hasPartyFilter, rememb
 import { Splitter, usePaneSize } from '../components/Splitter';
 import { useItemMenu } from '../examine/itemMenu';
 import { usePublishSelection, usePublishStats } from '../examine/workbench';
+import { DataExportButton, searchLabel } from '../features/dataexport';
 import './ExaminerLists.css';
 
 const PAGE = 200;
@@ -475,6 +476,7 @@ export default function Analyse() {
               <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
                 items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
               {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: searchReq(1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
+              {total > 0 && <DataExportButton cid={cid} search={searchReq(1, 1000, false)} label={searchLabel(st.q, Object.keys(cleanFilters(st.filters)).length)} />}
               {total > 0 && <AnalyseExportMenu cid={cid} search={searchReq(1, 1000, false)} total={total} q={st.q} filters={cleanFilters(st.filters)} />}
               {total > 0 && <AnalyseBulkTagMenu cid={cid} search={searchReq(1, 1000, false)} total={total} />}
               {total > 0 && <StarBulkButton cid={cid} variant="ghost" search={searchReq(1, 1000, false)} total={total} />}
@@ -508,6 +510,7 @@ export default function Analyse() {
             <TagPicker itemIds={checkedIds} label="Tag" />
             <StarBulkButton cid={cid} itemIds={checkedIds} />
             <ExportButton label="Export" request={() => ({ item_ids: [...checked], include_natives: true, include_family: false, format: 'zip' })} />
+            <DataExportButton cid={cid} variant="secondary" scope={{ item_ids: checkedIds }} label={`${fmtNum(checkedIds.length)} checked items`} text="Export data…" />
             <CheckedExportTools cid={cid} ids={checkedIds} />
             <RefineSelection cid={cid} rows={items} checked={checked} />
             <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear</Button>

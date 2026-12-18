@@ -31,6 +31,7 @@ Copyright the dfVFS authors. Stored gzip-compressed (`gzip -9 -n`); sha256 below
 | luks1.raw | 62d74398519015912e3216766912a2a4d1afc7dc4f7378f676943aaf5e0828f1 | LUKS1, password `luksde-TEST` |
 | vss.raw | e633f0be5fb9ee9a07d44ba5223b786012ce89e9f0024f93d743568e6d052f16 | NTFS + 2 VSS stores |
 | bdetogo_reduced.raw | c8082f0262ff0b9ff01736fba29c799daa5bd749d7ed2bb2d5e8e2d1470fc482 | BitLocker To Go, password `bde-TEST` |
+| lvm.raw | 565f564cd35e6ee304ea810631d52223e1ee3bb61d92ff1cd035c5a25f59e43e | LVM2 PV, VG `test_volume_group`, 2 LVs (ext); fetched from dfVFS `main` test_data on 2026-12-18 (same Apache-2.0 licence); used by tests/test_volume_systems.py, cross-check with libvslvm |
 
 `bdetogo_reduced.raw` is **derived** from dfVFS `bdetogo.raw` (sha256
 `ed7982a1f9263e4e54889fea1fa74112d12fea0a0aa7cd8f84fc6f03198ae71b`, 64 MiB, fully encrypted → 61 MB compressed) by

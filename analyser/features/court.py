@@ -204,9 +204,17 @@ def check_evidence(con) -> dict:
                                          "AND is_dir=0 ORDER BY vpath", (ev_id,)):
             h.update(f"{vp[len(pre):]}\t{size if size is not None else ''}\t{sha or ''}\n".encode("utf-8"))
         ok = h.hexdigest() == stored
+        acq = None
+        try:   # single-file evidence: recorded acquisition hashes vs the item table (analyser/ingest/file_evidence.py)
+            from analyser.ingest.file_evidence import verify_acquisition
+            acq = verify_acquisition(con, ev_id)
+        except Exception:  # noqa: BLE001
+            acq = None
+        if acq is not None and acq["mismatch"]:
+            ok = False
         bad += not ok
         rows.append({"id": ev_id, "label": label, "status": status, "stored": stored, "recomputed": h.hexdigest(),
-                     "result": "match" if ok else "DIFFERS"})
+                     "result": "match" if ok else "DIFFERS", **({"acquisition": acq} if acq is not None else {})})
     n = sum(1 for r in rows if r["result"] != "not checked")
     return _check("evidence", "fail" if bad else "ok",
                   f"{n - bad}/{n} evidence source manifest hashes recompute from the item table"

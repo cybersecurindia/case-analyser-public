@@ -15,12 +15,16 @@ import Sidebar from './Sidebar';
 import StartScreen from './StartScreen';
 import Wizard from './wizard/Wizard';
 import Dashboard, { type DashTab } from './dashboard/Dashboard';
+import { AcquireWizard } from '../features/acquire';
+import { ArraysTool } from '../features/volarrays';
 
 export type View =
   | { kind: 'start' }
   | { kind: 'new' }
   | { kind: 'add'; cid: string }
-  | { kind: 'case'; cid: string; tab: DashTab };
+  | { kind: 'case'; cid: string; tab: DashTab }
+  | { kind: 'acquire'; cid?: string }
+  | { kind: 'arrays'; cid: string };
 
 const TABS: DashTab[] = ['processing', 'evidence', 'issues', 'log'];
 export const TAB_TITLE: Record<DashTab, string> = { processing: 'Processing', evidence: 'Evidence & activity', issues: 'Problem items', log: 'Processing log' };
@@ -30,10 +34,12 @@ function viewFromUrl(): View {
   const cid = u.get('case');
   if (cid) {
     if (u.get('add')) return { kind: 'add', cid };
+    if (u.get('arrays')) return { kind: 'arrays', cid };
     const t = u.get('tab') as DashTab | null;
     return { kind: 'case', cid, tab: t && TABS.includes(t) ? t : 'processing' };
   }
   if (u.get('new')) return { kind: 'new' };
+  if (u.get('acquire')) return { kind: 'acquire', cid: u.get('acq_case') || undefined };
   return { kind: 'start' };
 }
 
@@ -43,6 +49,8 @@ function urlFor(v: View): string {
   if (v.kind === 'new') u.set('new', '1');
   if (v.kind === 'add') { u.set('case', v.cid); u.set('add', '1'); }
   if (v.kind === 'case') { u.set('case', v.cid); if (v.tab !== 'processing') u.set('tab', v.tab); }
+  if (v.kind === 'acquire') { u.set('acquire', '1'); if (v.cid) u.set('acq_case', v.cid); }
+  if (v.kind === 'arrays') { u.set('case', v.cid); u.set('arrays', '1'); }
   const s = u.toString();
   return base + (s ? `?${s}` : '');
 }
@@ -150,7 +158,7 @@ export default function App() {
     return false;
   });
 
-  const cid = view.kind === 'case' || view.kind === 'add' ? view.cid : null;
+  const cid = view.kind === 'case' || view.kind === 'add' || view.kind === 'arrays' ? view.cid : null;
   const info = useQuery({ queryKey: ['pinfo', cid], queryFn: () => papi.info(cid!), enabled: !!cid, staleTime: 30_000, retry: false, meta: { silent: true } });
   const status = useQuery({ queryKey: ['pstatus', cid], queryFn: () => papi.status(cid!), enabled: !!cid, staleTime: 5_000, meta: { silent: true } });
   const s = status.data && status.data.case.id === cid ? status.data : undefined;
@@ -163,7 +171,7 @@ export default function App() {
 
   const caseName = s?.case.name || info.data?.name || cid || '';
   const caseNo = s?.case.case_number || info.data?.case_number;
-  const crumbs: string[] = view.kind === 'start' ? ['Start'] : view.kind === 'new' ? ['New case'] : view.kind === 'add' ? [caseName, 'Add evidence'] : [caseName, TAB_TITLE[view.tab]];
+  const crumbs: string[] = view.kind === 'arrays' ? [caseName, 'RAID / multi-disk arrays'] : view.kind === 'acquire' ? ['Acquire image'] : view.kind === 'start' ? ['Start'] : view.kind === 'new' ? ['New case'] : view.kind === 'add' ? [caseName, 'Add evidence'] : [caseName, TAB_TITLE[view.tab]];
   const bg = s?.background_jobs || [];
 
   return (
@@ -200,6 +208,8 @@ export default function App() {
           {view.kind === 'start' && <StartScreen go={go} openPath={openPath} onOpenCase={openCase} opening={opening} />}
           {view.kind === 'new' && <Wizard mode="new" go={go} />}
           {view.kind === 'add' && <Wizard key={view.cid} mode="add" cid={view.cid} go={go} />}
+          {view.kind === 'acquire' && <AcquireWizard caseId={view.cid} onClose={() => (view.cid ? go({ kind: 'case', cid: view.cid, tab: 'evidence' }) : go({ kind: 'start' }))} />}
+          {view.kind === 'arrays' && <ArraysTool key={view.cid} caseId={view.cid} onAddEvidence={() => go({ kind: 'add', cid: view.cid })} />}
           {view.kind === 'case' && <Dashboard key={view.cid} cid={view.cid} tab={view.tab} go={go} focusEv={focusEv} onFocusEv={setFocusEv} />}
         </div>
       </div>

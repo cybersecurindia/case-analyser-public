@@ -33,7 +33,7 @@ __all__ = ["open_image", "open_locator", "capabilities", "Image", "Volume", "Fil
 
 #: extensions offered by file pickers / probing (detection itself is by signature)
 IMAGE_EXTENSIONS = (".e01", ".ex01", ".s01", ".dd", ".raw", ".img", ".001", ".000", ".aa", ".bin", ".vmdk",
-                    ".vhd", ".vhdx", ".qcow2", ".qcow", ".dmg")
+                    ".vhd", ".vhdx", ".qcow2", ".qcow", ".dmg", ".caarray")   # .caarray: multi-image array (arrays.py)
 
 
 def open_image(path_or_first_segment: str, *, passwords: Iterable[str] = (),
@@ -116,7 +116,14 @@ def capabilities() -> dict:
            "fat": {"available": True, "library": "built-in", "maturity": "stable"},
            "exfat": {"available": True, "library": "built-in", "maturity": "beta"},
            "f2fs": {"available": True, "library": "built-in", "maturity": "experimental"},
-           "apfs_snapshots": {"available": True, "library": "built-in", "maturity": "experimental"}}
+           "apfs_snapshots": {"available": True, "library": "built-in", "maturity": "experimental"},
+           # volume systems (analyser/image/volsys.py; docs/validation/volume-systems.md)
+           "md_raid": {"available": True, "library": "built-in", "maturity": "beta"},
+           "lvm": {"available": True, "library": "built-in", "maturity": "beta"},
+           "ldm": {"available": True, "library": "built-in", "maturity": "experimental"},
+           "storage_spaces": {"available": True, "library": "built-in (detection only)", "maturity": "experimental"},
+           "hardware_raid": {"available": True, "library": "built-in", "maturity": "beta"},
+           "veracrypt": {"available": True, "library": "built-in + cryptography", "maturity": "experimental"}}
     maturity = {"apfs": "experimental", "hfs": "beta", "luks": "beta", "vss": "beta"}
     for key, mod, dist in _LIBS:
         try:

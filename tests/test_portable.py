@@ -352,7 +352,10 @@ def test_read_only_blocks_every_mutating_route(env, pc):
                             "/reports/search-terms.html", "/report", "/report/save", "/items/{iid}/save", "/export",
                             "/verify", "/selfcheck/verify", "/jobs/{job_id}/cancel", "/portable", "/portable/preview",
                             "/signing/verify", "/persons/{pid}/export", "/colocation/export",
-                            "/key-evidence/export"}
+                            "/key-evidence/export", "/app-finder/candidates/{cand_id}/preview",
+                            "/data-export/plan", "/data-export/start", "/data-export/jobs/{job_id}/cancel",
+                            "/data-export/jobs/{job_id}/resume",
+                            "/supertimeline/export"}   # writes a CSV / Excel file under exports/ (audited)
     # explicit spot checks of the important mutations
     for method, p, body in (("POST", "/tags", {"name": "x"}), ("POST", "/tag-items", {"tag_id": 1, "item_ids": [1]}),
                             ("POST", "/findings", {"target": {"kind": "item", "item_id": env["att"]}}),

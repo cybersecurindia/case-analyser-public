@@ -3,7 +3,7 @@ events, findings, search-term tables, fact chronology and dashboard pivots.
 
   GET  /api/cases/{c}/xlsx/columns                 -> {columns: [{key, label, default}]}   (search-result columns)
   POST /api/cases/{c}/xlsx                         {kind, params?, columns?, timezone?, title?} -> {job_id}
-       kind: search | entities | artifacts | conversations | timeline | findings | search_terms | chronology | pivot | tags | key_evidence
+       kind: search | entities | artifacts | conversations | timeline | findings | search_terms | chronology | pivot | tags | key_evidence | supertimeline
   The finished file is `<case>/exports/<kind>-<stamp>-<job>.xlsx`, downloaded with GET /api/cases/{c}/exports/{name}.
 
 Every workbook has the data sheet(s) plus a "Source & integrity" sheet: case, tool name and version, what was
@@ -37,7 +37,7 @@ from analyser.core.case import TOOL_NAME, TOOL_VERSION, Case
 router = APIRouter()
 
 KINDS = ("search", "entities", "artifacts", "conversations", "timeline", "findings", "search_terms", "chronology",
-         "pivot", "tags", "key_evidence")
+         "pivot", "tags", "key_evidence", "supertimeline")
 MAX_ROWS = 1_048_000          # Excel sheet limit is 1,048,576 rows
 MAX_CELL = 32_000             # Excel cell limit is 32,767 characters
 BATCH = 500
@@ -705,15 +705,21 @@ def _key_evidence():
     return key_evidence
 
 
+def _supertimeline():
+    from . import supertimeline
+    return supertimeline
+
+
 BUILDERS = {"search": build_search, "entities": build_entities, "artifacts": build_artifacts,
             "conversations": build_conversations, "timeline": build_timeline, "findings": build_findings,
             "search_terms": build_search_terms, "chronology": build_chronology, "pivot": build_pivot,
             "tags": lambda book, con, params, info: _tag_stats().xlsx_build(book, con, params, info),
-            "key_evidence": lambda book, con, params, info: _key_evidence().xlsx_build(book, con, params, info)}
+            "key_evidence": lambda book, con, params, info: _key_evidence().xlsx_build(book, con, params, info),
+            "supertimeline": lambda book, con, params, info: _supertimeline().xlsx_build(book, con, params, info)}
 KIND_LABEL = {"search": "Search results", "entities": "Entities", "artifacts": "Artifacts",
               "conversations": "Conversations", "timeline": "Timeline events", "findings": "Findings",
               "search_terms": "Search term report", "chronology": "Fact chronology", "pivot": "Dashboard pivot",
-              "tags": "Tag summary", "key_evidence": "Key evidence"}
+              "tags": "Tag summary", "key_evidence": "Key evidence", "supertimeline": "Super timeline"}
 
 
 # ============================================================================== generation

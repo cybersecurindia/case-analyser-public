@@ -17,6 +17,8 @@ import { Button, Card, EmptyState, IconButton, Skeleton, SkeletonGroup, StatNumb
 import { Field, Page, PageHead, TextInput } from './screenKit';
 import { TaggedRecordsLink } from '../features/artifacttags';
 import { TagGroupsCard, TagManagerTools } from '../features/bulktag';
+import { FolderDown } from 'lucide-react';
+import { DataExportButton, dataExportHref } from '../features/dataexport';
 import './Tags.css';
 
 /** Starts an export job for a request; once finished offers Save… (desktop) or Download (browser). */
@@ -102,6 +104,7 @@ export default function Tags() {
                       { label: 'Review tagged items', icon: <ArrowRight size={14} />, disabled: !t.count, onClick: () => review(t) },
                       { label: 'Generate report…', icon: <FileText size={14} />, disabled: !t.count, onClick: () => report.mutate(t.id) },
                       { label: 'Export…', icon: <FileOutput size={14} />, disabled: !t.count, onClick: () => wb?.openExport('tag') },
+                      { label: 'Export data…', icon: <FolderDown size={14} />, disabled: !t.count, onClick: () => nav(dataExportHref(cid, { tag_ids: [t.id] }, `Tag ${t.name}`)) },
                       SEP,
                       { label: 'Delete tag…', icon: <Trash2 size={14} />, danger: true, onClick: () => confirmDelete(t) },
                     ])}
@@ -116,6 +119,7 @@ export default function Tags() {
                       <Button size="sm" variant="secondary" trailingIcon={<ArrowRight />} disabled={!t.count} onClick={() => review(t)}>Review</Button>
                       <Button size="sm" variant="secondary" leadingIcon={<FileText />} disabled={!t.count || report.isPending} onClick={() => report.mutate(t.id)}>Report{desk ? '…' : ''}</Button>
                       <ExportAction disabled={!t.count} request={() => ({ tag_id: t.id, include_natives: true, include_family: true, format: 'zip' })} />
+                      {t.count > 0 && <DataExportButton cid={cid} scope={{ tag_ids: [t.id] }} label={`Tag ${t.name}`} text="Data…" title={`Export data of tag ${t.name}: original folders, by category, deleted or carved — with a manifest`} />}
                     </div>
                   </Card>
                 ))}

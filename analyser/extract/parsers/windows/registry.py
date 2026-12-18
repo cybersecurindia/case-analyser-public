@@ -318,6 +318,18 @@ def parse_system(h: Hive, c: Ctx) -> None:
                       {"path": exe, "name": short, "user_sid": uk.name, "basis": base.split("\\")[1].upper()},
                       f"{csname}\\{base}\\{uk.name}", exe)
 
+    _extra("shimcache", "add_from_system", h, c)
+    _extra("regextra", "add_from_system", h, c)
+
+
+def _extra(mod: str, fn: str, h: Hive, c: Ctx) -> None:
+    """os-artifacts modules (shimcache / tasks / usbextra / remote_access / regextra): a failure never loses the hive."""
+    import importlib
+    try:
+        getattr(importlib.import_module(f"{__package__}.{mod}"), fn)(h, c)
+    except Exception as e:  # noqa: BLE001
+        c.meta.setdefault("extra_errors", {})[mod] = f"{type(e).__name__}: {str(e)[:200]}"
+
 
 # ======================================================================= SOFTWARE
 def parse_software(h: Hive, c: Ctx) -> None:
@@ -446,6 +458,9 @@ def parse_software(h: Hive, c: Ctx) -> None:
         c.add("win.mounted_device", k.last_written, f"Portable device: {fn or k.name}",
               {"kind": "portable_device", "friendly_name": fn, "device": k.name, "serial": ser},
               f"Microsoft\\Windows Portable Devices\\Devices\\{k.name}")
+
+    _extra("tasks", "add_from_software", h, c)
+    _extra("usbextra", "add_from_software", h, c)
 
 
 def _run_key(k: Optional[Key], base: str, c: Ctx) -> None:
@@ -657,6 +672,8 @@ def parse_ntuser(h: Hive, c: Ctx) -> None:
         k = root.get(base)
         if k is not None:
             _bags(k, base, [], c, 0)
+    _extra("remote_access", "add_from_ntuser", h, c)
+    _extra("regextra", "add_from_ntuser", h, c)
 
 
 def parse_usrclass(h: Hive, c: Ctx) -> None:

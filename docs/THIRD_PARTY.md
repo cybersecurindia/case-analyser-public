@@ -128,3 +128,67 @@ speech-to-text / translation on CUDA, and ONNX picture models use the CUDA provi
 **onnxruntime-gpu** (MIT) instead of onnxruntime. The NVIDIA driver, CUDA runtime and cuDNN are NVIDIA proprietary
 (NVIDIA EULA / cuDNN SLA) and are NOT shipped with Case Analyser; they come from the user's own driver /
 CUDA installation. Without them everything runs on the CPU.
+
+## Huawei HiSuite / KoBackup backups (analyser/ingest/logical/huawei_backup.py)
+* **kobackupdec** (https://github.com/RealityNet/kobackupdec, MIT License, Copyright (c) 2019 Francesco "dfirfpi"
+  Picasso, Reality Net System Solutions): the decryption logic (backup-key unwrap with PBKDF2-HMAC-SHA256 +
+  AES-GCM, `checkMsg` verification, per-file AES-CTR keys from `encMsgV3`, PMS split parts with AES-GCM, Multimedia
+  `.enc` files with SHA-256(backup key)) is ported from kobackupdec 20200705 (+ the later PMS-split addition) and
+  re-implemented with the `cryptography` package; no pycryptodome dependency.
+* **hisuite-backup-decrypt** (https://github.com/YacoobPL/hisuite-backup-decrypt, MIT License, Copyright (c) 2026
+  YacoobPL): its published description of the HiSuite 11+ scheme (per-file AES-256-GCM with a password-derived key,
+  `checkMsgV3`, scrypt key for `*.tar.enc` media) and of the clone-database tables (`*_tb`, Notepad / Calendar) was
+  used to implement the same steps; no code copied.
+
+MIT notice (applies to both): "Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The
+above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE."
+
+## Forensic imaging (analyser/acquire) - no new dependencies
+
+* **EWF / E01 writer** (`analyser/acquire/ewf_writer.py`): own pure-Python implementation written from the public
+  format description "Expert Witness Compression Format (EWF)" by Joachim Metz (libyal/libewf documentation,
+  documentation licensed under CC BY-SA / GFDL; no libewf source code was read or copied). The bundled
+  libewf-python (LGPL-3.0-or-later, dynamic) is used only to READ the written image back during verification.
+  `ewfacquire` / `ewfverify` / `ewfinfo` (libewf-tools, LGPL) are used only in tests, when installed, as an
+  independent cross-check; they are not shipped or called by the product.
+* Drive listing uses ctypes (Windows DeviceIoControl), /sys and /proc (Linux) and the system `diskutil` (macOS); PDF
+  acquisition log via the existing reportlab (BSD) renderer.
+
+## Threat / IOC analysis (analyser/features/threat*.py)
+
+* **yara-python** (https://github.com/VirusTotal/yara-python, Apache License 2.0) bundling **libyara**
+  (https://github.com/VirusTotal/yara, BSD 3-Clause). OPTIONAL dependency (`pip install yara-python`); prebuilt wheels
+  exist for Windows x64 (`cp313-win_amd64`, checked for 4.5.4), Linux and macOS. The Linux manylinux wheel also
+  bundles OpenSSL 1.1 libcrypto (OpenSSL / SSLeay licence, permissive). When it is not installed the YARA part of
+  the Threat page is hidden; nothing else changes.
+* **pefile** (https://github.com/erocarrera/pefile, MIT License). OPTIONAL: only used to compute the import hash
+  (imphash) of Windows executables; all other PE quick facts are parsed natively.
+* **Sigma**: no third-party code. The rule-format subset is implemented natively from the public Sigma
+  specification (https://github.com/SigmaHQ/sigma-specification). pySigma (LGPL-2.1) is NOT used. No Sigma rules are
+  bundled: the SigmaHQ rule collection is licensed under the Detection Rule License (DRL) 1.1, which requires
+  attribution to be kept when rules are used or shared; examiners import rule collections themselves and must keep
+  their licence / author fields (the importer keeps every file verbatim, including `author` and `license` fields).
+* **STIX 2.1** bundles are parsed with the standard `json` module (no stix2 library); STIX is an OASIS open standard.
+* Rule / indicator files are read with **PyYAML** (MIT, already a dependency).
+
+## Volume systems: md RAID, LVM2, Windows LDM, Storage Spaces, VeraCrypt (analyser/image/{mdraid,lvm,ldm,storagespaces,veracrypt,raidmap,arrays,volsys}.py)
+
+* No new runtime dependency. Own pure-Python implementations written from public format documentation: the md
+  on-disk superblock layout and RAID-5/6 layout formulas and the LDM database layout (Linux kernel headers / parsers,
+  GPL-2.0, read as format documentation only — no code copied), libyal libvslvm "Logical Volume Manager (LVM) format"
+  documentation (J. Metz), and the VeraCrypt volume-format specification / source (Apache-2.0 + TrueCrypt License 3.0,
+  read as documentation; no code copied).
+* Crypto primitives from the existing dependencies: **cryptography** (Apache-2.0 / BSD; AES-XTS, Camellia block cipher,
+  Argon2id) and Python **hashlib** (OpenSSL: PBKDF2-HMAC with SHA-512, SHA-256, BLAKE2s, RIPEMD-160, SHA-1).
+* Test-only, optional cross-checks (skipped when absent; not shipped, not called by the product):
+  **libvslvm-python** (pyvslvm, LGPL-3.0-or-later), **mdadm** (GPL-2.0, `--examine`), **cryptsetup** (GPL-2.0,
+  `tcryptDump`).
+* Test fixture `tests/fixtures/images/dfvfs/lvm.raw.gz` from dfVFS test data (Apache-2.0, licence copy alongside).

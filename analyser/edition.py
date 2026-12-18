@@ -64,6 +64,11 @@ READ_ONLY_ALLOWED: tuple[str, ...] = (
     r"/persons/\d+/export",                  # person profile export (file under exports/, audited)
     r"/colocation/export",                   # co-location export (file under exports/, audited)
     r"/key-evidence/export",                 # key evidence package / report (file under exports/, audited)
+    r"/supertimeline/export",                # super timeline CSV / Excel (file under exports/, audited)
+    r"/data-export/plan",                    # data export: plan (computes only)
+    r"/data-export/start",                   # data export: files written outside the case (job + history + audit)
+    r"/data-export/jobs/\d+/(cancel|resume)",  # data export job control
+    r"/app-finder/candidates/\d+/preview",   # App Finder: decode rows with an edited mapping (computes only)
 )
 _ALLOWED_RE = re.compile(r"^(?:" + "|".join(READ_ONLY_ALLOWED) + r")/?$")
 
@@ -79,6 +84,14 @@ READER_BLOCKED: tuple[str, ...] = (
     r"/watchlists(?:/.*)?",                  # watch-list management / matching (shared intel store)
     r"/carve/signatures(?:/.*)?",            # carving signature library (processing configuration)
     r"/cases/[^/]+/carve/signatures",        # case carving signatures (processing configuration)
+    r"/cases/[^/]+/app-finder/run",          # App Finder detection is a processing step
+    r"/cases/[^/]+/app-finder/candidates/\d+/accept",   # ... and accepting a candidate writes parsed records
+    r"/acquire(?:/.*)?",                     # forensic imaging (analyser/features/acquire.py) - Case Processor only
+    r"/cases/[^/]+/oxygen/physical-images/\d+/extract",  # adds the image inside an Oxygen backup as evidence
+    r"/threat/(?:settings|rulesets|ioc-lists)(?:/.*)?",   # threat library management (YARA / Sigma / IOC lists)
+    r"/cases/[^/]+/threat/run",              # threat scans are a processing step
+    r"/plugins(?:/.*)?",                     # plugins are code: install / inspect / uninstall - Case Processor only
+    r"/cases/[^/]+/plugins(?:/.*)?",         # ... and enabling / running them, report + action plugins included
 )
 _READER_RE = re.compile(r"^(?:" + "|".join(READER_BLOCKED) + r")/?$")
 #: Reader edition with READER_CAN_ANNOTATE = False (strict): still allowed for cases that are NOT read-only, so a

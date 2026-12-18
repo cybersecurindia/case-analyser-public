@@ -18,8 +18,15 @@ accepts ``evidence_id`` (several machines / images in one case are examined sepa
   GET /api/cases/{c}/windows/evtx/{item_id}   ALL records of one .evtx item, parsed on demand from the stored native
                                               (event id / provider / level facets, text filter, paging)
 
+Families added by the os-artifacts work: execution also lists ShimCache (its time is the FILE's last-modified time,
+never used as a 'seen' time), usb also merges setupapi.dev.log first installs and EMDMgmt / Partition-1006 volume
+serials, and three new families: persistence (autoruns, scheduled tasks, WMI), remote_access (AnyDesk / TeamViewer /
+RDP client), activity (Timeline, PowerShell history, Defender logs).
+
 Ingest finalise converts NetworkList profile times (Windows records them in LOCAL time) to UTC with the SYSTEM
 hive's time-zone rules of the same evidence; the converted values are labelled derived and the step is audited.
+The same conversion applies to the '<x>_local' fields of win.setupapi, win.task and win.remote_access (TeamViewer
+log lines).
 """
 from __future__ import annotations
 
@@ -41,13 +48,17 @@ WIN = "a.type LIKE 'win.%'"
 MAX_PAGE = 1000
 FAMILIES = {
     "system": ["win.system", "win.user", "win.network.interface", "win.mounted_device", "win.mountpoint"],
-    "usb": ["win.usb", "win.mounted_device", "win.mountpoint"],
-    "execution": ["win.prefetch", "win.amcache", "win.userassist", "win.bam", "win.srum.app"],
+    "usb": ["win.usb", "win.mounted_device", "win.mountpoint", "win.setupapi"],
+    "execution": ["win.prefetch", "win.amcache", "win.userassist", "win.bam", "win.srum.app", "win.shimcache"],
     "file_access": ["win.lnk", "win.jumplist", "win.shellbag", "win.mru", "win.typed_url"],
     "programs": ["win.program.installed", "win.autorun"],
     "events": ["win.event", "win.evtx.record"],
     "deleted": ["win.recycle", "win.usn"],
     "network": ["win.network.interface", "win.network.profile", "win.srum.network"],
+    # --- os-artifacts
+    "persistence": ["win.autorun", "win.task", "win.wmi"],
+    "remote_access": ["win.remote_access"],
+    "activity": ["win.activity", "win.powershell_history", "win.defender"],
 }
 TYPE_LABEL = {
     "win.system": "System facts", "win.user": "User accounts", "win.usb": "USB devices",
@@ -58,6 +69,11 @@ TYPE_LABEL = {
     "SRUM app usage", "win.srum.network": "SRUM network usage", "win.mru": "MRU lists", "win.typed_url": "Typed URLs",
     "win.shellbag": "ShellBags", "win.lnk": "LNK shortcuts", "win.jumplist": "Jump Lists", "win.recycle":
     "Recycle Bin", "win.usn": "USN journal", "win.event": "Event log (curated)", "win.evtx.record": "Event log (all)",
+    # --- os-artifacts
+    "win.shimcache": "ShimCache (AppCompatCache)", "win.activity": "Windows Timeline", "win.task": "Scheduled tasks",
+    "win.defender": "Microsoft Defender logs", "win.remote_access": "Remote access (AnyDesk / TeamViewer / RDP)",
+    "win.wmi": "WMI persistence (best effort)", "win.powershell_history": "PowerShell console history",
+    "win.setupapi": "setupapi device installs",
 }
 DERIVED_NOTE = ("Rows from several Windows artifacts are grouped by matching values (device serial, "
                 "executable name, volume GUID). Each row lists the artifacts it came from; verify before relying on it.")
@@ -243,12 +259,15 @@ def get_usb(c: str, request: Request, evidence_id: int | None = None):
         con = case.db
         rows = [_row(r) for r in con.execute(
             f"SELECT {ACOLS} FROM artifacts a JOIN items i ON i.id = a.item_id WHERE (a.type IN ('win.usb', "
-            f"'win.mountpoint', 'win.mounted_device') OR (a.type = 'win.event' AND "
+            f"'win.mountpoint', 'win.mounted_device', 'win.setupapi') OR (a.type = 'win.event' AND "
             f"json_extract(a.data, '$.category') = 'usb')){ew} ORDER BY a.ts", ep)]
     devs: dict = {}
     by_guid: dict = collections.defaultdict(list)
     labels: dict = collections.defaultdict(set)
     events: dict = collections.defaultdict(list)
+    vserials: dict = collections.defaultdict(set)      # os-artifacts: EMDMgmt / Partition 1006 VBR volume serials
+    setup_first: dict = {}                              # os-artifacts: setupapi.dev.log first install (LOCAL time)
+    extra_src: dict = collections.defaultdict(list)
     for x in rows:
         d = x["data"]
         src = {"artifact_id": x["artifact_id"], "item_id": x["item_id"], "type": x["type"], "title": x["title"],
@@ -280,16 +299,32 @@ def get_usb(c: str, request: Request, evidence_id: int | None = None):
                 {"user": x["user"], "key_last_written": d.get("key_last_written"), **src})
         elif x["type"] == "win.mounted_device" and d.get("kind") == "portable_device" and d.get("serial"):
             labels[(x["evidence_id"], _norm_serial(d["serial"]))].add(d.get("friendly_name") or "")
+        elif x["type"] == "win.mounted_device" and d.get("kind") == "emdmgmt" and d.get("serial"):
+            k_ = (x["evidence_id"], _norm_serial(d["serial"]))
+            labels[k_].add(d.get("volume_label") or "")
+            vserials[k_].add(d.get("volume_serial") or "")
+            extra_src[k_].append(src)
+        elif x["type"] == "win.setupapi" and d.get("serial"):
+            k_ = (x["evidence_id"], _norm_serial(d["serial"]))
+            if d.get("first_install_local"):
+                setup_first[k_] = min(setup_first.get(k_) or "9", d["first_install_local"])
+            extra_src[k_].append(src)
         elif x["type"] == "win.event":
             ser = _norm_serial(d.get("serial"))
             if ser:
                 events[(x["evidence_id"], ser)].append(src)
+                if d.get("volume_serial"):
+                    vserials[(x["evidence_id"], ser)].add(d["volume_serial"])
     for key, dv in devs.items():
         for g in dv["volume_guids"]:
             for m in by_guid.get((key[0], g.upper()), []):
                 dv["users"].append({"user": m["user"], "last_mounted": m["key_last_written"],
                                     "artifact_id": m["artifact_id"], "item_id": m["item_id"]})
         dv["volume_names"] = sorted(x for x in labels.get(key, ()) if x)
+        dv["volume_serials"] = sorted(x for x in vserials.get(key, ()) if x)
+        if setup_first.get(key):
+            dv["setupapi_first_install_local"] = setup_first[key]
+        dv["sources"].extend(extra_src.get(key, [])[:20])
         evs = events.get(key, [])
         dv["events"] = evs[:200]
         dv["event_count"] = len(evs)
@@ -304,9 +339,10 @@ def get_usb(c: str, request: Request, evidence_id: int | None = None):
 
 
 # ======================================================================= program execution
-EXEC_TYPES = ["win.prefetch", "win.amcache", "win.userassist", "win.bam", "win.srum.app"]
+EXEC_TYPES = ["win.prefetch", "win.amcache", "win.userassist", "win.bam", "win.srum.app", "win.shimcache"]
 EXEC_LABEL = {"win.prefetch": "Prefetch", "win.amcache": "Amcache", "win.userassist": "UserAssist", "win.bam": "BAM",
-              "win.srum.app": "SRUM"}
+              "win.srum.app": "SRUM", "win.shimcache": "ShimCache"}
+NO_SEEN_TIME = {"win.shimcache"}   # ts = file last-modified time, not a time the program was seen / run
 
 
 def _exe_key(d: dict) -> str | None:
@@ -358,7 +394,7 @@ def get_execution(c: str, request: Request, q: str | None = None, source: str | 
         rc = d.get("run_count")
         if isinstance(rc, int) and x["type"] in ("win.prefetch", "win.userassist"):
             g["run_count"] = max(g["run_count"] or 0, rc)
-        if x["ts"]:
+        if x["ts"] and x["type"] not in NO_SEEN_TIME:
             g["first"] = x["ts"] if g["first"] is None else min(g["first"], x["ts"])
             g["last"] = x["ts"] if g["last"] is None else max(g["last"], x["ts"])
         g["artifact_count"] += 1
@@ -532,6 +568,68 @@ def _parse_local(s: str):
 
 
 def on_ingest_finalise(case, actor):
+    r = _finalise_network_profiles(case, actor)
+    r2 = _finalise_local_fields(case, actor)
+    if r is None and r2 is None:
+        return None
+    return {**(r or {}), **({"local_fields": r2} if r2 else {})}
+
+
+# os-artifacts: other Windows artifacts that record LOCAL time ('<x>_local' fields listed in data.local_time_fields)
+LOCAL_FIELD_TYPES = ("win.setupapi", "win.task", "win.remote_access")
+
+
+def _finalise_local_fields(case, actor):
+    con = case.db
+    todo = con.execute("SELECT a.id, a.data, i.evidence_id, a.type FROM artifacts a JOIN items i ON i.id = a.item_id "
+                       f"WHERE a.type IN {LOCAL_FIELD_TYPES} AND a.ts IS NULL AND "
+                       "json_extract(a.data, '$.local_time_fields') IS NOT NULL AND "
+                       "json_extract(a.data, '$.time_conversion') IS NULL").fetchall()
+    if not todo:
+        return None
+    from analyser.extract.parsers.windows._common import local_to_utc
+    tzs = _timezones(con)
+    n = 0
+    for aid, data, ev, _typ in todo:
+        tz = tzs.get(ev)
+        if not tz:
+            continue
+        d = _d(data)
+        first = None
+        for f in d.get("local_time_fields") or []:
+            u = local_to_utc(_parse_local(d.get(f)), tz)
+            if u is None:
+                continue
+            key = f[:-6] if f.endswith("_local") else f + "_utc"
+            if key == "time":
+                key = "time_utc"
+            d[key] = iso(u)
+            first = u if first is None else first
+        if first is None:
+            continue
+        d["time_conversion"] = (f"DERIVED: local time converted to UTC with the SYSTEM hive time zone of this "
+                                f"evidence ({tz.get('key_name') or tz.get('standard_name')}, {tz.get('utc_offset')}, "
+                                f"DST rules as recorded)")
+        d["ts_basis"] = f"{d['local_time_fields'][0]} (converted from local time)"
+        con.execute("UPDATE artifacts SET ts = ?, data = ? WHERE id = ?", (first, json.dumps(d, ensure_ascii=False),
+                                                                           aid))
+        n += 1
+    if n:
+        case.audit("windows.local_time_conversion", actor, None,
+                   {"artifacts": n, "types": list(LOCAL_FIELD_TYPES), "basis": "SYSTEM hive TimeZoneInformation"})
+    return {"converted": n, "pending_without_timezone": len(todo) - n}
+
+
+def _timezones(con) -> dict:
+    tzs: dict = {}
+    for ev, data in con.execute("SELECT i.evidence_id, a.data FROM artifacts a JOIN items i ON i.id = a.item_id "
+                                "WHERE a.type = 'win.system' AND json_extract(a.data, '$.kind') = 'timezone' "
+                                "ORDER BY a.id"):
+        tzs.setdefault(ev, _d(data).get("timezone"))
+    return tzs
+
+
+def _finalise_network_profiles(case, actor):
     con = case.db
     todo = con.execute("SELECT a.id, a.data, i.evidence_id FROM artifacts a JOIN items i ON i.id = a.item_id "
                        "WHERE a.type = 'win.network.profile' AND a.ts IS NULL AND "

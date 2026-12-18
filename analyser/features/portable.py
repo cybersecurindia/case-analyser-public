@@ -768,7 +768,8 @@ def _evidence_status(con) -> list[dict]:
         opts = jloads(r[3], {}) or {}
         out.append({"id": r[0], "label": r[1], "source_root": r[2], "status": r[4],
                     "store_natives": opts.get("store_natives") is not False,
-                    "source_available": bool(r[2]) and os.path.isdir(r[2])})
+                    "source_available": bool(r[2]) and (os.path.isdir(r[2]) or (opts.get("kind") in ("file", "image")
+                                                                               and os.path.isfile(r[2])))})
     return out
 
 

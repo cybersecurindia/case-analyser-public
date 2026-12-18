@@ -187,6 +187,12 @@ export type ExceptionFormat = 'pdf' | 'xlsx' | 'csv' | 'html';
 export const papi = {
   system: () => req<SystemInfo>('GET', '/system'),
   defaults: () => req<Defaults>('GET', '/process/defaults'),
+  /** mobile extraction file / iTunes or Huawei backup folder (analyser/ingest/file_evidence.py) */
+  mobileProbe: (path: string, passwords: string[] = []) => req<import('./wizard/MobileSource').MobileProbe>('POST', '/process/mobile-probe', { path, passwords }),
+  evidenceSource: (cid: string, evId: number) => req<import('./wizard/MobileSource').EvidenceSource>('GET', `${c(cid)}/evidence/${evId}/source`),
+  /** raw physical images found inside Oxygen backups (analyser/features/oxygen_images.py) */
+  oxygenImages: (cid: string) => req<{ items: { id: number; vpath: string; name: string; size: number | null; sha256: string | null; available: boolean; extracted_path: string | null; note?: string }[]; note?: string }>('GET', `${c(cid)}/oxygen/physical-images`),
+  oxygenExtract: (cid: string, itemId: number) => req<{ path: string; sha256: string; evidence_id?: number; queued?: boolean }>('POST', `${c(cid)}/oxygen/physical-images/${itemId}/extract`, { add_as_image: true }),
   mobileDecoders: () => req<{ decoders: MobileDecoder[]; error?: string }>('GET', '/process/mobile-decoders'),
   scan: (path: string, max_seconds = 5, signal?: AbortSignal) => req<ScanResult>('POST', '/process/scan', { path, max_seconds }, signal),
   checkFolder: (path: string, create = false) => req<FolderCheck>('POST', '/process/check-folder', { path, create }),
@@ -208,9 +214,9 @@ export const papi = {
   /** Processing exception report (analyser/features/exceptions.py): written to <case>/exports/, SHA-256 audited. */
   exceptionReport: (cid: string, format: ExceptionFormat) =>
     req<ReportFile & { sha256: string; format: ExceptionFormat }>('POST', `${c(cid)}/exceptions/report`, { format }),
-  addEvidence: (cid: string, b: { kind?: 'image' | 'folder'; path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
+  addEvidence: (cid: string, b: { kind?: 'image' | 'folder' | 'mobile'; path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
     req<{ evidence_id: number; job_id: number; queued?: boolean }>('POST', `${c(cid)}/evidence`, b),
-  checkDuplicate: (cid: string, path: string, kind: 'folder' | 'image', signal?: AbortSignal) =>
+  checkDuplicate: (cid: string, path: string, kind: 'folder' | 'image' | 'mobile', signal?: AbortSignal) =>
     req<DupCheck>('POST', `${c(cid)}/process/check-duplicate`, { path, kind }, signal),
   reprocess: (cid: string, evId: number, scope: 'all' | 'problems', options: ReprocessOptions = {}) =>
     req<{ scope: string; jobs: { evidence_id: number; job_id: number; items: number }[]; queued: boolean; items: number }>(

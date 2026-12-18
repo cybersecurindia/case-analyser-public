@@ -127,6 +127,11 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "itunes_zip": ("application/x-itunes-backup+zip", "Archive", "itunes_backup", ("zip",)),
     "itunes_manifest": ("application/x-itunes-backup-manifest", "Archive", "itunes_manifest", ("plist",)),
     "ab": ("application/x-android-backup", "Archive", "adb_backup", ()),
+    # Huawei HiSuite / KoBackup backups (analyser/ingest/logical/huawei_backup.py)
+    "huawei_zip": ("application/x-huawei-backup+zip", "Archive", "huawei_backup", ("zip",)),
+    "huawei_info": ("application/x-huawei-backup-info", "Archive", "huawei_backup_info", ("xml",)),
+    # Oxygen Forensic backups (analyser/ingest/logical/oxygen.py; reverse-engineered, see its docstring)
+    "ofb": ("application/x-oxygen-forensic-backup", "Archive", "oxygen_backup", ("ofbx", "ofbr")),
 }
 
 # Document-format families (analyser/extract/formats): extra kinds and aliases
@@ -265,6 +270,10 @@ def _binary_kind(head: bytes) -> Optional[str]:
             return "l01"   # EnCase logical evidence L01/Lx01 (E01 disk images are not containers)
     if h.startswith(b"ANDROID BACKUP\n"):
         return "ab"    # Android adb backup (analyser/ingest/logical/adb_backup.py)
+    if b"\nANDROID BACKUP\n" in h[:8192]:   # vendor text header + ADB stream (Xiaomi MIUI .bak)
+        from analyser.ingest.logical.adb_backup import find_stream_offset
+        if find_stream_offset(h):
+            return "ab"
     if h.startswith(b"%PDF-") or (b"%PDF-" in h[:1024]):
         return "pdf"
     if h.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
@@ -491,6 +500,18 @@ def _mobile_zip_kind(names: list[str], opener) -> Optional[str]:
         from analyser.ingest.logical.itunes_backup import backup_roots
         if backup_roots(names):
             return "itunes_zip"
+    if any(n.rsplit("/", 1)[-1].lower() == "info.xml" for n in names) and opener is not None:
+        try:   # Huawei HiSuite / KoBackup backup folder zipped (analyser/ingest/logical/huawei_backup.py)
+            from analyser.ingest.logical.huawei_backup import backup_roots as hw_roots, is_info_xml
+            roots = hw_roots(names)
+            if roots:
+                with opener() as f, zipfile.ZipFile(f) as zf:
+                    for r in roots[:8]:
+                        with zf.open(r + "info.xml") as fh:
+                            if is_info_xml(fh.read(65536)):
+                                return "huawei_zip"
+        except Exception:  # noqa: BLE001
+            pass
     return None
 
 
@@ -513,7 +534,8 @@ def _sniff_zip(head: bytes, ext: str, opener) -> TypeInfo:
         if zip_is_ufdr(names, opener, ext):
             kind = "ufdr"
     if kind == "zip":   # mobile extraction ZIPs (analyser/ingest/logical/clbx.py, itunes_backup.py)
-        kind = _mobile_zip_kind(names, opener) or kind
+        from analyser.ingest.logical.oxygen import oxygen_zip_kind   # Oxygen .ofb/.ofbx/.ofbr (before iTunes)
+        kind = oxygen_zip_kind(names, ext, opener) or _mobile_zip_kind(names, opener) or kind
     if kind in ("zip", "xlsx", "docx", "pptx", "odt", "ods", "odp", "odg", "epub"):
         fk = _formats.zip_kind(names, head, ext, opener)
         if fk:
@@ -865,6 +887,10 @@ def _mobile_descriptor_kind(head: bytes, name: str, kind: Optional[str], opener)
         if is_manifest_plist(data):
             return "itunes_manifest"
         return None
+    if base == "info.xml" and kind is None:   # Huawei HiSuite / KoBackup backup descriptor
+        from analyser.ingest.logical.huawei_backup import is_info_xml
+        if is_info_xml(head):
+            return "huawei_info"
     if kind is not None or len(head) < 8:
         return None
     s = head[:4].lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n")
@@ -889,12 +915,32 @@ def sniff(head: bytes, name: str, opener: Optional[Callable[[], BinaryIO]] = Non
         except Exception:  # noqa: BLE001
             pass
     try:
-        return _sniff(head or b"", ext, name or "", opener)
+        return _vendor_post(_sniff(head or b"", ext, name or "", opener), head or b"", name or "", opener)
     except Exception:
         k = EXT_KIND.get(ext)
         if k and k in TYPES:
             return _mk(k, ext)
         return TypeInfo()
+
+
+def _vendor_post(ti: TypeInfo, head: bytes, name: str, opener) -> TypeInfo:
+    """Vendor mobile outputs (analyser/ingest/logical/vendor_dumps.py, vendor_guide.py): keychain exports become
+    kind 'keychain' (credential artifacts, not text-indexed); vendor containers this tool cannot read keep their
+    type but get container 'vendor_guide' (status 'unsupported' + export guidance at processing)."""
+    if not head or ti.container is not None:
+        return ti
+    try:
+        from analyser.ingest.logical.vendor_dumps import is_keychain_name, keychain_sniff
+        if is_keychain_name(name) and keychain_sniff(head, name, opener):
+            ti.container = "keychain"
+            ti.category = "Data File"
+            return ti
+        from analyser.ingest.logical.vendor_guide import sniff_hint
+        if sniff_hint(head, name):
+            ti.container = "vendor_guide"
+    except Exception:  # noqa: BLE001 - sniff never raises
+        pass
+    return ti
 
 
 def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
@@ -906,6 +952,9 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
         return ti
 
     kind = _binary_kind(head)
+    from analyser.ingest.logical.split_tar import is_tar_split_name
+    if is_tar_split_name(name):   # name.tar.0 / .tar.1 / .tar.001: parts of one TAR stream (logical/split_tar.py)
+        return _mk("split", ext)
     split = _split_part(ext, name)
     if split and (kind in _ARCHIVE_SIG_KINDS or (kind is None and looks_binary(head))):
         if not (kind == "rar" and ext[:1] in ("r", "s")):  # old-style RAR volumes are handled by RAR
@@ -921,6 +970,11 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
             ti = _mk(fk, ext)
             ti.ext_mismatch = _mismatch(fk, ext)
             return ti
+    if kind is None and ext in ("ofb", "ofbx", "ofbr") and looks_binary(head):
+        ti = _mk("ofb", ext)   # non-ZIP Oxygen backup: the expander identifies it (encrypted / unknown form)
+        from analyser.ingest.logical.oxygen import identify_blob
+        ti.encrypted = identify_blob(head)["encrypted_guess"]
+        return ti
     mk = _mobile_descriptor_kind(head, name, kind, opener)
     if mk:
         ti = _mk(mk, ext)

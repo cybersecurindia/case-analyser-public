@@ -1,0 +1,14 @@
+{
+  "id": "example-applog-parser",
+  "name": "Example: FictChat app JSON log",
+  "version": "1.0.0",
+  "author": "Case Analyser examples",
+  "description": "Parses the JSON log of the fictional 'FictChat' app (JSON Lines or a JSON array of events): messages become chat records with sender / recipients, logins become login events. Shows how a parser plugin matches files, reads the stream and returns records, communications and text.",
+  "api_version": "1.0",
+  "kind": "parser",
+  "entry": "plugin",
+  "permissions": ["read_items", "write_artifacts"],
+  "match": {"name": ["*applog*.json", "*applog*.jsonl"], "max_size_mb": 64},
+  "settings": {"app_name": "FictChat"},
+  "limits": {"timeout_s": 60, "memory_mb": 512}
+}

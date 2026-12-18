@@ -229,11 +229,38 @@ def h_partition(eid, d, s):
     cap = _v(d, "Capacity")
     removed = cap in ("0", None) and not _v(d, "PartitionStyle")
     name = " ".join(x for x in (man, mod) if x) or "storage device"
+    vols = [x for x in (vbr_serial(_v(d, f"Vbr{i}")) for i in range(4)) if x]
     return ((f"Storage device removed: {name}" if removed else f"Storage device connected: {name}")
-            + (f" (serial {ser})" if ser else ""), "usb",
+            + (f" (serial {ser})" if ser else "") + (f", volume serial {vols[0]['volume_serial']}" if vols else ""),
+            "usb",
             {"manufacturer": man, "model": mod, "serial": ser, "capacity": cap, "bus_type": _v(d, "BusType"),
              "device_id": _v(d, "DeviceId"), "parent_id": _v(d, "ParentId"), "disk_number": _v(d, "DiskNumber"),
-             "removed": removed or None})
+             "removed": removed or None, "volumes": vols or None,
+             "volume_serial": vols[0]["volume_serial"] if vols else None})
+
+
+def vbr_serial(hexstr) -> Optional[dict]:
+    """Partition/Diagnostic 1006 Vbr0..3 (hex of the volume boot record) -> file system + volume serial number."""
+    if not hexstr:
+        return None
+    try:
+        b = bytes.fromhex("".join(str(hexstr).split()))
+    except ValueError:
+        return None
+    if len(b) < 0x70:
+        return None
+    import struct as _st
+    if b[3:11] == b"NTFS    ":
+        fs, sn = "NTFS", _st.unpack_from("<I", b, 0x48)[0]
+    elif b[3:11] == b"EXFAT   ":
+        fs, sn = "exFAT", _st.unpack_from("<I", b, 0x64)[0]
+    elif b[0x52:0x57] == b"FAT32":
+        fs, sn = "FAT32", _st.unpack_from("<I", b, 0x43)[0]
+    elif b[0x36:0x39] == b"FAT":
+        fs, sn = "FAT", _st.unpack_from("<I", b, 0x27)[0]
+    else:
+        return None
+    return {"file_system": fs, "volume_serial": "%04X-%04X" % (sn >> 16, sn & 0xFFFF)}
 
 
 def h_dfum(eid, d, s):
@@ -265,7 +292,8 @@ def h_ps(eid, d, s):
 
 def h_defender(eid, d, s):
     name, path = _v(d, "Threat Name"), _v(d, "Path")
-    act = "Malware detected" if eid == 1116 else "Malware action taken"
+    act = {1116: "Malware detected", 1006: "Malware detected (scan)", 1015: "Suspicious behaviour detected"}.get(
+        eid, "Malware action taken")
     if eid == 1117 and _v(d, "Action Name"):
         act += f" ({_v(d, 'Action Name')})"
     return (f"Defender: {act}: {name or '?'}" + (f" in {path}" if path else ""), "defender",
@@ -290,6 +318,79 @@ def h_kgen(eid, d, s):
     return h_timechange(eid, d, s)
 
 
+# --- os-artifacts: scheduled tasks, WMI persistence, Defender state, RDP client, session reconnects, processes
+TASK_TITLES = {4698: "Scheduled task created", 4699: "Scheduled task deleted", 4700: "Scheduled task enabled",
+               4701: "Scheduled task disabled", 4702: "Scheduled task updated",
+               106: "Scheduled task registered", 140: "Scheduled task updated", 141: "Scheduled task deleted",
+               129: "Scheduled task launched process", 200: "Scheduled task action started",
+               201: "Scheduled task action completed"}
+
+
+def h_task(eid, d, s):
+    name = _v(d, "TaskName")
+    by = _user(d, "Subject") or _v(d, "UserContext", "UserName")
+    cmd = None
+    xml = _v(d, "TaskContent", "TaskContentNew") or ""
+    m = re.search(r"<Command>(.*?)</Command>(?:\s*<Arguments>(.*?)</Arguments>)?", html.unescape(xml), re.S)
+    if m:
+        cmd = " ".join(x for x in (m.group(1), m.group(2)) if x).strip()
+    return (f"{TASK_TITLES[eid]}: {name or '?'}" + (f" → {cmd}" if cmd else "") + (f" (by {by})" if by else ""),
+            "task", {"task": name, "by": by, "command": cmd or _v(d, "ActionName", "Path"),
+                     "result_code": _v(d, "ResultCode"), "instance_id": _v(d, "TaskInstanceId"),
+                     "process_id": _v(d, "ProcessID"), "task_xml": xml[:8000] or None})
+
+
+def h_wmi(eid, d, s):
+    if eid == 5861:
+        cons = _v(d, "CONSUMER")
+        return (f"WMI permanent event consumer registered: {cons or '?'}", "wmi",
+                {"namespace": _v(d, "Namespace"), "ess": _v(d, "ESS"), "consumer": cons,
+                 "possible_cause": (_v(d, "PossibleCause") or "")[:4000] or None})
+    return (f"WMI temporary event subscription: {(_v(d, 'Query') or '?')[:160]}", "wmi",
+            {"namespace": _v(d, "NamespaceName"), "query": _v(d, "Query"), "user": _v(d, "User"),
+             "process_id": _v(d, "processid", "ClientProcessId")})
+
+
+DEFENDER_STATE = {5001: "Real-time protection disabled", 5004: "Real-time protection configuration changed",
+                  5007: "Configuration changed", 5010: "Spyware scanning disabled", 5012: "Virus scanning disabled",
+                  5013: "Tamper protection blocked a change", 1013: "Malware history deleted",
+                  1118: "Remediation failed", 1119: "Remediation critical failure"}
+
+
+def h_defender_state(eid, d, s):
+    old, new = _v(d, "Old Value"), _v(d, "New Value")
+    t = f"Defender: {DEFENDER_STATE[eid]}"
+    if new:
+        t += f": {new[:200]}"
+    return t, "defender", {"old_value": old, "new_value": new, "user": _v(d, "User", "Detection User"),
+                           "threat": _v(d, "Threat Name"), "path": _v(d, "Path")}
+
+
+def h_rdp_client(eid, d, s):
+    v = _v(d, "Value", "ServerName") or (s[0] if s else None)
+    t = "RDP client connecting to" if eid == 1024 else "RDP client multi-transport connection to"
+    return f"{t} {v or '?'} (outgoing)", "rdp_outgoing", {"server": v, "ip": _ip(v)}
+
+
+def h_session(eid, d, s):
+    u = "\\".join(x for x in (_v(d, "AccountDomain"), _v(d, "AccountName")) if x) or None
+    ip = _ip(_v(d, "ClientAddress"))
+    t = "Session reconnected" if eid == 4778 else "Session disconnected"
+    return (f"{t}: {u or '?'}" + (f" from {_v(d, 'ClientName') or ''} {ip or ''}".rstrip() if ip or _v(d, "ClientName")
+                                 else ""), "rdp",
+            {"user": u, "client_name": _v(d, "ClientName"), "ip": ip, "session": _v(d, "SessionName"),
+             "logon_id": _v(d, "LogonID")})
+
+
+def h_process(eid, d, s):
+    img = _v(d, "NewProcessName")
+    cmd = _v(d, "CommandLine")
+    short = re.split(r"[\\/]", img or "?")[-1]
+    return (f"Process created: {short}" + (f" — {cmd[:160]}" if cmd else ""), "process",
+            {"image": img, "command_line": cmd, "user": _user(d, "Subject"), "parent": _v(d, "ParentProcessName"),
+             "pid": _v(d, "NewProcessId"), "parent_pid": _v(d, "ProcessId"), "token_elevation": _v(d, "TokenElevationType")})
+
+
 # (event id, provider substring (lower) or None) -> handler
 CURATED = {
     (4624, "security-auditing"): h_logon, (4625, "security-auditing"): h_failed,
@@ -311,6 +412,15 @@ CURATED = {
     (4103, "powershell"): h_ps, (4104, "powershell"): h_ps,
     (1116, "defender"): h_defender, (1117, "defender"): h_defender,
     (8001, "wlan-autoconfig"): h_wlan, (8003, "wlan-autoconfig"): h_wlan,
+    # --- os-artifacts
+    **{(e, "security-auditing"): h_task for e in (4698, 4699, 4700, 4701, 4702)},
+    **{(e, "taskscheduler"): h_task for e in (106, 140, 141, 129, 200, 201)},
+    (5861, "wmi-activity"): h_wmi, (5860, "wmi-activity"): h_wmi,
+    **{(e, "defender"): h_defender_state for e in DEFENDER_STATE},
+    (1006, "defender"): h_defender, (1015, "defender"): h_defender,
+    (1024, "terminalservices-clientactivexcore"): h_rdp_client, (1102, "terminalservices-clientactivexcore"): h_rdp_client,
+    (4778, "security-auditing"): h_session, (4779, "security-auditing"): h_session,
+    (4688, "security-auditing"): h_process,
 }
 CURATED_IDS = {k[0] for k in CURATED}
 

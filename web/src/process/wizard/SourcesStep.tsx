@@ -1,7 +1,7 @@
 // Evidence sources: ref3 list of sources (pre-scan metrics in each row) + a floating detail card for the selected one.
 import { useEffect, useId, useState } from 'react';
 import {
-  Archive, Disc3, FileText, FolderOpen, FolderPlus, HardDrive, Inbox, LoaderCircle, Mail, Plus, RefreshCw, ScanText, Trash2, TriangleAlert,
+  Archive, Disc3, FileText, FolderOpen, FolderPlus, HardDrive, Inbox, LoaderCircle, Mail, Plus, RefreshCw, ScanText, Smartphone, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { baseName, useDesktop } from '../../lib/desktop';
 import { fmtBytes, fmtDay, fmtNum } from '../../lib/format';
@@ -12,6 +12,7 @@ import { newKey } from '../queue';
 import { IMAGE_FILTER, ImageEvidenceStep, imgApi, isImagePath, newImageDraft, volumeName } from '../../features/images';
 import type { SourceDraft } from './Wizard';
 import DuplicateDialog, { dupSummary } from './DuplicateDialog';
+import { MOBILE_FILTER, MobileChips, MobileDetail, mobileMetrics, mobileProblem, mobileWarning } from './MobileSource';
 
 const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
 const inside = (a: string, b: string) => norm(a).startsWith(norm(b) + '/');
@@ -110,7 +111,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
 
   const patch = (key: string, p: Partial<SourceDraft>) => setSources((l) => l.map((s) => (s.key === key ? { ...s, ...p } : s)));
 
-  const checkDup = (key: string, path: string, kind: 'folder' | 'image') => {
+  const checkDup = (key: string, path: string, kind: 'folder' | 'image' | 'mobile') => {
     if (!cid) return;
     patch(key, { dupChecking: true });
     papi.checkDuplicate(cid, path, kind)
@@ -130,6 +131,47 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
     imgApi.probe(path)
       .then((r) => { setSources((l) => l.map((s) => (s.key === key ? { ...s, scanning: false, path: r.path || s.path, image: { ...(s.image || newImageDraft()), probe: r } } : s))); checkDup(key, r.path || path, 'image'); })
       .catch((e) => patch(key, { scanning: false, scanError: (e as Error).message }));
+  };
+
+  // mobile extraction (file) or iTunes / Huawei backup folder: detected by content (analyser/ingest/file_evidence.py);
+  // a plain folder falls back to the folder pre-scan
+  const runMobile = (key: string, path: string, password?: string, fallbackScan = false) => {
+    patch(key, { scanning: true, scanError: null });
+    papi.mobileProbe(path, password?.trim() ? [password.trim()] : [])
+      .then((r) => {
+        if (r.kind === 'folder' && !r.mobile) {
+          if (fallbackScan) { patch(key, { kind: undefined, mobile: null }); runScan(key, r.path || path); }
+          else patch(key, { scanning: false, mobile: r, scanError: 'This is a folder, not a mobile extraction — add it with “Add evidence folder…”.' });
+          return;
+        }
+        setSources((l) => l.map((s) => (s.key === key ? { ...s, kind: 'mobile', scanning: false, path: r.path || s.path, mobile: r, label: s.label || baseName(r.path || s.path) } : s)));
+        if (r.supported) checkDup(key, r.path || path, 'mobile');
+      })
+      .catch((e) => (fallbackScan ? (patch(key, { kind: undefined }), runScan(key, path)) : patch(key, { scanning: false, scanError: (e as Error).message })));
+  };
+
+  const addMobile = (path: string) => {
+    const p = path.trim().replace(/^"|"$/g, '');
+    if (!p) return;
+    const key = newKey();
+    setSources((l) => [...l, { key, kind: 'mobile', path: p, label: baseName(p), custodian: '', notes: '', scan: null, scanning: true, scanError: null, mobile: null }]);
+    setSel(key);
+    runMobile(key, p);
+  };
+
+  const pickFile = () => (desk.api as unknown as { pick_file?: (t?: string, i?: string, f?: string) => Promise<string | null> } | null)?.pick_file;
+
+  const browseMobile = async () => {
+    const pick = pickFile();
+    if (!pick) return;
+    const p = await pick('Select a mobile extraction (UFDR, CLBX, UFD/UFDX, ADB backup, Oxygen, file-system ZIP/TAR)', undefined, MOBILE_FILTER);
+    if (p) addMobile(p);
+  };
+
+  const browseBackupFolder = async () => {
+    if (!desk.api) return;
+    const p = await desk.api.pick_folder('Select an iTunes / Finder or Huawei / Honor backup folder');
+    if (p) addMobile(p);
   };
 
   const addImage = (path: string) => {
@@ -155,7 +197,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
     const key = newKey();
     setSources((l) => [...l, { key, path: p, label: baseName(p), custodian: '', notes: '', scan: null, scanning: true, scanError: null }]);
     setSel(key);
-    runScan(key, p);
+    runMobile(key, p, undefined, true);   // a file / backup folder becomes a mobile source; other folders are pre-scanned
   };
 
   const browse = async () => {
@@ -167,7 +209,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
 
   const warnings = (s: SourceDraft): string[] => {
     const w: string[] = [];
-    if (sources.some((o) => o.key !== s.key && norm(o.path) === norm(s.path))) w.push(s.kind === 'image' ? 'This image was added twice.' : 'This folder was added twice.');
+    if (sources.some((o) => o.key !== s.key && norm(o.path) === norm(s.path))) w.push(s.kind === 'image' ? 'This image was added twice.' : s.kind === 'mobile' ? 'This extraction was added twice.' : 'This folder was added twice.');
     const parent = sources.find((o) => o.key !== s.key && inside(s.path, o.path));
     if (parent) w.push(`This folder is inside “${parent.label || parent.path}” — its files would be processed twice.`);
     const ev = existing.find((e) => norm(e.source_root) === norm(s.path));
@@ -177,7 +219,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
   };
 
   const totals = sources.reduce((a, s) => ({
-    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || 0), containers: a.containers + (s.scan?.containers.total || 0),
+    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || s.mobile?.size || 0), containers: a.containers + (s.scan?.containers.total || 0),
     mail: a.mail + (s.scan?.containers.mail_stores || 0),
   }), { files: 0, bytes: 0, containers: 0, mail: 0 });
   const cur = sources.find((s) => s.key === sel) || null;
@@ -187,9 +229,13 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
     <form className="pp-addsrc" onSubmit={(e) => { e.preventDefault(); add(typed); setTyped(''); }}>
       {desk.api && <Button variant="primary" leadingIcon={<FolderPlus size={16} />} onClick={browse}>Add evidence folder…</Button>}
       {desk.api && <Button variant="secondary" leadingIcon={<Disc3 size={16} />} onClick={browseImage}>Add disk image…</Button>}
-      <label className="ui-sr-only" htmlFor={pathId}>Evidence folder or disk image path</label>
+      {desk.api && <Button variant="secondary" leadingIcon={<Smartphone size={16} />} onClick={browseMobile}
+        title="UFDR, CLBX, UFD/UFDX, Android ADB backup, Oxygen backup, file-system ZIP/TAR — detected by content">Add mobile extraction…</Button>}
+      {desk.api && <Button variant="ghost" leadingIcon={<FolderOpen size={16} />} onClick={browseBackupFolder}
+        title="iTunes / Finder backup folder (with Manifest.plist) or Huawei / Honor backup folder (with info.xml)">Backup folder…</Button>}
+      <label className="ui-sr-only" htmlFor={pathId}>Evidence folder, disk image or mobile extraction path</label>
       <TextInput id={pathId} mono className="pp-grow" value={typed} onChange={(e) => setTyped(e.target.value)}
-        placeholder={desk.api ? 'or type / paste a folder or image path' : 'Folder or disk image (E01, dd, VMDK…) on the processing machine, e.g. D:\\Exports\\Laptop'} />
+        placeholder={desk.api ? 'or type / paste a folder, image or mobile extraction path' : 'Folder, disk image (E01, dd, VMDK…) or mobile extraction (UFDR, CLBX, .ab…) on the processing machine, e.g. D:\\Exports\\Laptop'} />
       <Button type="submit" variant={desk.api ? 'secondary' : 'primary'} leadingIcon={<Plus size={15} />} disabled={!typed.trim()}>Add</Button>
       {!desk.api && <Button variant="secondary" leadingIcon={<Disc3 size={15} />} disabled={!typed.trim()} onClick={() => { addImage(typed); setTyped(''); }}
         title="Add the typed path as a forensic disk image (E01/Ex01/S01, dd/raw/001, VMDK, VHD/VHDX, QCOW2)">Add as disk image</Button>}
@@ -209,8 +255,13 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
       <Card padding="lg">
         {addBar}
         <EmptyState variant="card" icon={<HardDrive size={22} />} title="No evidence sources yet"
-          description="Typical sources: a laptop or USB export, a mailbox export, a logical phone extraction, or a forensic disk image (E01, dd, VMDK, VHDX). Add one source per device or custodian."
-          actions={desk.api ? <><Button variant="secondary" leadingIcon={<FolderOpen size={15} />} onClick={browse}>Browse for a folder…</Button><Button variant="secondary" leadingIcon={<Disc3 size={15} />} onClick={browseImage}>Browse for a disk image…</Button></> : undefined} />
+          description="Typical sources: a laptop or USB export, a mailbox export, a forensic disk image (E01, dd, VMDK, VHDX) or a mobile extraction (Cellebrite UFDR, CLBX, UFD/UFDX, iTunes/Finder backup, Android ADB backup, Oxygen backup, file-system ZIP/TAR). Add one source per device or custodian."
+          actions={desk.api ? <>
+            <Button variant="secondary" leadingIcon={<FolderOpen size={15} />} onClick={browse}>Browse for a folder…</Button>
+            <Button variant="secondary" leadingIcon={<Disc3 size={15} />} onClick={browseImage}>Browse for a disk image…</Button>
+            <Button variant="secondary" leadingIcon={<Smartphone size={15} />} onClick={browseMobile}>Browse for a mobile backup…</Button>
+            <Button variant="ghost" leadingIcon={<FolderOpen size={15} />} onClick={browseBackupFolder}>iTunes / Huawei backup folder…</Button>
+          </> : undefined} />
       </Card>
     );
   }
@@ -232,6 +283,27 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
           {sources.map((s, i) => {
             const w = warnings(s);
             const sc = s.scan;
+            if (s.kind === 'mobile') {
+              const mp = s.mobile;
+              const bad = mobileProblem(mp);
+              const mw = mobileWarning(mp, s.mobilePassword);
+              return (
+                <ListRow key={s.key} selected={s.key === sel} onClick={() => setSel(s.key)}
+                  leading={<span className="pp-ordinal ui-tnum" aria-label={`Source ${i + 1}`}>{i + 1}</span>}
+                  title={s.label || baseName(s.path)}
+                  badge={s.scanning ? <Badge tone="neutral" size="sm" variant="soft" icon={<LoaderCircle size={11} className="pp-spin" />}>Reading extraction</Badge>
+                    : s.scanError ? <Badge tone="alert" size="sm">Unreadable</Badge>
+                      : bad ? <Badge tone="alert" size="sm" icon={<Smartphone size={11} />}>Not supported</Badge>
+                        : <Badge tone="lavender" size="sm" icon={<Smartphone size={11} />}>{mp?.mobile ? 'Mobile' : 'File'}</Badge>}
+                  metrics={mobileMetrics(mp)}
+                  secondary={<span className="ui-mono pp-path" title={s.path}>{s.path}</span>}
+                  tertiary={mp ? <MobileChips p={mp} /> : s.scanError ? <span className="pp-alerttext">{s.scanError}</span> : <span className="ui-muted">Reading the extraction…</span>}
+                  status={s.custodian ? s.custodian : undefined}
+                  warning={bad ? { text: bad, tone: 'alert' } : w.length ? { text: w.length > 1 ? `${w.length} warnings · ${w[0]}` : w[0], tone: 'warn' }
+                    : mw ? { text: mw, tone: 'warn' } : undefined}
+                />
+              );
+            }
             if (s.kind === 'image') {
               const pr = s.image?.probe;
               const vols = pr ? pr.volumes.filter((v) => v.scheme !== 'vss') : [];
@@ -289,7 +361,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
           title={cur.label || baseName(cur.path)}
           subtitle={<span className="ui-mono pp-break">{cur.path}</span>}
           action={<>
-            <IconButton label={cur.kind === 'image' ? 'Read image again' : 'Scan again'} variant="soft" icon={<RefreshCw size={16} />} onClick={() => (cur.kind === 'image' ? runProbe(cur.key, cur.path) : runScan(cur.key, cur.path))} disabled={cur.scanning} />
+            <IconButton label={cur.kind === 'image' ? 'Read image again' : cur.kind === 'mobile' ? 'Read extraction again' : 'Scan again'} variant="soft" icon={<RefreshCw size={16} />} onClick={() => (cur.kind === 'image' ? runProbe(cur.key, cur.path) : cur.kind === 'mobile' ? runMobile(cur.key, cur.path, cur.mobilePassword) : runScan(cur.key, cur.path))} disabled={cur.scanning} />
             <IconButton label="Remove source" variant="soft" icon={<Trash2 size={16} />} onClick={() => setSources((l) => l.filter((x) => x.key !== cur.key))} />
           </>}>
           <div className="pp-form">
@@ -318,7 +390,10 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
             </div>
           )}
           <hr className="ui-dashed-rule" />
-          {cur.kind === 'image' ? (
+          {cur.kind === 'mobile' ? (
+            <MobileDetail p={cur.mobile} probing={cur.scanning} error={cur.scanError} password={cur.mobilePassword || ''}
+              onPassword={(v) => patch(cur.key, { mobilePassword: v })} onCheck={() => runMobile(cur.key, cur.path, cur.mobilePassword)} />
+          ) : cur.kind === 'image' ? (
             <ImageEvidenceStep draft={cur.image || newImageDraft()} onChange={(d) => patch(cur.key, { image: d })}
               probing={cur.scanning} error={cur.scanError} onReprobe={() => runProbe(cur.key, cur.path)} />
           ) : cur.scanning ? (

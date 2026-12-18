@@ -15,10 +15,11 @@ import QueryHelp from '../components/QueryHelp';
 import { Avatar, Badge, IconButton, IconRail, SearchField, Tooltip, type RailItem } from '../ui';
 import { ALL_VIEWS, useHistoryNav, viewDef } from './menus';
 import { useShell } from './shell';
+import { useAppFinderNew } from '../features/appfinder/api';
 
 /** Views on the rail, in rail order (DESIGN.md); the rest sit behind "More views". */
 export const RAIL_VIEWS = ['overview', 'analyse', 'tree', 'pictures', 'review', 'findings', 'key-evidence', 'conversations', 'entities', 'connections', 'communications', 'timeline', 'keywords', 'locations', 'hashsets', 'reports'];
-export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'devices', 'socials', 'intel', 'watchlists', 'faces', 'tar', 'search-terms', 'automation', 'templates', 'portable', 'diary', 'qa', 'signing', 'evidence', 'audit', 'persons', 'colocation', 'tag-stats', 'key-evidence'];
+export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'devices', 'socials', 'intel', 'watchlists', 'faces', 'tar', 'search-terms', 'automation', 'templates', 'portable', 'diary', 'qa', 'signing', 'evidence', 'audit', 'persons', 'colocation', 'tag-stats', 'key-evidence', 'app-finder', 'threat', 'raw-search', 'plugins', 'provenance', 'super-timeline'];
 
 const railLabel = (to: string) => {
   const v = viewDef(to);
@@ -46,6 +47,7 @@ export function CaseRail({ cid, view }: { cid: string; view: string }) {
   const shell = useShell();
   const ctx = useContextMenu();
   const counts = useRailCounts(cid);
+  const afNew = useAppFinderNew(cid).data ?? 0;   // new "Possible app data" candidates (features/appfinder)
   const go = (to: string) => nav(`/cases/${encodeURIComponent(cid)}/${to}`);
   const items: RailItem[] = RAIL_VIEWS.map((to) => {
     const v = viewDef(to)!;
@@ -54,7 +56,7 @@ export function CaseRail({ cid, view }: { cid: string; view: string }) {
   items.push({ id: 'more', icon: <Ellipsis />, label: 'More views' });
   const moreMenu = (): MenuItem[] => MORE_VIEWS.map((to) => {
     const v = viewDef(to)!;
-    return { label: v.label, icon: <v.icon size={14} />, shortcut: v.shortcut, checked: view === to, onClick: () => go(to) };
+    return { label: to === 'app-finder' && afNew ? <>{v.label} <Badge size="sm" tone="info" variant="soft" aria-label={`${afNew} new`}>{fmtNum(afNew)}</Badge></> : v.label, icon: <v.icon size={14} />, shortcut: v.shortcut, checked: view === to, onClick: () => go(to) };
   });
   const active = RAIL_VIEWS.includes(view) ? view : MORE_VIEWS.includes(view) ? 'more' : undefined;
   return (

@@ -35,6 +35,8 @@ import { TranslationPanel, TranslateTabIcon } from '../features/translate';
 import { TranscriptPanel, mediaKind } from '../features/transcripts';
 import { HexRowBytes, HexTemplatePanel, type HexHighlight } from '../features/hextemplates';
 import { StarButton } from '../features/keyevidence';
+import { AppFinderItemNote, looksSqlite } from '../features/appfinder/widgets';
+import { ThreatItemSection } from '../features/threat/ItemSection';
 import './DetailPane.css';
 
 type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'fs' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation' | 'translation' | 'transcript';
@@ -313,6 +315,7 @@ function Metadata({ d, cid }: { d: Detail; cid?: string }) {
   return (
     <div className="ax-pad">
       <Section title="Item"><KV rows={rows} /></Section>
+      {cid && !d.is_dir && <ThreatItemSection cid={cid} itemId={d.id} />}
       {d.email && <Section title="Email headers"><KV mono rows={flatten(d.email).map(([k, v]) => [k, <span className="ui-mono ax-break">{v}</span>])} /></Section>}
       <Section title="Extracted metadata">
         {meta.length ? <KV rows={meta.map(([k, v]) => [<span className="ui-mono">{k}</span>, <span className="ax-break">{v}</span>])} /> : <div className="ax-muted ax-note">No embedded metadata.</div>}
@@ -480,6 +483,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
     ...(hasThread && onFilter ? [{ id: 'thread', label: 'Show thread in results', icon: <Mail size={15} />, onSelect: () => onFilter({ thread_id: d.email!.thread_id! }) }] : []),
     { id: 'tree', label: 'Show in File Tree', icon: <FolderTree size={15} />, onSelect: () => nav(`/cases/${encodeURIComponent(cid)}/tree?node=${d.parent_id ?? d.id}&item=${d.id}`) },
     { id: 'graph', label: 'Show connections', icon: <GitBranch size={15} />, onSelect: () => nav(`/cases/${encodeURIComponent(cid)}/connections?item=${d.id}`) },
+    ...(!d.is_dir ? [{ id: 'provenance', label: 'File provenance (how it got here)', icon: <GitBranch size={15} />, onSelect: () => nav(`/cases/${encodeURIComponent(cid)}/provenance?item=${d.id}`) }] : []),
     ...(!d.is_dir ? [{ id: 'translate', label: 'Translate (machine)', icon: <TranslateTabIcon />, onSelect: () => { setTab('translation'); setTrAuto(true); } }] : []),
     { type: 'separator' },
     { id: 'c-name', label: 'Copy name', icon: <Copy size={15} />, onSelect: () => { copy('Name', d.name); } },
@@ -534,6 +538,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
             ))}
           </div>
         )}
+        <AppFinderItemNote cid={cid} itemId={d.id} enabled={!d.is_dir && looksSqlite(d)} />
         {!popout && <ShortcutStrip cid={cid} item={d} />}
         <div className="dp-actions ax-dp__actions">
           <span className="ax-bookmark"><BookmarkButton caseId={cid} target={itemTarget} defaultTitle={title} /></span>

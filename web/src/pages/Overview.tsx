@@ -24,6 +24,7 @@ import { useWorkbench } from '../examine/workbench';
 import './Overview.css';
 import { RecoveryCounts, type RecoverySummary } from '../features/images/recovery';
 import { TagsOverviewCard } from '../features/tagkeys';
+import { AppFinderOverviewCard } from '../features/appfinder/widgets';
 
 const ENTITY_LABEL: Record<string, string> = { email: 'E-mail', phone: 'Phone', url: 'URL', domain: 'Domain', ip: 'IP', iban: 'IBAN', card: 'Card', btc: 'BTC', eth: 'ETH', person: 'Person' };
 const FINANCIAL = new Set(['iban', 'card', 'btc', 'eth']);
@@ -729,6 +730,7 @@ export default function Overview() {
         <div className="ov-side">
           <ThisCase o={o} cid={cid} />
           <div className="ov-ins"><InsightsCard insights={o.insights} cid={cid} /></div>
+          <AppFinderOverviewCard cid={cid} />{/* features/appfinder: only when new candidates exist */}
         </div>
         <div className="ov-main">
           <div className="ov-row ov-row--a">{rowA}</div>

@@ -38,6 +38,8 @@ DEFAULTS = {
     "volumes": None,                     # ids of the volumes to process ('p1', 'vss2' ...); None = all
     # mobile extractions (analyser/extract/parsers/mobile)
     "mobile_apps": None,        # selective decoding: names of the mobile app decoders to run; None = all decoders
+    "include_secrets": False,   # keychain exports: store secret values in artifacts (default: masked + SHA-256);
+                                # audited via the options in the ingest.start entry (logical/vendor_dumps.py)
     # finalise-step features (read from the stored evidence options by their ingest hooks)
     "transcribe": False,        # offline speech-to-text of audio/video (analyser/features/transcripts.py)
     "translate": False,         # offline machine translation of foreign-language text (analyser/features/translations.py)
@@ -51,8 +53,9 @@ STORE_NATIVES_PROFILES = ("all", "user", "none")
 ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "iso", "arj", "lzh", "wim",
                  "dmg", "xar", "cpio", "ar", "rpm", "z", "split", "ufdr"}
 ARCHIVE_KINDS |= {"ad1", "ewf_logical"}   # logical evidence containers (analyser/ingest/logical/)
-MOBILE_CONTAINER_KINDS = {"clbx", "ufd", "itunes_backup", "itunes_manifest", "adb_backup"}
+MOBILE_CONTAINER_KINDS = {"clbx", "ufd", "itunes_backup", "itunes_manifest", "adb_backup", "oxygen_backup"}
 ARCHIVE_KINDS |= MOBILE_CONTAINER_KINDS   # mobile extraction containers
+ARCHIVE_KINDS |= {"keychain"}   # iOS keychain exports: credential artifacts only, never text-indexed (vendor_dumps.py)
 STORE_KINDS = {"mbox", "pst", "olm", "dbx", "oe4", "nsf", "edb", "groupwise", "foxmail"}  # + mail agent stores
 # Containers whose children are attachments/embedded objects of a document.
 DOC_CONTAINER_KINDS = {"eml", "msg", "office", "tnef", "p7m"}
@@ -89,7 +92,7 @@ def normalise_options(options: dict | None) -> dict:
         o["image_profile"] = "user_first"
     if o.get("store_natives_profile") not in STORE_NATIVES_PROFILES:
         o["store_natives_profile"] = "user"
-    for k in ("hash_system_files", "verify_image", "include_vss"):
+    for k in ("hash_system_files", "verify_image", "include_vss", "include_secrets"):
         o[k] = bool(o.get(k))
     v = o.get("volumes")
     if isinstance(v, str):

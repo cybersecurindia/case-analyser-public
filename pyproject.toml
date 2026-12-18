@@ -7,3 +7,6 @@ requires-python = ">=3.11"
 pythonpath = ["."]
 testpaths = ["tests"]
 norecursedirs = ["tests/corpus", ".*", "node_modules"]
+# keep temp folders only for failed tests, and only for the last run (large synthetic images otherwise fill the disk)
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed"
