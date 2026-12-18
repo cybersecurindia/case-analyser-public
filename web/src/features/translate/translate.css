@@ -1,0 +1,54 @@
+/* Offline machine translation (detail-pane tab, chat bubbles). Tokens only. */
+.tr-panel { display: flex; flex-direction: column; gap: calc(12px * var(--dz-s1, 1)); min-width: 0;
+  padding: calc(16px * var(--dz-s2, 1)) calc(22px * var(--dz-s2, 1)) calc(28px * var(--dz-s2, 1)); }
+
+.tr-disclaimer { display: flex; align-items: flex-start; gap: 8px; padding: 9px 12px; border-radius: var(--r-sm, 10px);
+  background: var(--orange-soft); color: var(--ink); font-size: 12.5px; line-height: 1.45; }
+.tr-disclaimer > svg { flex: none; margin-top: 2px; color: var(--orange-text); }
+.tr-disclaimer.is-compact { padding: 5px 9px; font-size: 11.5px; }
+
+.tr-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-toolbar__sp { flex: 1; }
+.tr-toolbar__lang { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.tr-link { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); text-decoration: none; }
+.tr-link:hover { color: var(--ink); text-decoration: underline; }
+
+.tr-jobbar { display: flex; align-items: center; gap: 10px; }
+.tr-jobbar > :first-child { flex: 1; min-width: 0; }
+.tr-error { color: var(--red-text); font-size: 12.5px; }
+
+.tr-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink-2); }
+.tr-meta__langs { display: inline-flex; align-items: center; gap: 4px; }
+.tr-lang { font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+
+.tr-aligned { display: flex; flex-direction: column; border-radius: var(--r-sm, 10px); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.tr-aligned__head, .tr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tr-aligned__head { background: var(--fill); font-size: 11.5px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.tr-aligned__head > span { padding: 7px 12px; }
+.tr-pair { border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.5; transition: background-color .12s; }
+.tr-pair > div { padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
+.tr-pair__src { border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.tr-pair.is-hover { background: var(--lavender-soft); }
+.tr-pair.is-hover .tr-pair__src { box-shadow: inset 3px 0 0 var(--lavender-strong, var(--lavender)); }
+.tr-pair.is-hover .tr-pair__tgt { box-shadow: inset 3px 0 0 var(--lavender-strong, var(--lavender)); }
+.tr-pair.is-copied .tr-pair__tgt, .tr-pair.is-missing .tr-pair__tgt { font-style: italic; }
+.tr-pair__via { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .tr-pair { transition: none; } }
+
+.tr-setup { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm, 10px); background: var(--fill); }
+.tr-setup p { margin: 0; color: var(--ink-2); }
+.tr-models { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tr-models li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.tr-models__name { flex: 1; min-width: 0; }
+
+.tr-chat { display: flex; flex-direction: column; gap: 8px; }
+.tr-bubble { max-width: 92%; padding: 8px 12px; border-radius: 14px; background: var(--card-nested, var(--fill)); box-shadow: inset 0 0 0 1px var(--line); }
+.tr-bubble__head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.tr-bubble__text { font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.tr-under { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line-strong, var(--line));
+  font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tr-under > svg { flex: none; margin-top: 3px; color: var(--lavender-text); }
+.tr-under > span:nth-child(2) { flex: 1; min-width: 0; }
+.tr-under__tag { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--lavender-text); border-radius: 4px;
+  padding: 0 4px; box-shadow: inset 0 0 0 1px var(--lavender); }

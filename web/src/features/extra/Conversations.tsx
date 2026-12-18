@@ -9,6 +9,7 @@ import { fmtNum } from '../../lib/format';
 import { xapi, type Conversation } from './api';
 import { ChatView } from './ChatView';
 import { PageHeader, PlatformIcon, fmtRange, platformInfo, useTz } from './shared';
+import { XlsxButton } from '../exports';
 
 /** Conversation keys arrive percent-encoded from the server ("421%3ADoc"); the app works with the decoded form. */
 export function decodeKey(k: string | undefined | null): string {
@@ -75,6 +76,11 @@ export function ConversationsPage() {
       <PageHeader
         title="Conversations"
         subtitle={list.data ? `${fmtNum(totalMsgs)} chat messages in ${fmtNum(list.data.total)} ${list.data.total === 1 ? 'conversation' : 'conversations'}${dq ? ` matching “${dq}”` : ''} · parsed from chat exports and phone databases` : 'Chat messages grouped by source and chat'}
+        actions={<>
+          {conv && <XlsxButton cid={cid} kind="conversations" variant="ghost" label="This chat to Excel" params={{ keys: [conv.key] }} title="Every message of this conversation to Excel (time, sender, direction, text, attachments, artifact ID, locator)" />}
+          <XlsxButton cid={cid} kind="conversations" variant="secondary" label={dq || custodian || platform ? `Excel (${fmtNum(items.length)} shown)` : 'Excel — all chats'} disabled={!items.length}
+            params={dq || custodian || platform ? { keys: items.map((c) => c.key) } : {}} title="One sheet per conversation plus an index sheet with participants, counts and source SHA-256" />
+        </>}
       />
       <div className="xa-conv">
         <Card padding="none" className="xa-conv__list" aria-label="Conversation list">

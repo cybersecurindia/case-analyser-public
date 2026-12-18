@@ -20,6 +20,7 @@ import type { BookmarkTarget } from '../features';
 import { CategoryIcon, CategoryTile } from './CategoryIcon';
 import TagPicker from './TagPicker';
 import { statusBadge, type HashHit } from './ResultsTable';
+import { DeepItemBadge } from '../features/speed';
 import { useToast } from './ui';
 import { copyText } from '../lib/clipboard';
 import { useDesktop } from '../lib/desktop';
@@ -27,11 +28,14 @@ import { saveNativeAs } from '../lib/files';
 import { copyItem, openItemWindow, useEntityMenu, useItemMenu } from '../examine/itemMenu';
 import { useContextMenu } from './Menu';
 import { NativeViewer } from '../features/viewer';
-import { FileSystemTab, useEvidenceImage, useItemFs } from '../features/images';
+import { FileSystemTab, SignatureValue, useEvidenceImage, useItemFs } from '../features/images';
 import { TimeBasisMark } from '../features/tz';
+import { TranslationPanel, TranslateTabIcon } from '../features/translate';
+import { TranscriptPanel, mediaKind } from '../features/transcripts';
+import { HexRowBytes, HexTemplatePanel, type HexHighlight } from '../features/hextemplates';
 import './DetailPane.css';
 
-type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'fs' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation';
+type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'fs' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation' | 'translation' | 'transcript';
 type Detail = ItemDetail & { finding_count?: number; hash_hits?: HashHit[] };
 
 export interface DetailPaneProps {
@@ -158,12 +162,15 @@ function HexView({ cid, id }: { cid: string; id: number }) {
   const { data, isLoading, error } = useQuery({ queryKey: qk.sub(cid, 'item', id, 'hex', offset), queryFn: () => api.hex(cid, id, offset, LEN), placeholderData: (p) => p });
   const [range, setRange] = useState<{ a: number; b: number } | null>(null); // global row indexes (16 bytes each)
   const drag = useRef<number | null>(null);
-  useEffect(() => { setRange(null); setOffset(0); }, [id]);
+  const [tplOpen, setTplOpen] = useState(false); // data-structure template panel (features/hextemplates)
+  const [tplHl, setTplHl] = useState<HexHighlight | null>(null);
+  useEffect(() => { setRange(null); setOffset(0); setTplHl(null); }, [id]);
+  useEffect(() => { if (tplHl && (tplHl.start < offset || tplHl.start >= offset + LEN)) setOffset(Math.floor(tplHl.start / LEN) * LEN); }, [tplHl]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const up = () => { drag.current = null; }; window.addEventListener('mouseup', up); return () => window.removeEventListener('mouseup', up); }, []);
   const rows = useMemo(() => {
     if (!data) return [];
     const bin = atob(data.data_b64 || '');
-    const out: { row: number; off: string; hex: string; asc: string }[] = [];
+    const out: { row: number; off: string; hex: string; asc: string; bytes: number[] }[] = [];
     for (let i = 0; i < bin.length; i += 16) {
       const chunk = bin.slice(i, i + 16);
       const hex = Array.from(chunk, (c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
@@ -172,6 +179,7 @@ function HexView({ cid, id }: { cid: string; id: number }) {
         off: (data.offset + i).toString(16).padStart(8, '0'),
         hex: (hex.slice(0, 8).join(' ') + '  ' + hex.slice(8).join(' ')).padEnd(49, ' '),
         asc: Array.from(chunk, (c) => { const n = c.charCodeAt(0); return n >= 32 && n < 127 ? c : '.'; }).join(''),
+        bytes: Array.from(chunk, (c) => c.charCodeAt(0)),
       });
     }
     return out;
@@ -195,7 +203,9 @@ function HexView({ cid, id }: { cid: string; id: number }) {
         <span className="ui-tnum">Page {page} / {pages}</span>
         <IconButton glyph="next" size="sm" variant="ghost" disabled={page >= pages} onClick={() => setOffset(offset + LEN)} label="Next page" />
         <span className="ax-muted ax-push ui-tnum">{fmtNum(data.total)} bytes</span>
+        <Button size="sm" variant={tplOpen ? 'secondary' : 'ghost'} aria-pressed={tplOpen} onClick={() => { setTplOpen(!tplOpen); setTplHl(null); }}>Templates</Button>
       </div>
+      {tplOpen && <HexTemplatePanel cid={cid} itemId={id} defaultOffset={range ? selStart : offset} onHighlight={setTplHl} onClose={() => setTplOpen(false)} />}
       {range && hexTarget ? (
         <div className="ax-hexsel" role="status">
           <span className="ui-tnum"><b>0x{selStart.toString(16).padStart(8, '0')}</b> – 0x{(selStart + selLen - 1).toString(16).padStart(8, '0')} · {fmtNum(selLen)} bytes{selLen >= MAX_HEX_EXCERPT ? ' (1 MiB max)' : ''}</span>
@@ -210,7 +220,10 @@ function HexView({ cid, id }: { cid: string; id: number }) {
             <div key={r.off} role="row" aria-selected={!!range && r.row >= lo && r.row <= hi} className={cx('ax-hexrow', range && r.row >= lo && r.row <= hi && 'is-sel')}
               onMouseDown={(e) => { if (e.button !== 0) return; e.preventDefault(); drag.current = e.shiftKey && range ? range.a : r.row; pick(r.row, e.shiftKey); }}
               onMouseEnter={() => { if (drag.current != null) setRange({ a: drag.current, b: r.row }); }}>
-              <span className="ax-hexrow__off">{r.off}</span><span>{r.hex}</span><span className="ax-hexrow__asc">{r.asc}</span>
+              <span className="ax-hexrow__off">{r.off}</span>
+              {tplHl && tplHl.start < r.row * 16 + 16 && tplHl.start + tplHl.len > r.row * 16
+                ? <HexRowBytes bytes={r.bytes} base={r.row * 16} hl={tplHl} />
+                : <><span>{r.hex}</span><span className="ax-hexrow__asc">{r.asc}</span></>}
             </div>
           ))}
         </div>
@@ -263,11 +276,12 @@ function Section({ title, extra, children }: { title: ReactNode; extra?: ReactNo
     </section>
   );
 }
-function Metadata({ d }: { d: Detail }) {
+function Metadata({ d, cid }: { d: Detail; cid?: string }) {
   useTzDisplay();
   const rows: [ReactNode, ReactNode][] = [
     ['Item ID', <span className="ui-tnum">{d.id}</span>], ['Name', d.name], ['Virtual path', <span className="ui-mono ax-break">{d.vpath}</span>], ['Category', d.category], ['MIME', d.mime || '—'],
     ['Extension', <>{d.ext || '—'}{d.ext_mismatch && <> <Badge tone="warn" variant="soft" size="sm">extension mismatch</Badge></>}</>],
+    ...(!d.is_dir && cid ? [['Signature', <SignatureValue key="sig" cid={cid} itemId={d.id} />] as [string, JSX.Element]] : []),
     ['Size', d.size != null ? `${fmtBytes(d.size)} (${fmtNum(d.size)} bytes)` : '—'],
     ['Document date', <>{fmtDate(d.doc_time)}{d.doc_time && <TimeBasisMark info={d.meta} />}</>], ['Modified', fmtDate(d.mtime)], ['Created', fmtDate(d.ctime)], ['Accessed', fmtDate(d.atime)],
     ['Custodian', d.custodian || '—'], ['Evidence', `#${d.evidence_id}`],
@@ -291,7 +305,7 @@ function Metadata({ d }: { d: Detail }) {
   } else if (m.ocr_unavailable) {
     rows.push(['OCR', <Badge tone="warn" variant="soft" size="sm" caps={false}>Scanned — no OCR engine installed, text not searchable</Badge>]);
   } else if (m.ocr_skipped) {
-    rows.push(['OCR', <Badge tone="neutral" variant="soft" size="sm" caps={false}>Scanned — OCR was disabled for this ingest</Badge>]);
+    rows.push(['OCR', <Badge tone="neutral" variant="soft" size="sm" caps={false}>Scanned — OCR was disabled for this ingest (or is pending in phase 2 of two-phase processing)</Badge>]);
   }
   const meta = flatten(Object.fromEntries(Object.entries(m).filter(([k]) => k !== 'ocr')));
   return (
@@ -409,6 +423,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
   const toast = useToast();
   const copy = async (label: string, v: string) => { if (await copyText(v)) toast('info', `${label} copied`, v.length > 90 ? `${v.slice(0, 90)}…` : v); else toast('error', 'Clipboard unavailable'); };
   const [tab, setTab] = useState<Tab>('preview');
+  const [trAuto, setTrAuto] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const { data: raw, isLoading, error } = useQuery({ queryKey: qk.sub(cid, 'item', itemId), queryFn: () => api.item(cid, itemId!), enabled: itemId != null });
   const d = raw as Detail | undefined;
@@ -449,6 +464,8 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
     { id: 'findings', label: 'Findings', count: d.finding_count || undefined },
     ...(hasThread ? [{ id: 'thread', label: 'Thread', count: d.email!.thread_count || undefined }] : []),
     ...(isChat ? [{ id: 'conversation', label: 'Conversation' }] : []),
+    ...(isChat || (!!d.lang && d.lang !== 'en') || tab === 'translation' ? [{ id: 'translation', label: 'Translation' }] : []),
+    ...(mediaKind(d) ? [{ id: 'transcript', label: 'Transcript' }] : []),
   ];
   const active: Tab = tabs.some((t) => t.id === tab) ? tab : 'preview';
   const parent = d.ancestors[d.ancestors.length - 1];
@@ -461,6 +478,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
     ...(hasThread && onFilter ? [{ id: 'thread', label: 'Show thread in results', icon: <Mail size={15} />, onSelect: () => onFilter({ thread_id: d.email!.thread_id! }) }] : []),
     { id: 'tree', label: 'Show in File Tree', icon: <FolderTree size={15} />, onSelect: () => nav(`/cases/${encodeURIComponent(cid)}/tree?node=${d.parent_id ?? d.id}&item=${d.id}`) },
     { id: 'graph', label: 'Show connections', icon: <GitBranch size={15} />, onSelect: () => nav(`/cases/${encodeURIComponent(cid)}/connections?item=${d.id}`) },
+    ...(!d.is_dir ? [{ id: 'translate', label: 'Translate (machine)', icon: <TranslateTabIcon />, onSelect: () => { setTab('translation'); setTrAuto(true); } }] : []),
     { type: 'separator' },
     { id: 'c-name', label: 'Copy name', icon: <Copy size={15} />, onSelect: () => { copy('Name', d.name); } },
     { id: 'c-path', label: 'Copy path', onSelect: () => { copy('Path', displayPath(d.vpath)); } },
@@ -500,6 +518,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
           {d.ext_mismatch && <Badge tone="warn" variant="soft" size="sm">Ext mismatch</Badge>}
           {d.is_duplicate && <Badge tone="neutral" variant="outline" size="sm">Duplicate</Badge>}
           {!!d.finding_count && <FindingBadge count={d.finding_count} />}
+          <DeepItemBadge cid={cid} iid={d.id} />
           {!!d.hash_hits?.length && <HashBadge hits={d.hash_hits} />}
           <span className="ax-dp__fact ui-tnum">{fmtBytes(d.size)}</span>
           <span className="ax-dp__fact ui-tnum">{fmtDate(d.email?.sent_at ?? d.doc_time ?? d.mtime)}</span>
@@ -530,7 +549,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
         {active === 'preview' && <Preview cid={cid} d={d} q={q} onSelect={onSelect} />}
         {active === 'text' && <HighlightedText cid={cid} id={d.id} q={q} />}
         {active === 'hex' && (d.is_dir ? <EmptyState size="sm" title="Folders have no content" /> : <HexView cid={cid} id={d.id} />)}
-        {active === 'meta' && <Metadata d={d} />}
+        {active === 'meta' && <Metadata d={d} cid={cid} />}
         {active === 'fs' && <FileSystemTab cid={cid} itemId={d.id} item={d} onSelect={onSelect} />}
         {active === 'family' && <Family d={d} onSelect={onSelect} onOpenContainer={onOpenContainer} onFilter={onFilter} />}
         {active === 'entities' && <EntitiesTab d={d} onFilter={onFilter} />}
@@ -538,6 +557,8 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
         {active === 'findings' && <FeatureSlot empty="No findings include this item yet. Use Bookmark to add it to the case findings."><ItemFindingsPanel caseId={cid} itemId={d.id} /></FeatureSlot>}
         {active === 'thread' && <FeatureSlot empty="Thread view is not available."><ThreadPanel caseId={cid} itemId={d.id} /></FeatureSlot>}
         {active === 'conversation' && <FeatureSlot empty="Conversation view is not available."><ConversationPanel caseId={cid} itemId={d.id} /></FeatureSlot>}
+        {active === 'translation' && <TranslationPanel caseId={cid} itemId={d.id} autoStart={trAuto} onAutoStarted={() => setTrAuto(false)} />}
+        {active === 'transcript' && <TranscriptPanel caseId={cid} itemId={d.id} q={q} media={mediaKind(d)} name={d.name} />}
       </div>
     </div>
   );

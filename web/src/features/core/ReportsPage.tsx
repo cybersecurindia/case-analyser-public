@@ -24,7 +24,7 @@ const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Wor
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
 /** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
-type Include = ReportInclude & { exceptions?: boolean };
+type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean };
 
 const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
@@ -39,6 +39,9 @@ const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'hash_hits', label: 'Hash-set hits', desc: 'Appendix of known-bad / alert matches' },
   { key: 'audit_summary', label: 'Audit summary', desc: 'Appendix of examiner actions' },
   { key: 'exceptions', label: 'Include exceptions annex', desc: 'Items not fully processed and the reconciliation of every source file' },
+  { key: 'chronology', label: 'Include fact chronology annex', desc: 'Dated facts with status, people and their source findings (Chronology page)' },
+  { key: 'qa_review', label: 'Include peer review (QA) annex', desc: 'Checklist, per-finding verdicts and sign-off of each QA review (on by default when the case has a review)' },
+  { key: 'diary', label: 'Include case diary annex', desc: 'The contemporaneous examination record with its hash-chain head' },
 ];
 
 const MARKINGS = ['CONFIDENTIAL — LAW ENFORCEMENT SENSITIVE', 'OFFICIAL-SENSITIVE', 'RESTRICTED', 'SECRET', 'NOT PROTECTIVELY MARKED'];
@@ -66,7 +69,7 @@ export function ReportsPage() {
   const [rows, setRows] = useState<FolderRow[] | null>(null);
   const [inc, setInc] = useState<Include>({
     cover: true, toc: true, case_summary: true, evidence: true, methodology: true, findings: true, linked_data: true,
-    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true,
+    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true, chronology: false, diary: false,
   });
   const [notes, setNotes] = useState('');
   const [formats, setFormats] = useState<Fmt[]>(['html', 'pdf', 'docx']);
@@ -196,7 +199,7 @@ export function ReportsPage() {
             <div className="fx-sections">
               {SECTIONS.map((s) => (
                 <Toggle key={s.key} size="sm" label={s.label} description={s.desc || undefined}
-                  checked={!!inc[s.key]} onChange={(v) => setInc((x) => ({ ...x, [s.key]: v }))} />
+                  checked={s.key === 'qa_review' ? inc.qa_review !== false : !!inc[s.key]} onChange={(v) => setInc((x) => ({ ...x, [s.key]: s.key === 'qa_review' ? (v ? null : false) : v }))} />
               ))}
             </div>
             <div className="fx-grid2">

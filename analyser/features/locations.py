@@ -17,7 +17,7 @@ great-circle distance, mean Earth radius 6371.0088 km) and always carries ``dist
 how far the fix is from the named place; the gazetteer is coarse (~7,300 towns and cities worldwide).
 
   GET /api/cases/{c}/locations?custodian=&date_from=&date_to=&source=&item_id=&page=&page_size=&dir=asc|desc
-      -> {total, sources: {exif, video, chat, takeout, other}, page, page_size, items: Location[]}
+      -> {total, sources: {exif, video, chat, takeout, mobile, other}, page, page_size, items: Location[]}
   GET /api/cases/{c}/locations.csv?<same filters>   (all rows; audit ``locations.export``)
 
   Location = {artifact_id, item_id, item_name, vpath, ts, time_basis, lat, lon, alt?, source, basis, locator,
@@ -49,7 +49,7 @@ router = APIRouter()
 
 EARTH_RADIUS_KM = 6371.0088          # IUGG mean Earth radius
 MAX_PAGE_SIZE = 10000
-SOURCES = ("exif", "video", "chat", "takeout", "other")
+SOURCES = ("exif", "video", "chat", "takeout", "mobile", "other")
 TAKEOUT_TYPES = ("location.visit", "location.trip", "location.point")
 
 
@@ -281,6 +281,8 @@ def _source_of(locator: str | None, category: str | None) -> tuple[str, str]:
         return "exif", "EXIF GPS (picture metadata)"
     if loc.startswith("moov") or (category or "") == "Video":
         return "video", "QuickTime/MP4 location atom (ISO 6709)"
+    if loc.startswith("mobile:"):
+        return "mobile", f"decoded from a mobile app / system database ({locator})"
     return "other", f"GPS artifact ({locator or 'no locator'})"
 
 
@@ -310,7 +312,7 @@ def collect(con, custodian: list[str] | None = None, date_from: float | None = N
     out: list[dict] = []
     cols = ("a.id, a.item_id, a.ts, a.data, a.locator, i.name, i.vpath, i.custodian_id, i.is_duplicate, i.category, "
             "i.meta, i.evidence_id")
-    if want & {"exif", "video", "other", "takeout"}:
+    if want & {"exif", "video", "other", "takeout", "mobile"}:
         for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta, ev in con.execute(
                 f"SELECT {cols} FROM artifacts a JOIN items i ON i.id = a.item_id "
                 f"WHERE a.type = 'media.gps'{extra}", p):

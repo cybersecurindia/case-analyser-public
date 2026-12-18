@@ -1,6 +1,6 @@
 import {
   Archive, Binary, Calendar, Contact, Database, File, FileQuestion, FileSpreadsheet, FileText, Folder, Globe, History, Image,
-  Inbox, Lock, Mail, MessageSquare, Music, Presentation, ScrollText, Sheet, Video, Cpu, FileType, type LucideIcon,
+  Inbox, IndianRupee, Lock, Mail, MessageSquare, Music, Presentation, ScrollText, Sheet, Video, Cpu, FileType, type LucideIcon,
 } from 'lucide-react';
 import { GROUP_OF } from '../lib/palette';
 import './CategoryIcon.css';
@@ -9,7 +9,7 @@ const ICONS: Record<string, LucideIcon> = {
   Email: Mail, Chat: MessageSquare, Contacts: Contact, Calendar: Calendar,
   'Word Processing': FileText, Spreadsheet: FileSpreadsheet, Presentation: Presentation, PDF: FileType, Text: ScrollText, 'Web Page': Globe,
   Picture: Image, Video: Video, Audio: Music,
-  'Web History': History, Database: Database, 'Data File': Sheet, Log: Binary,
+  'Web History': History, Database: Database, 'Data File': Sheet, Log: Binary, Financial: IndianRupee,
   Archive: Archive, 'Mail Store': Inbox, Folder: Folder,
   Executable: Cpu, Encrypted: Lock, Unknown: FileQuestion,
 };

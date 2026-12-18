@@ -1,0 +1,256 @@
+{
+ "schema": "case-template/1",
+ "id": "cyber-stalking-harassment",
+ "name": "Cyber-stalking & online harassment",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Repeated unwanted contact, threats, fake profiles, image-based abuse, stalkerware and trackers.",
+ "law": [
+  "BNS 2023 s.78 (stalking; IPC 354D)",
+  "BNS s.351 (criminal intimidation; IPC 506)",
+  "IT Act 2000 s.66E, s.67, s.67A"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "stalking",
+   "name": "Stalking & intimidation",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "i know where you live",
+    "i am watching you",
+    "i will find you",
+    "why did you block me",
+    "unblock me",
+    "you can't escape",
+    "i'll ruin your life",
+    "leak your photos",
+    "leak your pics",
+    "morphed photos",
+    "badnaam kar dunga",
+    "badnaam kar denge",
+    "block kyu kiya",
+    "number kyu block kiya",
+    "peecha nahi chhodunga",
+    "बदनाम कर दूंगा",
+    "ब्लॉक क्यों किया"
+   ],
+   "note": ""
+  },
+  {
+   "id": "stalkerware",
+   "name": "Stalkerware & trackers",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "mspy",
+    "flexispy",
+    "spyic",
+    "cocospy",
+    "hoverwatch",
+    "thetruthspy",
+    "spyzie",
+    "kidsguard",
+    "xnspy",
+    "ikeymonitor",
+    "spyhuman",
+    "track her phone",
+    "track his phone"
+   ],
+   "note": "Well-documented stalkerware names; check installed apps too."
+  },
+  {
+   "id": "trackers-context",
+   "name": "Trackers & hidden apps (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "gps tracker",
+    "airtag",
+    "smart tag",
+    "hidden app",
+    "call recorder",
+    "location sharing",
+    "find my device"
+   ],
+   "note": ""
+  },
+  {
+   "id": "fake-accounts",
+   "name": "Fake accounts",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "fake account",
+    "fake id banai",
+    "using her name",
+    "using his name"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "social-profile",
+   "name": "Social profile link",
+   "regex": "\\b(?:instagram\\.com|facebook\\.com|fb\\.com|x\\.com|twitter\\.com|snapchat\\.com/add|t\\.me)/[A-Za-z0-9_.]{2,}",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Profile links to identify accounts used."
+  }
+ ],
+ "entity_types": [
+  "phone",
+  "email",
+  "url",
+  "ip",
+  "person"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Contacts",
+  "Log",
+  "Picture",
+  "Web History",
+  "Executable"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true
+ },
+ "processing_notes": [
+  "Screenshots of messages from other platforms are common: OCR of pictures is on.",
+  "Use the Pictures view's look-alike groups to find morphed variants of the victim's photos."
+ ],
+ "rules": [
+  {
+   "name": "Stalking / intimidation → finding folder 'Threats & intimidation'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "stalking"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Threats & intimidation",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Stalkerware / trackers → tag 'Stalkerware / tracker'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "stalkerware"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Stalkerware / tracker"
+   }
+  },
+  {
+   "name": "Fake accounts → tag 'Fake account: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "fake-accounts"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Fake account: review"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": "Add the victim's reported images as an 'alert' set to find every copy."
+ },
+ "report_sections": [
+  {
+   "name": "Accounts & attribution",
+   "description": "Accounts / numbers used and evidence linking them to the accused."
+  },
+  {
+   "name": "Contact pattern",
+   "description": "Frequency and timeline of contact; blocks and new accounts."
+  },
+  {
+   "name": "Threats & intimidation",
+   "description": ""
+  },
+  {
+   "name": "Image-based abuse",
+   "description": "Morphed or intimate images, where they came from and where they were sent."
+  },
+  {
+   "name": "Surveillance tools",
+   "description": "Stalkerware, trackers, location sharing."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "accounts",
+   "question": "Which accounts / numbers were used, and what links them to the accused (logins, recovery numbers, IPs)?",
+   "hint": ""
+  },
+  {
+   "id": "pattern",
+   "question": "What is the contact pattern over time (counts per day, after blocks, new accounts)?",
+   "hint": ""
+  },
+  {
+   "id": "threats",
+   "question": "What threats or intimidation were made (exact words, dates)?",
+   "hint": ""
+  },
+  {
+   "id": "images",
+   "question": "Were images of the victim collected, morphed or shared — source and recipients?",
+   "hint": ""
+  },
+  {
+   "id": "tracking",
+   "question": "Is stalkerware, a tracker or location sharing present on the victim's or accused's device?",
+   "hint": ""
+  },
+  {
+   "id": "physical",
+   "question": "Is there evidence of physical following (photos of victim's places, location history)?",
+   "hint": ""
+  },
+  {
+   "id": "others",
+   "question": "Are there other victims?",
+   "hint": ""
+  }
+ ]
+}

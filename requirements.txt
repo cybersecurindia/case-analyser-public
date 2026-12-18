@@ -45,3 +45,6 @@ libvsgpt-python>=20240504   # GPT cross-check in tests (runtime GPT parser is bu
 libfsfat-python>=20240501   # FAT cross-check in tests (runtime FAT/exFAT parser is built in, recovers deleted entries)
 numpy>=1.26           # prioritised review model (BSD-3)
 httpx>=0.27           # validation suite in packaged builds (BSD-3)
+pyhanko>=0.38         # PDF signing / verification with DSC (MIT)
+python-pkcs11>=0.10   # PKCS#11 USB tokens: ePass2003, PROXKey, mToken (MIT); PyKCS11 (GPL) is NOT used
+pyyaml>=6.0           # reference-dataset definitions (MIT)

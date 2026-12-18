@@ -1,0 +1,343 @@
+{
+ "schema": "case-template/1",
+ "id": "murder-missing-person",
+ "name": "Murder / missing person",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Pattern of life, last activity, last contacts and locations; threats and motive; searches.",
+ "law": [
+  "BNS 2023 s.103 (murder; IPC 302)",
+  "BNS s.137-140 (kidnapping / abduction; IPC 359-369)",
+  "Missing-person enquiry"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "threats",
+   "name": "Threats & intent",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "i will kill you",
+    "jaan se maar dunga",
+    "jaan se maar denge",
+    "maar dalunga",
+    "maar daalunga",
+    "khatam kar dunga",
+    "goli maar dunga",
+    "tukde kar dunga",
+    "जान से मार दूंगा",
+    "जान से मार देंगे",
+    "खत्म कर दूंगा",
+    "मार डालूंगा"
+   ],
+   "note": ""
+  },
+  {
+   "id": "distress",
+   "name": "Distress, self-harm, leaving",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "suicide note",
+    "end my life",
+    "kill myself",
+    "don't want to live",
+    "aatmahatya",
+    "mar jaungi",
+    "mar jaunga",
+    "ghar chhod ke",
+    "ghar chhod dungi",
+    "bhaag ke shaadi",
+    "run away with",
+    "आत्महत्या",
+    "घर छोड़"
+   ],
+   "note": "Distress phrases can indicate a person at risk: escalate per policy."
+  },
+  {
+   "id": "abduction",
+   "name": "Abduction / ransom",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "ransom",
+    "kidnapped",
+    "abducted",
+    "firauti",
+    "फिरौती",
+    "agwa",
+    "अगवा",
+    "don't inform police",
+    "police ko bataya to",
+    "police ko mat batana"
+   ],
+   "note": ""
+  },
+  {
+   "id": "incriminating-searches",
+   "name": "Incriminating web searches",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "untraceable poison",
+    "how to poison",
+    "how to dispose of a body",
+    "how long does a body take",
+    "how to delete call history permanently",
+    "how to track someone's location",
+    "how to remove blood stains",
+    "how to wipe phone remotely"
+   ],
+   "note": "Look at the Web History category and search artifacts."
+  },
+  {
+   "id": "whereabouts",
+   "name": "Whereabouts talk (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "where are you",
+    "kahan ho",
+    "kaha ho",
+    "call me back",
+    "phone switched off",
+    "phone off kyu",
+    "last seen",
+    "meet me at",
+    "aa jao",
+    "pick me up",
+    "कहाँ हो"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "gps-pair",
+   "name": "Latitude, longitude pair",
+   "regex": "(?<![\\d.])-?\\d{1,2}\\.\\d{4,8},\\s?-?\\d{1,3}\\.\\d{4,8}(?![\\d.])",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Decimal coordinates typed or pasted in text."
+  },
+  {
+   "id": "maps-link",
+   "name": "Map link",
+   "regex": "\\b(?:maps\\.google\\.[a-z.]{2,6}/\\S+|maps\\.app\\.goo\\.gl/\\S+|goo\\.gl/maps/\\S+)",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "Shared map location links."
+  }
+ ],
+ "entity_types": [
+  "phone",
+  "vehicle",
+  "place",
+  "person",
+  "imei"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Log",
+  "Contacts",
+  "Calendar",
+  "Picture",
+  "Web History",
+  "Data File"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": false,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true,
+  "transcribe": true
+ },
+ "processing_notes": [
+  "Speech-to-text is on: voice notes are often the last messages (slow; offline).",
+  "Use the Chronology, Locations and Timeline views to build the last-days picture."
+ ],
+ "rules": [
+  {
+   "name": "Threats → finding folder 'Threats / motive indicators'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "threats"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Threats / motive indicators",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Distress / leaving → tag 'Distress: urgent review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "distress"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Distress: urgent review"
+   }
+  },
+  {
+   "name": "Abduction / ransom → tag 'Abduction / ransom'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "abduction"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Abduction / ransom"
+   }
+  },
+  {
+   "name": "Incriminating searches → tag 'Searches: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "incriminating-searches"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Searches: review"
+   }
+  },
+  {
+   "name": "Coordinates / map links → tag 'Location shared'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:gps-pair",
+     "patterns:maps-link"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Location shared"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": ""
+ },
+ "report_sections": [
+  {
+   "name": "Last known activity",
+   "description": "Last user-generated activity per device / account (messages, calls, app use, unlocks)."
+  },
+  {
+   "name": "Last contacts",
+   "description": "Last calls and messages, who and when, with content."
+  },
+  {
+   "name": "Pattern of life & deviations",
+   "description": "Normal daily pattern and how the last days differ."
+  },
+  {
+   "name": "Locations timeline",
+   "description": "GPS, Wi-Fi, photos, maps links, travel and cab bookings."
+  },
+  {
+   "name": "Threats / motive indicators",
+   "description": "Disputes, threats, money, relationships."
+  },
+  {
+   "name": "Searches & device actions",
+   "description": "Web searches, deletions, resets, phone switched off."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "last-activity",
+   "question": "What is the last confirmed user activity on each device / account, and when (with time zone)?",
+   "hint": ""
+  },
+  {
+   "id": "last-contacts",
+   "question": "Who were the last contacts (calls, chats, social) and what was said?",
+   "hint": ""
+  },
+  {
+   "id": "pattern",
+   "question": "What was the usual daily pattern (wake / sleep, routes, places) and where did the last day deviate?",
+   "hint": ""
+  },
+  {
+   "id": "locations",
+   "question": "What are the last known locations (GPS, Wi-Fi, cell, photos, maps links, cab / travel)?",
+   "hint": ""
+  },
+  {
+   "id": "plans",
+   "question": "Were meetings, trips or bookings planned for the last days?",
+   "hint": ""
+  },
+  {
+   "id": "threats",
+   "question": "Are there threats, disputes, debts or relationship conflicts?",
+   "hint": ""
+  },
+  {
+   "id": "device-state",
+   "question": "Was the phone switched off, reset, wiped or a SIM removed — when?",
+   "hint": ""
+  },
+  {
+   "id": "searches",
+   "question": "Were there searches or downloads relevant to the event?",
+   "hint": ""
+  },
+  {
+   "id": "after",
+   "question": "Were accounts used after the person went missing — by whom, from where?",
+   "hint": ""
+  },
+  {
+   "id": "risk",
+   "question": "Do messages indicate risk to life (self-harm, abduction)? Escalated?",
+   "hint": ""
+  }
+ ]
+}

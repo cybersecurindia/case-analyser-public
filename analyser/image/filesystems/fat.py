@@ -37,6 +37,56 @@ def _dos_time(date: int, time: int, tenth: int = 0) -> float | None:
         return None
 
 
+def _lfn_checksum(sn: bytes) -> int:
+    csum = 0
+    for ch in sn:
+        csum = (((csum & 1) << 7) + (csum >> 1) + ch) & 0xFF
+    return csum
+
+
+def _alias_first(lfn: str) -> list[int]:
+    """Candidate first bytes of the 8.3 alias Windows/Linux generate for this long name."""
+    t = lfn.lstrip(". ")
+    out = []
+    if t:
+        c = t[0].upper()
+        if c.isascii() and c.isprintable():
+            out.append(ord(c) if c not in "+,;=[] " else ord("_"))
+        else:
+            out.append(ord("_"))
+            try:
+                out.append(c.encode("cp437")[0])
+            except (UnicodeEncodeError, IndexError):
+                pass
+    return out
+
+
+def _deleted_lfn_shaped(e: bytes) -> bool:
+    """A deleted directory slot that is an LFN fragment even though its attribute byte is not 0x0F: no first cluster,
+    type byte 0, and UTF-16LE name characters (high bytes 0 / padding 0xFFFF) - an 8.3 name cannot contain NUL."""
+    if e[26] or e[27] or e[12]:
+        return False
+    chars = bytes(e[1:11] + e[14:26] + e[28:32])
+    if len(chars) != 26:
+        return False
+    units = [chars[i:i + 2] for i in range(0, 26, 2)]
+    seen_end = False
+    n_text = 0
+    for u in units:
+        if seen_end:
+            if u not in (b"\xff\xff", b"\x00\x00"):
+                return False
+        elif u == b"\x00\x00":
+            seen_end = True
+        elif u[1] == 0 and 0x20 <= u[0] < 0x7f:
+            n_text += 1
+        elif u == b"\xff\xff":
+            seen_end = True
+        else:
+            return False
+    return n_text >= 1 and e[2] == 0
+
+
 def open_fat(volume):
     b = volume.source.read_at(0, 512)
     if b[3:11] == b"EXFAT   ":
@@ -187,6 +237,51 @@ class _FatBase(FileSystem):
             msg += "; the first cluster is now allocated to another file (content likely overwritten)"
         return msg
 
+    # ------------------------------------------------------------------ slack (carving engine)
+    def _file_runs(self, fe: FileEntry) -> list[tuple[int, int]]:
+        """Cluster runs [(first cluster, count)] holding an allocated file's data (exactly ceil(size / cs))."""
+        key = fe._key
+        size, first = key.get("s") or 0, key.get("c") or 0
+        if key.get("d") or key.get("del") or size <= 0 or first < 2:
+            return []
+        nclus = -(-size // self.cluster_size)
+        if key.get("nfc"):
+            return [(first, nclus)]
+        with self.lock:
+            runs = self.chain(first, nclus)
+        if sum(n for _, n in runs) < nclus:
+            return []                     # broken chain: the slack position is unknown
+        return runs
+
+    def entry_slack(self, fe: FileEntry) -> list[tuple[int, int]]:
+        cs = self.cluster_size
+        tail = (fe._key.get("s") or 0) % cs
+        if not tail:
+            return []
+        runs = self._file_runs(fe)
+        if not runs:
+            return []
+        last = runs[-1][0] + runs[-1][1] - 1
+        return [(self.cluster_offset(last) + tail, cs - tail)]
+
+    def file_data_runs(self, cancel=None) -> Iterator[tuple[int, int]]:
+        cs = self.cluster_size
+        for i, fe in enumerate(self.walk(include_deleted=False)):
+            if cancel is not None and i % 1024 == 0 and cancel():
+                return
+            if fe.is_dir or fe.virtual or not fe.size:
+                continue
+            try:
+                runs = self._file_runs(fe)
+            except Exception:  # noqa: BLE001
+                continue
+            left = fe._key.get("s") or 0
+            for c, n in runs:
+                k = min(left, n * cs)
+                if k > 0:
+                    yield self.cluster_offset(c), k
+                left -= k
+
     def unallocated_ranges(self) -> Iterator[tuple[int, int]]:
         cs = self.cluster_size
         for s, n in merge_runs(self._free_cluster_runs()):
@@ -280,6 +375,8 @@ class FatFileSystem(_FatBase):
                 break
             attr = e[11]
             is_del = first == 0xE5
+            if is_del and attr != ATTR_LFN and _deleted_lfn_shaped(e):
+                attr = ATTR_LFN     # deleted LFN slot whose attribute byte was also cleared (seen in DFTT #2)
             if attr == ATTR_LFN and not (e[26] or e[27]):
                 chars = e[1:11] + e[14:26] + e[28:32]
                 part = chars.decode("utf-16-le", "replace")
@@ -288,9 +385,19 @@ class FatFileSystem(_FatBase):
                 continue
             if attr & ATTR_LABEL and not attr & ATTR_DIR:
                 lfn_parts = []
+                lab = e[0:11].decode("latin-1").strip()
                 if not is_del:
-                    self.info.setdefault("volume_label", e[0:11].decode("latin-1").strip())
-                continue
+                    self.info.setdefault("volume_label", lab)
+                    labs = self.info.setdefault("volume_label_entries", [])
+                    if len(labs) < 50:
+                        labs.append(lab)
+                # anomaly: a volume-label entry that records data clusters / a size is listed as an entry so the
+                # data hidden there is examined (recovery-parity; DFTT #9)
+                lc = struct.unpack_from("<H", e, 26)[0] | (struct.unpack_from("<H", e, 20)[0] << 16
+                                                            if self.fat_bits == 32 else 0)
+                if is_del or not (lc or struct.unpack_from("<I", e, 28)[0]):
+                    continue
+                self.info["label_entries_with_data"] = self.info.get("label_entries_with_data", 0) + 1
             raw_name = bytes(e[0:11])
             if raw_name[0] == 0x05:
                 raw_name = b"\xe5" + raw_name[1:]
@@ -305,20 +412,23 @@ class FatFileSystem(_FatBase):
             short = f"{base}.{ext}" if ext else base
             name = short
             if lfn_parts:
-                csum = 0
-                sn = bytes(e[0:11]) if not is_del else None
-                if sn is not None:
-                    for ch in sn:
-                        csum = (((csum & 1) << 7) + (csum >> 1) + ch) & 0xFF
                 parts = list(reversed(lfn_parts))
-                ok = all(p[2] == parts[0][2] for p in parts) and (sn is None or parts[0][2] == csum)
-                if ok:
-                    name = "".join(p[1] for p in parts).rstrip("\uffff") or short
+                lfn = "".join(p[1] for p in parts).rstrip("\uffff")
+                ok = all(p[2] == parts[0][2] for p in parts)
+                if ok and not is_del:
+                    ok = parts[0][2] == _lfn_checksum(bytes(e[0:11]))
+                elif ok:
+                    # deleted: the 8.3 first byte is lost (0xE5); the checksum must match with the first character
+                    # the 8.3 alias would have had (upper-cased first LFN character), else the LFN slots may belong
+                    # to another deleted file -> keep the 8.3 name with the '_' marker
+                    ok = any(parts[0][2] == _lfn_checksum(bytes([c]) + bytes(e[1:11])) for c in _alias_first(lfn))
+                if ok and lfn and all(ch.isprintable() for ch in lfn):
+                    name = lfn
                 lfn_parts = []
             if short in (".", ".."):
                 continue
-            if any(c < 0x20 and c != 0x05 for c in e[0:11]) and not is_del:
-                continue
+            if any(c < 0x20 and c != 0x05 for c in e[0:11]):
+                continue    # not a valid 8.3 entry (allocated or deleted): never list it with a garbled name
             yield name, short, e, pos, is_del
 
     def walk(self, include_deleted: bool = True) -> Iterator[FileEntry]:
@@ -361,6 +471,10 @@ class FatFileSystem(_FatBase):
                 if deleted:
                     with self.lock:
                         note = self._note_deleted(c, size, is_dir)
+                if attr & ATTR_LABEL and not is_dir:
+                    note = ((note + "; ") if note else "") + (
+                        "file-system anomaly: volume-label directory entry that records data clusters and a size "
+                        "(data hidden in a volume-label entry)")
                 fe = FileEntry(self, {"c": c, "s": size, "d": is_dir, "del": deleted, "de": dent_off}, path, name,
                                is_dir=is_dir, size=0 if is_dir else size, allocated=not deleted, deleted=deleted,
                                times=times, ids={"mft_entry": None, "mft_sequence": None, "inode": None,

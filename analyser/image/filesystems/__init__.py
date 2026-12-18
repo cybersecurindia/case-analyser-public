@@ -117,6 +117,36 @@ class FileSystem:
     def close(self) -> None:
         pass
 
+    # ------------------------------------------------------------------ file slack (carving engine)
+    def entry_slack(self, fe: FileEntry) -> list[tuple[int, int]]:
+        """Volume byte ranges of the slack of one allocated file: bytes between the logical end of its default data
+        and the end of its last allocated cluster / block (plus allocated clusters past the logical end). Backends
+        that know their block maps override this; [] = unknown (resident / compressed / no block map)."""
+        return []
+
+    def slack_ranges(self, cancel=None) -> Iterator[tuple[int, int, str]]:
+        """(offset, length, owning file path) of the file slack of every allocated file (default data stream only),
+        in walk order. Read-only; volume-relative offsets like :meth:`unallocated_ranges`."""
+        n = 0
+        for fe in self.walk(include_deleted=False):
+            n += 1
+            if cancel is not None and n % 1024 == 0 and cancel():
+                return
+            if fe.is_dir or fe.virtual or not fe.size or fe.link_target or not fe.allocated:
+                continue
+            try:
+                runs = self.entry_slack(fe)
+            except Exception:  # noqa: BLE001 - one unreadable entry never stops the listing
+                continue
+            for off, ln in runs:
+                if ln > 0:
+                    yield int(off), int(ln), fe.path
+
+    def file_data_runs(self, cancel=None) -> Iterator[tuple[int, int]]:
+        """Volume byte ranges holding the LOGICAL data of allocated files (slack excluded), unsorted. Used by
+        whole-volume carving to skip signatures inside allocated files. Backends without block maps yield nothing."""
+        return iter(())
+
     # helpers
     @staticmethod
     def join(parent: str, name: str) -> str:
@@ -192,4 +222,34 @@ def open_filesystem(volume) -> FileSystem | None:
     if t == "apfs":
         from .apfs import ApfsFileSystem
         return ApfsFileSystem(volume)
+    if t == "f2fs":
+        from .f2fs import F2fsFileSystem
+        return F2fsFileSystem(volume)
     return None
+
+
+def extent_slack(extents, logical_size: int, cap: int = 16 << 20) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """Split ``extents`` [(volume offset, length, flags)] (logical order; flags & 1 = sparse) at ``logical_size``:
+    returns (data runs, slack runs) in volume bytes. Slack = allocated bytes past the logical end (capped)."""
+    data, slack = [], []
+    lpos = 0
+    left = cap
+    for off, ln, flags in extents:
+        sparse = bool(flags & 1)
+        if lpos >= logical_size:
+            if not sparse and left > 0:
+                k = min(ln, left)
+                slack.append((off, k))
+                left -= k
+        elif lpos + ln > logical_size:
+            k = logical_size - lpos
+            if not sparse:
+                data.append((off, k))
+                if left > 0:
+                    s = min(ln - k, left)
+                    slack.append((off + k, s))
+                    left -= s
+        elif not sparse:
+            data.append((off, ln))
+        lpos += ln
+    return data, [(o, n) for o, n in slack if n > 0]

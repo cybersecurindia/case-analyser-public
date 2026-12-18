@@ -124,6 +124,12 @@ Engines: Tesseract CLI (PATH, `C:\Program Files\Tesseract-OCR`, `tools/Tesseract
 `OMP_THREAD_LIMIT=1`), fallback RapidOCR (pip `rapidocr onnxruntime`, models in wheel, eng/chi only).
 Results: `meta.ocr = {engine, engine_version, langs, pages_ocr, avg_confidence, secs, source?}`; scanned without engine →
 `meta.no_text_layer` + `meta.ocr_unavailable`. Capability report: `GET /api/system`; search: `has:ocr`, `is:scanned`, `is:needs_ocr`.
+Mobile options: `mobile_apps` (null = every mobile app decoder; a list = only those decoder names, from
+`GET /api/process/mobile-decoders`; audited as `ingest.mobile_decoders_limited`, printed as "Decoders limited to: …" in
+the processing and exception reports). Finalise-step options: `transcribe` (false; offline speech-to-text,
+analyser/features/transcripts.py) and `translate` (false; offline translation, analyser/features/translations.py).
+Per item the worker passes `AnalyseOptions.logical_path` (vpath without `evN:`) and `AnalyseOptions.sidecars` (SQLite
+`-wal` / `-journal` siblings, analyser/extract/sqlite_sidecars.py; docs/validation/mobile-plumbing.md).
 
 ## Search
 

@@ -44,7 +44,7 @@ def test_carving_metrics(report):
     m = rep["metrics"]["carving"]
     assert m["intact_recall"] == 1.0 and m["precision"] == 1.0 and m["partial_flagged"] == m["partial_total"]
     ig = rep["metrics"]["carving_ingest"]
-    assert ig["duplicate_items"] == 0 and ig["deduplicated"] == 1 and ig["intact_in_case"] == ig["intact_total"]
+    assert ig["duplicate_items"] == ig["duplicates_marked"] == 1 and ig["intact_in_case"] == ig["intact_total"]
     assert ig["sqlite_deleted_rows_recovered"] >= ig["sqlite_deleted_rows"] // 2
 
 
@@ -63,7 +63,7 @@ def test_report_files(report):
 def test_suite_appends_engine_cases(tmp_path):
     cases: list = []
     m = iv.suite_images(cases, str(tmp_path), carving=False)
-    assert m == {} and cases and all(c["result"] == "PASS" for c in cases)
+    assert not ({"carving", "carving_ingest"} & set(m)) and cases and all(c["result"] == "PASS" for c in cases)
 
 
 def test_fixtures_untouched(tmp_path):

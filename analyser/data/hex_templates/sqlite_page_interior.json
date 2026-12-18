@@ -1,0 +1,55 @@
+{
+ "id": "sqlite_page_interior",
+ "name": "SQLite b-tree page header (interior)",
+ "category": "Databases",
+ "version": 1,
+ "description": "Interior b-tree page header (12 bytes) + cell pointer array.",
+ "endian": "big",
+ "max_size": 4096,
+ "fields": [
+  {
+   "name": "Page type",
+   "type": "u8",
+   "enum": {
+    "2": "interior index",
+    "5": "interior table",
+    "10": "leaf index",
+    "13": "leaf table"
+   }
+  },
+  {
+   "name": "First freeblock",
+   "type": "u16"
+  },
+  {
+   "name": "Number of cells",
+   "type": "u16"
+  },
+  {
+   "name": "Cell content area start",
+   "type": "u16"
+  },
+  {
+   "name": "Fragmented free bytes",
+   "type": "u8"
+  },
+  {
+   "name": "Right-most child page",
+   "type": "u32"
+  },
+  {
+   "name": "Cell pointer",
+   "group": {
+    "count": "{Number of cells}",
+    "stride": 2,
+    "fields": [
+     {
+      "name": "Cell offset",
+      "type": "u16"
+     }
+    ],
+    "max": 512
+   }
+  }
+ ]
+}

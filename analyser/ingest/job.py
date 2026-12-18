@@ -159,7 +159,10 @@ def _run_one(case_path: str, job_id: int) -> None:
     try:
         row = case.db.execute("SELECT params FROM jobs WHERE id=?", (job_id,)).fetchone()
         params = (json.loads(row[0] or "{}") or {}) if row is not None else {}
-        if params.get("reparse") is not None:
+        if params.get("deep") is not None:   # phase 2 of two-phase processing (analyser/ingest/deep.py)
+            from .deep import DeepIngestor
+            ing = DeepIngestor(case, job_id)
+        elif params.get("reparse") is not None:
             from .reprocess import ReparseRunner  # re-run newer parsers on stored natives (analyser/ingest/reprocess.py)
             ing = ReparseRunner(case, job_id)
         elif params.get("reprocess") is not None:
@@ -248,6 +251,7 @@ class Ingestor:
         self.n_present = 0
         self.present_bytes = 0
         self._fp = None           # source fingerprint accumulated during the scan (reprocess.FolderFingerprint)
+        _speed_call("attach", self)   # profiler + two-phase option overlay (analyser/ingest/speed.py)
 
     # ------------------------------------------------------------ plumbing
     def commit(self, force: bool = False):
@@ -370,6 +374,7 @@ class Ingestor:
             self.prepare()
             self.set_phase("scan")
             self.scan()
+            _speed_call("after_scan", self)   # processing-time estimate (analyser/ingest/speed.py)
             self.set_phase("process")
             self.process()
             self.set_phase("finalise")
@@ -404,6 +409,7 @@ class Ingestor:
                           "warnings": self.n_warn, "phases": dict(self.phase_seconds),
                           "items_per_sec": round(self.n_items / proc_s, 2) if proc_s > 0 else None,
                           "live": False, "log": list(self.log_tail)}
+            _speed_call("before_done", self, job_result)   # per-stage profile, estimate vs actual (speed.py)
             cur = db.execute(
                 "UPDATE jobs SET status='done', phase='done', finished_at=?, done=?, message=?, result=? "
                 "WHERE id=? AND status='running'",
@@ -413,6 +419,7 @@ class Ingestor:
                 raise Cancelled()
             db.commit()
             log(f"ev{self.ev_id} done: {self.n_items_total} items in {elapsed:.1f}s")
+            _speed_call("after_phase1", self)   # two-phase: queue the deep-processing job (speed.py)
         except Cancelled:
             self._shutdown_pool(kill=True)
             db.rollback()
@@ -609,8 +616,19 @@ class Ingestor:
             self.budget_left[top] = self.opts["max_expand_bytes"]
         task = {"tid": tid, "item_id": item_id, "name": name, "path": path, "data": data, "depth": depth,
                 "budget": self.budget_left[top], "opts": self.opts, "tmp_dir": self.tmp_dir}
+        task["logical_path"] = vpath.split(":", 1)[1] if vpath and vpath.startswith("ev") and ":" in vpath else vpath
         meta = {"vpath": vpath, "real": real, "top": top, "fam_ctx": fam_ctx, "tmp": tmp, "attempts": 0}
         return {"task": task, "meta": meta}
+
+    def _link_sidecars(self, jobs: list, from_db: bool = False) -> None:
+        """SQLite -wal / -journal siblings travel with their database's task (analyser/extract/sqlite_sidecars.py)."""
+        try:
+            from analyser.extract.sqlite_sidecars import link_from_db, link_jobs
+            link_jobs(jobs, self.tmp_dir)
+            if from_db:
+                link_from_db(jobs, self.db, self.cas, self.ev_id)
+        except Exception as e:  # noqa: BLE001 - the databases are still analysed without their sidecars
+            self.note(f"SQLite sidecars not linked: {type(e).__name__}: {e}", "warn")
 
     def _export_custom_bundle(self):
         """Enabled custom artifact definitions run inside analyse() in the workers (analyser/extract/custom/hook.py):
@@ -633,6 +651,14 @@ class Ingestor:
         self._export_custom_bundle()
         for iid, p, name, vpath in self.real_tasks:
             self.pending.append(self._new_task(iid, name, vpath, 0, path=p, real=True))
+        self._link_sidecars(list(self.pending), from_db=True)
+        if self.opts["workers"] > 0:   # likely-slow files first, so no straggler ends the phase (speed.py)
+            _speed_call("schedule", self)
+        if self.opts.get("mobile_apps") is not None:   # selective mobile decoding: recorded in the audit trail
+            from .options import decoders_limited_text
+            self.case.audit("ingest.mobile_decoders_limited", actor=self.actor, target=f"ev{self.ev_id}",
+                            detail={"job_id": self.job_id, "mobile_apps": self.opts["mobile_apps"],
+                                    "text": decoders_limited_text(self.opts)})
         self.total = len(self.pending)
         self.real_tasks = []
         workers = self.opts["workers"]
@@ -793,6 +819,8 @@ class Ingestor:
             if meta["real"]:
                 self.bytes_real_done += size
             category = ti.get("category") or "Unknown"
+            if getattr(self, "prof", None) is not None:   # per-stage profiling (analyser/ingest/speed.py)
+                self.prof.item(task["name"], res.get("secs"), size)
             if status == "encrypted" and category == "Unknown":
                 category = "Encrypted"
             if kind in ARCHIVE_KINDS or kind in STORE_KINDS:
@@ -871,6 +899,9 @@ class Ingestor:
         finally:
             task["data"] = None
             self._uncommitted += 1
+            if meta.get("sidecar_tmps"):
+                from analyser.extract.sqlite_sidecars import cleanup_job
+                cleanup_job(job)
 
     # ------------------------------------------------------- new items only
     def _already_present(self, sha: str) -> int | None:
@@ -1041,6 +1072,7 @@ class Ingestor:
                 job["meta"]["child_extra"] = {"meta": ch.get("meta"), "status": ch.get("content_status"),
                                               "detail": ch.get("content_detail")}
             new_jobs.append(job)
+        self._link_sidecars(new_jobs)
         # depth-first: children go to the front so memory and temp space stay bounded
         self.pending.extendleft(reversed(new_jobs))
         self.total += len(new_jobs)
@@ -1061,6 +1093,16 @@ class Ingestor:
         self.n_items_total = n
         db.execute("UPDATE evidence SET status=?, item_count=?, total_bytes=?, manifest_sha256=? WHERE id=?",
                    (status, n, tb, h.hexdigest(), self.ev_id))
+
+
+def _speed_call(fn: str, *args):
+    """Processing-speed hooks (analyser/ingest/speed.py) never fail a run."""
+    try:
+        from . import speed
+        return getattr(speed, fn)(*args)
+    except Exception as e:  # noqa: BLE001
+        log(f"speed.{fn}: {type(e).__name__}: {e}")
+        return None
 
 
 def _birth(st) -> float | None:

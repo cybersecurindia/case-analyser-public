@@ -658,7 +658,13 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if f.get("thread_id") is not None:
         w.append("i.id IN (SELECT item_id FROM emails WHERE thread_id = ?)")
         p.append(int(f["thread_id"]))
+    for pid in int_list(f.get("person")):   # examiner-defined person (analyser/features/persons.py)
+        w.append("i.id IN (SELECT item_id FROM person_items WHERE person_id = ?)")
+        p.append(pid)
     _address_where(con, f, w, p)
+    if f.get("sig_status") is not None or f.get("deleted_status") is not None or f.get("metacarved") is not None:
+        from analyser.features.recovery import search_filters as _recovery_filters   # signature / deleted status
+        _recovery_filters(f, w, p)
     ids = int_list(f.get("ids"))
     if f.get("ids") is not None:
         if ids:
@@ -976,6 +982,11 @@ def _facets(con: sqlite3.Connection) -> dict:
         total = con.execute("SELECT COUNT(*) FROM temp._m").fetchone()[0]
         fac["processing"] = [{"value": "listed_only", "label": "Listed only", "count": listed},
                              {"value": "processed", "label": "Processed", "count": total - listed}]
+    try:   # signature analysis / deleted-file status facets (analyser/features/recovery.py)
+        from analyser.features.recovery import search_facets as _recovery_facets
+        fac.update(_recovery_facets(con))
+    except (ImportError, sqlite3.OperationalError):
+        pass
     return fac
 
 

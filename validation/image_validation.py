@@ -498,9 +498,16 @@ def evaluate_carving_ingest(image_path: str, truth: dict, work: str) -> dict:
         job_status = con.execute("SELECT status FROM jobs WHERE id=?", (job,)).fetchone()[0]
     finally:
         con.close()
-    names_ok = all(r["name"].startswith("carved_") and "/[Carved]/carved_" in r["vpath"] for r in items)
+    def _name_ok(r) -> bool:                    # Carved_<sector>[_<byte>].<ext> (Slack_... for file slack)
+        m = json.loads(r["meta"])["carved"]
+        sec, inner = divmod(int(m["source_offset"]), 512)
+        pre, folder = ("Slack", "/[File slack]/") if m.get("source") == "slack" else ("Carved", "/[Carved files]/")
+        return r["name"].startswith(f"{pre}_{sec}{'_' + str(inner) if inner else ''}.") and folder in r["vpath"]
+    names_ok = all(_name_ok(r) for r in items)
     dup_sha = truth["duplicate_of_allocated"]["sha256"]
     dup_items = [r for r in items if r["sha256"] == dup_sha]
+    dup_marked = [r for r in dup_items if str(json.loads(r["meta"])["carved"].get("duplicate_of") or "").endswith(
+        truth["duplicate_of_allocated"].get("path") or "/Photos/holiday photo 2023.jpg")]
     sums = {r["sha256"] for r in items}
     intact = [p for p in truth["plants"] if p["kind"] == "intact"]
     meta_ok = all({"source_offset", "length", "method", "validation", "status"} <= set(json.loads(r["meta"])["carved"])
@@ -517,7 +524,8 @@ def evaluate_carving_ingest(image_path: str, truth: dict, work: str) -> dict:
     return {"job_status": job_status, "carved_items": len(items), "names_generic": names_ok,
             "metadata_complete": meta_ok, "partial_items": len(partial_items),
             "intact_in_case": sum(1 for p in intact if p["sha256"] in sums), "intact_total": len(intact),
-            "duplicate_items": len(dup_items), "deduplicated": (notes.get("carve") or {}).get("deduplicated"),
+            "duplicate_items": len(dup_items), "duplicates_marked": len(dup_marked),
+            "deduplicated": (notes.get("carve") or {}).get("deduplicated"),
             "sqlite_recovered_records": len(rec), "sqlite_deleted_rows": len(want),
             "sqlite_deleted_rows_recovered": len(want & got_vals), "carve_summary": notes.get("carve")}
 
@@ -915,13 +923,15 @@ def suite_images(cases: list, work: str, *, progress=None, carving: bool = True,
                 ig = evaluate_carving_ingest(out, truth, work)
                 metrics["carving_ingest"] = ig
                 ok = (ig["job_status"] == "done" and ig["names_generic"] and ig["metadata_complete"]
-                      and ig["duplicate_items"] == 0 and (ig["deduplicated"] or 0) >= 1
+                      and ig["duplicate_items"] == ig["duplicates_marked"] >= 1
                       and ig["intact_in_case"] == ig["intact_total"])
                 tc(cases, "IM-CV-INGEST", "Carving in processing (profile full_carve)", "carving / provenance",
-                   "items under [Carved] named carved_<offset>.<ext>, carve metadata, no item identical to an "
-                   "allocated file, every intact plant present", "all", json.dumps(
+                   "items under [Carved files] / [File slack] named Carved_<sector>.<ext> / Slack_<sector>_<byte>, "
+                   "carve metadata, a carved copy of an allocated file kept but marked 'duplicate of' that file, "
+                   "every intact plant present", "all", json.dumps(
                        {k: ig[k] for k in ("job_status", "carved_items", "names_generic", "metadata_complete",
-                                           "duplicate_items", "deduplicated", "intact_in_case", "intact_total")}),
+                                           "duplicate_items", "duplicates_marked", "intact_in_case",
+                                           "intact_total")}),
                    ok, "planted ground truth")
                 tc(cases, "IM-CV-SQLITE", "SQLite deleted-record recovery (carved database)", "record recovery",
                    "recovered records contain the text of deleted rows (best effort; see docs)",
@@ -934,6 +944,15 @@ def suite_images(cases: list, work: str, *, progress=None, carving: bool = True,
                 import traceback
                 tc(cases, "IM-CV-INGEST", "Carving in processing (profile full_carve)", "-", "-", "completes",
                    f"error: {type(e).__name__}: {e}", False, "-", traceback.format_exc()[-800:])
+    # deleted-data recovery: metadata carving, overwritten detection, signature analysis (recovery_validation.py)
+    say("recovery: metadata carving scenario")
+    try:
+        from validation.recovery_validation import suite_recovery
+        metrics["recovery"] = suite_recovery(cases, imgdir, work, tc, ingest=ingest)
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        tc(cases, "IM-MC-ERR", "Metadata carving scenario", "-", "-", "completes",
+           f"error: {type(e).__name__}: {e}", False, "-", traceback.format_exc()[-800:])
     return metrics
 
 

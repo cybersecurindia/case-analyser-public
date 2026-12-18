@@ -1,0 +1,230 @@
+{
+ "id": "pe_header",
+ "name": "PE / COFF header (EXE, DLL, SYS)",
+ "category": "Executables",
+ "version": 1,
+ "description": "DOS header, PE signature, COFF file header, key optional-header fields and the section table.",
+ "endian": "little",
+ "max_size": 65536,
+ "fields": [
+  {
+   "name": "DOS magic",
+   "type": "ascii",
+   "size": 2,
+   "expect": "MZ"
+  },
+  {
+   "name": "PE header offset (e_lfanew)",
+   "type": "u32",
+   "offset": 60,
+   "hex": true
+  },
+  {
+   "name": "PE signature",
+   "type": "ascii",
+   "size": 4,
+   "offset": "{PE header offset (e_lfanew)}",
+   "expect": "PE"
+  },
+  {
+   "name": "Machine",
+   "type": "u16",
+   "hex": true,
+   "enum": {
+    "0x14c": "x86 (i386)",
+    "0x8664": "x64 (AMD64)",
+    "0xaa64": "ARM64",
+    "0x1c0": "ARM",
+    "0x1c4": "ARMv7 Thumb-2",
+    "0x200": "IA-64",
+    "0x0": "any"
+   }
+  },
+  {
+   "name": "Number of sections",
+   "type": "u16"
+  },
+  {
+   "name": "Link timestamp",
+   "type": "unix32",
+   "note": "may be a hash on reproducible builds (not a real time)"
+  },
+  {
+   "name": "Symbol table pointer",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Number of symbols",
+   "type": "u32"
+  },
+  {
+   "name": "Optional header size",
+   "type": "u16",
+   "unit": "bytes"
+  },
+  {
+   "name": "Characteristics",
+   "type": "u16",
+   "flags": {
+    "0x1": "relocations stripped",
+    "0x2": "executable",
+    "0x20": "large address aware",
+    "0x100": "32-bit",
+    "0x200": "debug info stripped",
+    "0x1000": "system file",
+    "0x2000": "DLL"
+   }
+  },
+  {
+   "name": "Optional header magic",
+   "type": "u16",
+   "hex": true,
+   "enum": {
+    "0x10b": "PE32",
+    "0x20b": "PE32+ (64-bit)",
+    "0x107": "ROM"
+   }
+  },
+  {
+   "name": "Linker version (major)",
+   "type": "u8"
+  },
+  {
+   "name": "Linker version (minor)",
+   "type": "u8"
+  },
+  {
+   "name": "Size of code",
+   "type": "u32"
+  },
+  {
+   "name": "Size of initialised data",
+   "type": "u32"
+  },
+  {
+   "name": "Size of uninitialised data",
+   "type": "u32"
+  },
+  {
+   "name": "Entry point RVA",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Base of code",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Size of image",
+   "type": "u32",
+   "offset": "{PE header offset (e_lfanew)}+24+56"
+  },
+  {
+   "name": "Size of headers",
+   "type": "u32"
+  },
+  {
+   "name": "Checksum",
+   "type": "u32",
+   "hex": true,
+   "note": "0 is common for user-mode EXEs; drivers must have a valid checksum"
+  },
+  {
+   "name": "Subsystem",
+   "type": "u16",
+   "enum": {
+    "1": "native",
+    "2": "Windows GUI",
+    "3": "Windows console",
+    "7": "POSIX console",
+    "9": "Windows CE GUI",
+    "10": "EFI application",
+    "11": "EFI boot driver",
+    "12": "EFI runtime driver",
+    "14": "Xbox",
+    "16": "Windows boot application"
+   }
+  },
+  {
+   "name": "DLL characteristics",
+   "type": "u16",
+   "flags": {
+    "0x20": "high-entropy ASLR",
+    "0x40": "dynamic base (ASLR)",
+    "0x80": "force integrity",
+    "0x100": "NX compatible (DEP)",
+    "0x400": "no SEH",
+    "0x1000": "AppContainer",
+    "0x4000": "Control Flow Guard"
+   }
+  },
+  {
+   "name": "Section",
+   "group": {
+    "count": "{Number of sections}",
+    "stride": 40,
+    "fields": [
+     {
+      "name": "Section name",
+      "type": "ascii",
+      "size": 8
+     },
+     {
+      "name": "Virtual size",
+      "type": "u32"
+     },
+     {
+      "name": "Virtual address",
+      "type": "u32",
+      "hex": true
+     },
+     {
+      "name": "Raw data size",
+      "type": "u32"
+     },
+     {
+      "name": "Raw data offset",
+      "type": "u32",
+      "hex": true
+     },
+     {
+      "name": "Relocations pointer",
+      "type": "u32",
+      "hex": true
+     },
+     {
+      "name": "Line numbers pointer",
+      "type": "u32",
+      "hex": true
+     },
+     {
+      "name": "Relocation count",
+      "type": "u16"
+     },
+     {
+      "name": "Line number count",
+      "type": "u16"
+     },
+     {
+      "name": "Section characteristics",
+      "type": "u32",
+      "flags": {
+       "0x20": "code",
+       "0x40": "initialised data",
+       "0x80": "uninitialised data",
+       "0x2000000": "discardable",
+       "0x20000000": "execute",
+       "0x40000000": "read",
+       "0x80000000": "write"
+      }
+     }
+    ],
+    "max": 96
+   },
+   "offset": "{PE header offset (e_lfanew)}+24+{Optional header size}"
+  }
+ ],
+ "applies_at": "byte 0 of an EXE/DLL/SYS"
+}

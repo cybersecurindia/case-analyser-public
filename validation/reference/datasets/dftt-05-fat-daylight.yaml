@@ -1,0 +1,54 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test5/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-05-fat-daylight
+title: 'DFTT #5 FAT Daylight Savings Test'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test5/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test5/index.html
+  retrieved: '2026-12-18'
+  sha256: e5ec53715457b8c28783e84367fe4785a96d46cd7fa4cdeff1d8f93fd359388e   # of the HTML page as retrieved
+description: 'FAT12 floppy image with two files, one created in winter and one in summer, to test conversion of FAT local times.'
+limitations: 'FAT stores local time without a time zone, so the displayed time depends on the time zone set for the evidence. The page publishes the creation dates only; checking the displayed times is a MANUAL step.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/5-fat-daylight.zip?download
+    file: 5-fat-daylight.zip
+    sha256: 87be74e9e40cc79c4bf5bdf6216dbb38c7a546ff15f118ca3f93996373e80c03   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: daylight.dd
+    size: 1474560
+    published: {md5: 9fb582f3361ba0bc5a3b0f7c17a082cb}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: a81dc8aeefb28b75e0625c1c8b54db9f46ec1c6c28e16595539d1cb00bbd45b5
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: FW
+    type: fs_file
+    title: 'winter.txt present'
+    requirement: file system listing
+    path: '/winter.txt'
+    deleted: false
+    source: 'dataset page, Files table (winter.txt)'
+  - id: TW
+    type: manual
+    title: 'winter.txt created time'
+    look_at: 'With the evidence time zone left as FAT local time (no conversion), winter.txt must show created January 1, 2004 - 2:00PM; there must be no 1-2 hour difference between the two files (published symptom of a wrong conversion). The file content also contains the creation time.'
+    source: 'dataset page, Files table (winter.txt: January 1, 2004 - 2:00PM)'
+  - id: FS
+    type: fs_file
+    title: 'summer.txt present'
+    requirement: file system listing
+    path: '/summer.txt'
+    deleted: false
+    source: 'dataset page, Files table (summer.txt)'
+  - id: TS
+    type: manual
+    title: 'summer.txt created time'
+    look_at: 'With the evidence time zone left as FAT local time (no conversion), summer.txt must show created June 1, 2004 - 3:00PM; there must be no 1-2 hour difference between the two files (published symptom of a wrong conversion). The file content also contains the creation time.'
+    source: 'dataset page, Files table (summer.txt: June 1, 2004 - 3:00PM)'

@@ -8,7 +8,7 @@ from typing import Iterator
 
 from .._io import LibyalFileObject
 from ..errors import CorruptImageError, UnsupportedImageError
-from . import ORPHAN_DIR, FileEntry, empty_times, free_runs, merge_runs
+from . import ORPHAN_DIR, FileEntry, empty_times, extent_slack, free_runs, merge_runs
 from ._tree import S_IFLNK, S_IFMT, LibyalTreeFS
 
 
@@ -111,6 +111,34 @@ class ExtFileSystem(LibyalTreeFS):
                 emitted_dir = True
                 yield self.orphan_dir_entry()
             yield fe
+
+    # slack (carving engine): libfsext extents are (volume offset, length, flags) in logical order
+    def _split(self, fe: FileEntry):
+        ident = fe._key.get("id")
+        if ident is None or fe._key.get("link") is not None:
+            return [], []
+        with self.lock:
+            e = self.v.get_file_entry_by_inode(ident)
+            n = e.number_of_extents
+            ext = [e.get_extent(i) for i in range(n)]
+            size = e.size
+        if not ext:
+            return [], []
+        return extent_slack(ext, size)
+
+    def entry_slack(self, fe: FileEntry) -> list[tuple[int, int]]:
+        return self._split(fe)[1]
+
+    def file_data_runs(self, cancel=None) -> Iterator[tuple[int, int]]:
+        for i, fe in enumerate(self.walk(include_deleted=False)):
+            if cancel is not None and i % 1024 == 0 and cancel():
+                return
+            if fe.is_dir or fe.virtual or not fe.size:
+                continue
+            try:
+                yield from self._split(fe)[0]
+            except Exception:  # noqa: BLE001
+                continue
 
     def unallocated_ranges(self) -> Iterator[tuple[int, int]]:
         sb = self._sb

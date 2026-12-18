@@ -1,0 +1,42 @@
+/* Offline AI assistant page. Tokens only. */
+.ai-page { display: flex; flex-direction: column; gap: var(--grid-gap); }
+.ai-disclaimer { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--orange-soft); border-left: 3px solid var(--orange); color: var(--ink); font-size: var(--fs-small); line-height: var(--lh-small); }
+.ai-disclaimer svg { flex: none; margin-top: 2px; color: var(--orange-text); }
+.ai-setup h2 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.ai-models { list-style: none; margin: var(--sp-3) 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ai-model { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--card-nested); }
+.ai-model__name { font-weight: 600; color: var(--ink); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ai-mono { font-family: var(--font-mono); }
+.ai-bad { color: var(--red-text); }
+.ai-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ai-form__row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
+.ai-run { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ai-run__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
+.ai-run__q { margin: 2px 0 0; }
+.ai-busy { display: flex; align-items: center; gap: var(--sp-2); color: var(--ink-2); font-size: var(--fs-small); }
+.ai-sentences { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ai-sent { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--sp-2); align-items: start; }
+.ai-sent__icon { display: inline-flex; margin-top: 3px; }
+.ai-tone-success { color: var(--lime-text); }
+.ai-tone-warn { color: var(--orange-text); }
+.ai-tone-alert { color: var(--red-text); }
+.ai-tone-neutral { color: var(--ink-3); }
+.ai-sent__text { color: var(--ink); line-height: 1.5; }
+.ai-sent--unsupported .ai-sent__text { text-decoration: line-through; text-decoration-color: var(--red); color: var(--ink-2); }
+.ai-sent--weak .ai-sent__text { text-decoration: underline dotted var(--orange); text-underline-offset: 3px; }
+.ai-sent__why { font-size: var(--fs-micro); color: var(--ink-2); margin-top: 2px; }
+.ai-cite { margin-left: 4px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--card-nested); color: var(--ink); font: inherit; font-size: var(--fs-micro); font-family: var(--font-mono); cursor: pointer; }
+.ai-cite:hover { background: var(--lavender-soft); }
+.ai-cite:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ai-run__actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.ai-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ai-sources__head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.ai-sources__text, .ai-raw pre { margin: 4px 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--card-nested); color: var(--ink); font-family: var(--font-mono); font-size: var(--fs-micro); white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+.ai-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ai-meta { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.ai-list { list-style: none; margin: 0; padding: 0; }
+.ai-list li + li { border-top: 1px solid var(--line); }
+.ai-list__row { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; width: 100%; padding: var(--row-pad-y) var(--row-pad-x); border: 0; background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.ai-list__row:hover { background: var(--fill); }
+.ai-notes { display: flex; flex-direction: column; gap: var(--grid-gap); }
+.ai-note__text { margin: var(--sp-2) 0; color: var(--ink); line-height: 1.5; }

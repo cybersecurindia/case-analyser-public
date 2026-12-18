@@ -114,7 +114,9 @@ def capabilities() -> dict:
            "mbr": {"available": True, "library": "built-in", "maturity": "stable"},
            "gpt": {"available": True, "library": "built-in", "maturity": "stable"},
            "fat": {"available": True, "library": "built-in", "maturity": "stable"},
-           "exfat": {"available": True, "library": "built-in", "maturity": "beta"}}
+           "exfat": {"available": True, "library": "built-in", "maturity": "beta"},
+           "f2fs": {"available": True, "library": "built-in", "maturity": "experimental"},
+           "apfs_snapshots": {"available": True, "library": "built-in", "maturity": "experimental"}}
     maturity = {"apfs": "experimental", "hfs": "beta", "luks": "beta", "vss": "beta"}
     for key, mod, dist in _LIBS:
         try:

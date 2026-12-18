@@ -4,8 +4,8 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
-  LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
-  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, Puzzle, Monitor, Smartphone, type LucideIcon,
+  BarChart3, CalendarClock, LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
+  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, Puzzle, Monitor, Smartphone, TabletSmartphone, Radar, ShieldAlert, AtSign, UsersRound, MapPinned, Bot, ScanFace, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
@@ -17,6 +17,9 @@ import { qk, useTheme } from '../lib/hooks';
 import { zoomIn, zoomOut, zoomReset } from '../lib/zoom';
 import { useDensity } from '../lib/density';
 import { SEP, type MenuItem, type TopMenu } from '../components/Menu';
+import { Target } from 'lucide-react';
+import { ClipboardList, FileSignature, NotebookPen } from 'lucide-react';
+import { BookTemplate } from 'lucide-react';
 import { toast } from '../components/ui';
 import { caseHome, useRecentCases, useShell } from './shell';
 import { useWorkbench } from './workbench';
@@ -64,10 +67,29 @@ export const FEATURE2_VIEWS: ViewDef[] = [
   { to: 'takeout', label: 'Google Takeout', icon: Package, hint: 'Takeout products, person profile, journeys, activity, logins' },
   { to: 'windows', label: 'Windows artifacts', icon: Monitor, hint: 'Registry, event logs, USB devices, program execution, file access' },
   { to: 'phone', label: 'Phone extractions', icon: Smartphone, hint: 'Cellebrite UFDR: device, messages, calls, contacts, apps, accounts, Wi-Fi, locations' },
+  { to: 'devices', label: 'Devices & apps', icon: TabletSmartphone, hint: 'Mobile devices, extraction provenance, decoded apps with recovered records, installed apps, usage, UPI / bank transactions' },
+  { to: 'socials', label: 'Social accounts', icon: AtSign, hint: 'Account data exports: Facebook, Instagram, WhatsApp, X, Snapchat, Telegram, Apple Messages, Signal' },
+  { to: 'intel', label: 'Cross-case intelligence', icon: Radar, hint: 'Identifiers of this case seen in other cases on this workstation; where else have we seen…?' },
+  { to: 'watchlists', label: 'Watch lists', icon: ShieldAlert, hint: 'Persons of interest and identifiers matched against every case' },
   { to: 'custom-artifacts', label: 'Custom artifacts', icon: Puzzle, hint: 'Examiner-defined parsers for apps the built-in parsers do not know' },
+  { to: 'chronology', label: 'Chronology', icon: CalendarClock, hint: 'Dated facts with status, people and sources — court table export' },
+  { to: 'dashboards', label: 'Dashboards', icon: BarChart3, hint: 'Pivot a measure by custodian, month, domain, tag, coding… — chart, table, Excel' },
+  { to: 'tar', label: 'Technology-assisted review', icon: Target, hint: 'Continuous active learning: ranked review queue, recall estimate (elusion test), stopping record' },
+  { to: 'persons', label: 'Persons', icon: UsersRound, hint: 'Person profiles: one person across numbers, e-mails, chat accounts, UPI IDs and devices — suggestions with evidence, your decisions' },
+  { to: 'colocation', label: 'Co-location', icon: MapPinned, hint: 'When were two persons / devices near each other; who was near a place at a time' },
+  { to: 'faces', label: 'Faces', icon: ScanFace, hint: 'Similar faces grouped across pictures — investigative aid, not identification' },
+  { to: 'assistant', label: 'AI assistant', icon: Bot, hint: 'Offline AI questions and summaries with checked citations — investigative aid, not evidence' },
+  { to: 'templates', label: 'Case templates', icon: BookTemplate, hint: 'Set-ups by crime type: keyword packs, priority-review rules, report outline, investigative checklist' },
 ];
 
-export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2];
+/** Court workflow (signing, peer review, case diary): More views + Tools › Court workflow, not the View menu. */
+export const COURT_VIEWS: ViewDef[] = [
+  { to: 'diary', label: 'Case diary', icon: NotebookPen, hint: 'Time-stamped, append-only examination notes — the contemporaneous record' },
+  { to: 'qa', label: 'Peer review (QA)', icon: ClipboardList, hint: 'Second-examiner checklist, verify / dispute findings, sign-off' },
+  { to: 'signing', label: 'Digital signatures', icon: FileSignature, hint: 'Sign reports and exports with your DSC token; verify signatures' },
+];
+
+export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2, ...COURT_VIEWS];
 export const viewDef = (to: string) => ALL_VIEWS.find((v) => v.to === to);
 
 /** Back/forward availability for the in-window navigation buttons (no browser chrome on the desktop). */
@@ -189,7 +211,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         ...VIEWS.map(viewItem),
         SEP,
         ...FEATURE_VIEWS.filter((v) => ['findings', 'conversations', 'connections', 'locations', 'reports'].includes(v.to)).map(viewItem),
-        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable' && v.to !== 'custom-artifacts' && v.to !== 'phone').map(viewItem),
+        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable' && v.to !== 'custom-artifacts' && v.to !== 'phone' && v.to !== 'devices' && v.to !== 'socials' && v.to !== 'intel' && v.to !== 'watchlists' && v.to !== 'chronology' && v.to !== 'dashboards' && v.to !== 'tar' && v.to !== 'persons' && v.to !== 'colocation' && v.to !== 'faces' && v.to !== 'assistant' && v.to !== 'templates').map(viewItem),
         SEP,
         ...VIEWS2.map(viewItem),
         SEP,
@@ -223,12 +245,21 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         featureItem('search-terms'),
         { label: 'Search term report (current results)', icon: <ListChecks size={14} />, disabled: !inCase || view !== 'analyse', onClick: () => go(strHref()) },
         featureItem('automation'),
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'templates')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'intel')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'watchlists')!), hint: undefined },
         { label: 'Exception report…', icon: <FileBadge size={14} />, hint: 'Items not fully processed + source reconciliation', disabled: !inCase, onClick: () => go('reports?exceptions=1') },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'portable')!), hint: undefined },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'custom-artifacts')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'chronology')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'dashboards')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'tar')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'faces')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'assistant')!), hint: undefined },
         SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
         { label: 'Court readiness…', icon: <FileBadge size={14} />, hint: 'Integrity check, Section 63 certificate draft, validation report', disabled: !inCase, onClick: () => go('court') },
+        { label: 'Court workflow', icon: <FileSignature size={14} />, disabled: !inCase, submenu: COURT_VIEWS.map((v) => ({ label: v.label, icon: <v.icon size={14} />, hint: v.hint, disabled: !inCase, onClick: () => go(v.to) })) },
         { label: 'Audit log', icon: <ScrollText size={14} />, disabled: !inCase, onClick: () => go('audit') },
         SEP,
         { label: inCase ? 'Open in Case Processor' : 'Case Processor', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(caseInfo?.path) },

@@ -1,0 +1,166 @@
+{
+ "id": "ntfs_file_record",
+ "name": "NTFS FILE record (MFT entry)",
+ "category": "File systems",
+ "version": 1,
+ "description": "MFT entry header and its attribute headers (walks the attribute chain). Fix-up values are NOT applied: the last 2 bytes of each 512-byte sector show the update sequence number.",
+ "endian": "little",
+ "max_size": 4096,
+ "fields": [
+  {
+   "name": "Signature",
+   "type": "ascii",
+   "size": 4,
+   "expect": "FILE",
+   "note": "'BAAD' = record marked bad"
+  },
+  {
+   "name": "Update sequence offset",
+   "type": "u16"
+  },
+  {
+   "name": "Update sequence count",
+   "type": "u16"
+  },
+  {
+   "name": "$LogFile sequence number",
+   "type": "u64"
+  },
+  {
+   "name": "Sequence number",
+   "type": "u16"
+  },
+  {
+   "name": "Hard link count",
+   "type": "u16"
+  },
+  {
+   "name": "First attribute offset",
+   "type": "u16"
+  },
+  {
+   "name": "Flags",
+   "type": "u16",
+   "flags": {
+    "0x1": "in use",
+    "0x2": "directory",
+    "0x4": "in $Extend",
+    "0x8": "index view"
+   },
+   "note": "flag 'in use' clear = deleted / free record"
+  },
+  {
+   "name": "Used size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Allocated size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Base record reference",
+   "type": "u64",
+   "hex": true,
+   "note": "0 = this is a base record"
+  },
+  {
+   "name": "Next attribute id",
+   "type": "u16"
+  },
+  {
+   "name": "Alignment",
+   "type": "u16"
+  },
+  {
+   "name": "MFT record number",
+   "type": "u32"
+  },
+  {
+   "name": "Attribute",
+   "loop": {
+    "stride": "{Length}",
+    "fields": [
+     {
+      "name": "Type",
+      "type": "u32",
+      "enum": {
+       "0x10": "$STANDARD_INFORMATION",
+       "0x20": "$ATTRIBUTE_LIST",
+       "0x30": "$FILE_NAME",
+       "0x40": "$OBJECT_ID",
+       "0x50": "$SECURITY_DESCRIPTOR",
+       "0x60": "$VOLUME_NAME",
+       "0x70": "$VOLUME_INFORMATION",
+       "0x80": "$DATA",
+       "0x90": "$INDEX_ROOT",
+       "0xa0": "$INDEX_ALLOCATION",
+       "0xb0": "$BITMAP",
+       "0xc0": "$REPARSE_POINT",
+       "0xd0": "$EA_INFORMATION",
+       "0xe0": "$EA",
+       "0x100": "$LOGGED_UTILITY_STREAM",
+       "0xffffffff": "end of attributes"
+      },
+      "hex": true
+     },
+     {
+      "name": "Length",
+      "type": "u32",
+      "unit": "bytes"
+     },
+     {
+      "name": "Non-resident",
+      "type": "u8",
+      "enum": {
+       "0": "resident",
+       "1": "non-resident"
+      }
+     },
+     {
+      "name": "Name length",
+      "type": "u8",
+      "unit": "UTF-16 chars"
+     },
+     {
+      "name": "Name offset",
+      "type": "u16"
+     },
+     {
+      "name": "Attribute flags",
+      "type": "u16",
+      "flags": {
+       "0x1": "compressed",
+       "0x4000": "encrypted",
+       "0x8000": "sparse"
+      }
+     },
+     {
+      "name": "Attribute id",
+      "type": "u16"
+     },
+     {
+      "name": "Content size / starting VCN (lo)",
+      "type": "u32",
+      "note": "resident: content size; non-resident: low half of the starting VCN"
+     },
+     {
+      "name": "Content offset / starting VCN (hi)",
+      "type": "u16",
+      "note": "resident: offset of the content"
+     }
+    ],
+    "max": 32,
+    "until": {
+     "field": "Type",
+     "in": [
+      4294967295
+     ]
+    }
+   },
+   "offset": "{First attribute offset}"
+  }
+ ],
+ "applies_at": "start of an MFT entry (1024 bytes in $MFT)"
+}

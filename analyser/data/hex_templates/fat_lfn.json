@@ -1,0 +1,53 @@
+{
+ "id": "fat_lfn",
+ "name": "FAT long-file-name entry",
+ "category": "File systems",
+ "version": 1,
+ "description": "32-byte VFAT long-name entry (precedes the 8.3 entry).",
+ "endian": "little",
+ "max_size": 32,
+ "fields": [
+  {
+   "name": "Sequence number",
+   "type": "u8",
+   "hex": true,
+   "note": "0x40 bit = last LFN entry; 0xE5 = deleted"
+  },
+  {
+   "name": "Name part 1",
+   "type": "utf16le",
+   "size": 10
+  },
+  {
+   "name": "Attributes",
+   "type": "u8",
+   "hex": true,
+   "expect": 15
+  },
+  {
+   "name": "Type",
+   "type": "u8",
+   "expect": 0
+  },
+  {
+   "name": "Checksum of 8.3 name",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Name part 2",
+   "type": "utf16le",
+   "size": 12
+  },
+  {
+   "name": "First cluster",
+   "type": "u16",
+   "expect": 0
+  },
+  {
+   "name": "Name part 3",
+   "type": "utf16le",
+   "size": 4
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+# NIST CFReDS "Data Leakage Case" - answer key NOT yet transcribed (CFReDS hosts not reachable from the
+# development environment). See docs/validation/reference-datasets.md "Transcribing an answer key".
+id: cfreds-data-leakage
+title: 'NIST CFReDS Data Leakage Case (2015)'
+family: NIST CFReDS (Computer Forensic Reference Data Sets)
+publisher: 'NIST, Computer Forensic Reference Data Sets (CFReDS) project'
+page: https://cfreds.nist.gov/   # search the portal for "Data Leakage Case"; older copy under cfreds-archive.nist.gov/data_leakage_case/
+licence: 'NIST CFReDS data set; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'An answers document is published with the case on the CFReDS page (verify the current location on the portal).'
+description: 'Scenario of confidential data leaked by an employee: a Windows 7 PC image plus removable media images (USB / CD-R). The published questions cover USB device history, e-mail, web/cloud activity, file access, deleted and anti-forensic activity and burnt CD contents.'
+limitations: 'Answer key not transcribed yet: content checks are MANUAL. The PC image is distributed as EWF/raw (several GB); removable media are separate images - add them as further entries under images when transcribing.'
+downloads: []
+images:
+  pc:
+    file: '*pc*.E01'               # confirm the PC image file name on the portal (EWF first segment)
+    published: {}
+checks:
+  - id: Q-USB
+    type: manual
+    title: 'USB / removable devices connected (serials, times)'
+    look_at: 'Devices / USB history view: devices, serial numbers and first/last connection times compared with the answer key.'
+    source: 'CFReDS Data Leakage Case answers (USB questions)'
+  - id: Q-MAIL
+    type: manual
+    title: 'E-mail communication with the external party'
+    look_at: 'E-mail view (Outlook PST): messages with the outside party, attachments and their hashes compared with the answer key.'
+    source: 'CFReDS Data Leakage Case answers (e-mail questions)'
+  - id: Q-WEB
+    type: manual
+    title: 'Web browsing / cloud storage use'
+    look_at: 'Browser history and cloud-sync artefacts compared with the answer key.'
+    source: 'CFReDS Data Leakage Case answers (web / cloud questions)'
+  - id: Q-DELETED
+    type: manual
+    title: 'Deleted / wiped confidential files and anti-forensic tools'
+    look_at: 'Deleted files, Recycle Bin and program-execution artefacts compared with the answer key (names, paths, times).'
+    source: 'CFReDS Data Leakage Case answers (deletion / anti-forensics questions)'
+  - id: Q-CD
+    type: manual
+    title: 'Files burnt to CD-R / copied to removable media'
+    look_at: 'Process the removable-media images too; compare the recovered (including deleted / carved) files with the answer key.'
+    source: 'CFReDS Data Leakage Case answers (removable media questions)'

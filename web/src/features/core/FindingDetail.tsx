@@ -21,6 +21,7 @@ import {
 import { orderFolders } from './BookmarkDialog';
 import { ExcerptBlock, HashValue, ProvenanceTable, SignificanceBadge, TargetGlyph, targetKindLabel, targetName } from './parts';
 import { TextArea } from './fields';
+import { QaBadge } from '../qareview/QaReviewPage';
 import { errMsg, useNotify } from './notify';
 
 const UNFILED = 'unfiled';
@@ -102,6 +103,7 @@ export function FindingDetail({ cid, id, summary, folders, onDeleted }: {
         <div className="fx-dcard__kind">
           <span className="ui-micro ui-muted">{targetKindLabel(f)} · #{f.id}</span>
           <SignificanceBadge value={f.significance} />
+          <QaBadge cid={cid} findingId={f.id} />
         </div>
         <span className="fx-grow" />
         <IconButton label={f.item_id ? 'Open in Analyse' : 'Show connections'} glyph="arrow" onClick={openTarget} />

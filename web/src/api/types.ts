@@ -34,6 +34,8 @@ export interface ItemSummary {
   child_count: number;
   has_thumb: boolean;
   ext_mismatch: boolean;
+  /** Signature analysis status (match | alias | mismatch | newly_identified | unknown_signature | unknown | not_applicable). */
+  sig_status?: string | null;
   tags: TagRef[];
   email: EmailSummary | null;
   hit_count?: number;
@@ -114,6 +116,8 @@ export interface Overview {
   top_senders: { address: string; name: string | null; count: number }[];
   top_entities: { type: string; value: string; display: string; items: number; id?: number }[];
   insights: Insight[];
+  /** Counts by signature status / deleted-file status (analyser/features/recovery.py); null when none. */
+  recovery?: { signature: { status: string; label: string; short: string; count: number }[]; deleted: { status: string; label: string; count: number }[]; metacarved: number } | null;
 }
 
 export interface EvidenceOptions {
@@ -166,6 +170,8 @@ export interface SearchFilters {
   date_from?: string; date_to?: string;
   size_min?: number; size_max?: number;
   in_archive?: boolean; has_text?: boolean; ext_mismatch?: boolean;
+  /** Signature analysis / deleted-file status / recovered by metadata carving (analyser/features/recovery.py). */
+  sig_status?: string[]; deleted_status?: string[]; metacarved?: boolean;
   hide_duplicates?: boolean;
   /** Items deleted on the file system (disk images) / listed only (content not processed). */
   deleted?: boolean;
@@ -182,6 +188,8 @@ export interface SearchFilters {
   /** UI-only: sender/recipient facet checkboxes write participant[] instead of from[] / to[]. */
   addr_mode?: 'participant';
   ids?: number[];
+  /** Examiner-defined persons (analyser/features/persons.py): items reached by their identifiers. */
+  person?: number[];
   // UI-only (not part of contract, used by mock/backends that support it):
   year?: string[]; entity_type?: string[]; size_band?: string[];
 }
@@ -197,7 +205,7 @@ export interface SearchRequest {
   facets?: boolean;
 }
 
-export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band' | 'sender' | 'recipient' | 'deleted' | 'processing';
+export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band' | 'sender' | 'recipient' | 'deleted' | 'processing' | 'sig_status' | 'deleted_status';
 export interface SearchResponse {
   total: number;
   took_ms: number;

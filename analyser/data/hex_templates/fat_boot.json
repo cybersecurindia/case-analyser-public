@@ -1,0 +1,116 @@
+{
+ "id": "fat_boot",
+ "name": "FAT12/16 boot sector",
+ "category": "File systems",
+ "version": 1,
+ "description": "FAT12/FAT16 volume boot record with BIOS parameter block.",
+ "endian": "little",
+ "max_size": 512,
+ "fields": [
+  {
+   "name": "Jump instruction",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "OEM name",
+   "type": "ascii",
+   "size": 8
+  },
+  {
+   "name": "Bytes per sector",
+   "type": "u16",
+   "unit": "bytes"
+  },
+  {
+   "name": "Sectors per cluster",
+   "type": "u8"
+  },
+  {
+   "name": "Reserved sectors",
+   "type": "u16"
+  },
+  {
+   "name": "Number of FATs",
+   "type": "u8"
+  },
+  {
+   "name": "Root directory entries",
+   "type": "u16",
+   "note": "0 on FAT32"
+  },
+  {
+   "name": "Total sectors (16-bit)",
+   "type": "u16"
+  },
+  {
+   "name": "Media descriptor",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Sectors per FAT (16-bit)",
+   "type": "u16",
+   "note": "0 on FAT32"
+  },
+  {
+   "name": "Sectors per track",
+   "type": "u16"
+  },
+  {
+   "name": "Number of heads",
+   "type": "u16"
+  },
+  {
+   "name": "Hidden sectors",
+   "type": "u32"
+  },
+  {
+   "name": "Total sectors (32-bit)",
+   "type": "u32"
+  },
+  {
+   "name": "Drive number",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Reserved (NT flags)",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Extended boot signature",
+   "type": "u8",
+   "hex": true,
+   "expect": [
+    40,
+    41
+   ]
+  },
+  {
+   "name": "Volume serial number",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Volume label",
+   "type": "ascii",
+   "size": 11
+  },
+  {
+   "name": "File system type",
+   "type": "ascii",
+   "size": 8,
+   "note": "informational only"
+  },
+  {
+   "name": "Boot signature",
+   "type": "u16",
+   "offset": 510,
+   "expect": 43605,
+   "hex": true
+  }
+ ],
+ "applies_at": "sector 0 of a FAT12/16 volume"
+}

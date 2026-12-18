@@ -9,6 +9,7 @@ DEFAULTS = {
     "store_natives": True,
     "max_depth": 12,
     "max_members": 100_000,
+    "max_members_mobile": 3_000_000,   # member cap for mobile extraction containers (CLBX, iOS/ADB backups)
     "max_expand_bytes": 20 * 1024 ** 3,
     "max_ratio": 200,
     "ratio_min_bytes": 256 * 1024 * 1024,  # ratio check applies only above this expanded size (= MIN_RATIO_ALLOWANCE)
@@ -17,6 +18,7 @@ DEFAULTS = {
     "extract_entities": True,
     "thumbnails": True,
     "skip_hashsets": None,      # reserved
+    "two_phase": False,         # first results fast: OCR / huge-text / speech / carving deferred to phase 2 (ingest/deep.py)
     "mode": "all",              # all | new_only (skip files whose SHA-256 is already in the case: incremental exports)
     "use_external_tools": True,  # 7-Zip / UnRAR / unar / bsdtar / readpst for RAR, CAB, ISO, ... (archivetools.py)
     # OCR (analyser/extract/ocr.py) — passed through to AnalyseOptions
@@ -34,6 +36,11 @@ DEFAULTS = {
     "bitlocker_keys": [],                # recovery keys / passwords for BitLocker (and LUKS) volumes
     "store_natives_profile": "user",     # all | user (processed items) | none (image remains the source)
     "volumes": None,                     # ids of the volumes to process ('p1', 'vss2' ...); None = all
+    # mobile extractions (analyser/extract/parsers/mobile)
+    "mobile_apps": None,        # selective decoding: names of the mobile app decoders to run; None = all decoders
+    # finalise-step features (read from the stored evidence options by their ingest hooks)
+    "transcribe": False,        # offline speech-to-text of audio/video (analyser/features/transcripts.py)
+    "translate": False,         # offline machine translation of foreign-language text (analyser/features/translations.py)
 }
 
 INGEST_MODES = ("all", "new_only")
@@ -44,6 +51,8 @@ STORE_NATIVES_PROFILES = ("all", "user", "none")
 ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "iso", "arj", "lzh", "wim",
                  "dmg", "xar", "cpio", "ar", "rpm", "z", "split", "ufdr"}
 ARCHIVE_KINDS |= {"ad1", "ewf_logical"}   # logical evidence containers (analyser/ingest/logical/)
+MOBILE_CONTAINER_KINDS = {"clbx", "ufd", "itunes_backup", "itunes_manifest", "adb_backup"}
+ARCHIVE_KINDS |= MOBILE_CONTAINER_KINDS   # mobile extraction containers
 STORE_KINDS = {"mbox", "pst", "olm", "dbx", "oe4", "nsf", "edb", "groupwise", "foxmail"}  # + mail agent stores
 # Containers whose children are attachments/embedded objects of a document.
 DOC_CONTAINER_KINDS = {"eml", "msg", "office", "tnef", "p7m"}
@@ -66,7 +75,7 @@ def normalise_options(options: dict | None) -> dict:
     o["max_ratio"] = float(o["max_ratio"])
     o["ratio_min_bytes"] = max(0, int(o.get("ratio_min_bytes", MIN_RATIO_ALLOWANCE)))
     for k in ("expand_archives", "store_natives", "extract_entities", "thumbnails", "ocr", "ocr_images",
-              "use_external_tools"):
+              "use_external_tools", "two_phase"):
         o[k] = bool(o[k])
     o["ocr_max_pages"] = max(0, int(o["ocr_max_pages"]))
     o["ocr_timeout"] = max(5, int(o["ocr_timeout"]))
@@ -87,12 +96,35 @@ def normalise_options(options: dict | None) -> dict:
         v = [x for x in v.replace(";", ",").split(",")]
     o["volumes"] = [str(x).strip() for x in v if x is not None and str(x).strip()] if isinstance(v, (list, tuple)) \
         else None
+    o["mobile_apps"] = normalise_apps(o.get("mobile_apps"))
+    o["transcribe"] = bool(o.get("transcribe"))
+    o["translate"] = bool(o.get("translate"))
     o["bitlocker_keys"] = [str(p) for p in (o.get("bitlocker_keys") or []) if p is not None and str(p) != ""]
     w = o.get("workers")
     o["workers"] = (os.cpu_count() or 2) if w is None else max(0, int(w))
     if os.name == "nt":
         o["workers"] = min(o["workers"], 61)  # ProcessPoolExecutor limit on Windows
     return o
+
+
+def normalise_apps(v) -> list | None:
+    """mobile_apps option: None (all decoders) or a sorted, de-duplicated list of decoder names."""
+    if v is None:
+        return None
+    if isinstance(v, str):
+        v = v.replace(";", ",").split(",")
+    if not isinstance(v, (list, tuple, set)):
+        return None
+    return sorted({str(x).strip() for x in v if x is not None and str(x).strip()})
+
+
+def decoders_limited_text(options: dict | None) -> str | None:
+    """'Decoders limited to: a, b' for reports / audit when the mobile_apps option restricted decoding, else None."""
+    o = options if isinstance(options, dict) else {}
+    apps = normalise_apps(o.get("mobile_apps"))
+    if apps is None:
+        return None
+    return ("Decoders limited to: " + ", ".join(apps)) if apps else "Decoders limited to: none (no mobile app decoded)"
 
 
 def fs_path(p: str) -> str:

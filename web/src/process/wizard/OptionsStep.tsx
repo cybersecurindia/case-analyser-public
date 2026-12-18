@@ -2,17 +2,19 @@ import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Archive, Cpu, FileUp, Fingerprint, Layers, ListChecks, Mail, Plus, RotateCcw, Save, ScanText, Trash2, TriangleAlert,
+  Archive, AudioLines, Cpu, FileUp, Fingerprint, Gauge, Layers, ListChecks, Mail, Plus, RotateCcw, Save, ScanText, Smartphone, Trash2,
+  TriangleAlert,
 } from 'lucide-react';
-import { Badge, Button, Card, Chip, Dialog, IconButton, PillTabs, Toggle } from '../../ui';
+import { Badge, Button, Card, Checkbox, Chip, Dialog, IconButton, PillTabs, Toggle } from '../../ui';
 import type { KeywordList } from '../../api/types';
-import { papi } from '../api';
+import { papi, type MobileDecoder } from '../api';
 import { useNotify } from '../notify';
 import { Field, FixedRow, IconTile, NumField, Note, TextArea, TextInput } from '../bits';
 import {
   GiB, PRESETS, loadProfiles, optionsSummary, parsePasswords, sameOptions, saveProfiles, setLastProfileId, type ProcOptions, type Profile,
 } from '../options';
 import { newKey } from '../queue';
+import { SpeedOptions } from '../../features/speed';
 import type { KwDraft, WizardState } from './Wizard';
 
 type Update = <K extends keyof WizardState>(k: K, v: WizardState[K] | ((p: WizardState[K]) => WizardState[K])) => void;
@@ -28,10 +30,47 @@ function OptCard({ icon, title, subtitle, action, children, className }: { icon:
   );
 }
 
+function MobileAppsCard({ apps, decoders, loading, onChange }: {
+  apps: string[] | null; decoders?: MobileDecoder[]; loading: boolean; onChange: (v: string[] | null) => void;
+}) {
+  const list = decoders || [];
+  const sel = new Set(apps || []);
+  const toggle = (n: string, on: boolean) => onChange(list.map((d) => d.name).filter((x) => (x === n ? on : sel.has(x))));
+  return (
+    <OptCard icon={<Smartphone size={17} />} title="Mobile app decoders" subtitle="Phone extractions: app databases and files decoded into chats, calls, contacts, locations…">
+      <PillTabs aria-label="Mobile app decoding" value={apps === null ? 'all' : 'some'}
+        onChange={(v) => onChange(v === 'all' ? null : (apps ?? list.map((d) => d.name)))}
+        items={[{ id: 'all', label: 'Decode all apps' }, { id: 'some', label: 'Decode only selected apps', disabled: !list.length }]} />
+      {apps === null ? (
+        <div className="pp-field__hint">{loading ? 'Loading decoders…' : list.length
+          ? `All ${list.length} app decoder${list.length === 1 ? '' : 's'} run on every matching database and file.`
+          : 'No mobile app decoders are installed in this version.'}</div>
+      ) : (
+        <div className="pp-sub">
+          <div className="pp-inline">
+            <Button variant="ghost" size="sm" onClick={() => onChange(list.map((d) => d.name))}>Select all</Button>
+            <Button variant="ghost" size="sm" onClick={() => onChange([])}>Clear</Button>
+            <span className="ui-small ui-muted">{sel.size} of {list.length} selected</span>
+          </div>
+          <div className="pp-decoders" role="group" aria-label="App decoders to run">
+            {list.map((d) => (
+              <Checkbox key={d.name} checked={sel.has(d.name)} onChange={(v) => toggle(d.name, v)}
+                label={<span>{d.name} <span className="ui-small ui-muted">{d.platforms.join(' / ')}</span></span>} />
+            ))}
+          </div>
+          {sel.size === 0 && <Note tone="warn" icon={<TriangleAlert size={15} />}>No app is selected: app databases and files are indexed (text, tables) but not decoded.</Note>}
+          <div className="pp-field__hint">Files of other apps are still indexed (text, tables, metadata); only their app records are not decoded. The choice is recorded in the audit log and in the processing and exception reports (“Decoders limited to: …”).</div>
+        </div>
+      )}
+    </OptCard>
+  );
+}
+
 export default function OptionsStep({ st, update, existingLists }: { st: WizardState; update: Update; existingLists: KeywordList[] }) {
   const toast = useNotify();
   const sys = useQuery({ queryKey: ['system'], queryFn: papi.system, staleTime: 60_000 });
   const defs = useQuery({ queryKey: ['pdefaults'], queryFn: papi.defaults, staleTime: Infinity });
+  const mdec = useQuery({ queryKey: ['mobile-decoders'], queryFn: papi.mobileDecoders, staleTime: Infinity });
   const [userProfiles, setUserProfiles] = useState<Profile[]>(loadProfiles);
   const [saving, setSaving] = useState(false);
   const [profName, setProfName] = useState('');
@@ -164,6 +203,20 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
             <FixedRow title="Case-wide duplicate detection" desc="Exact duplicates by SHA-256 across all evidence sources." />
             <FixedRow title="Evidence manifest" desc="SHA-256 manifest over every source file (path, size, hash) for later verification." />
           </OptCard>
+
+          <OptCard icon={<AudioLines size={17} />} title="Speech & translation" subtitle="Offline models, run after processing">
+            <div className="pp-checkopt">
+              <Checkbox label="Transcribe audio & video (speech-to-text)" checked={o.transcribe} onChange={(v) => set('transcribe', v)} />
+              <div className="pp-field__hint">Slow (roughly real-time per CPU core). Needs the speech model downloaded first (Case Examiner → an audio/video item → Transcript tab); without it the step is skipped. Transcripts are labelled “automatic — verify against the audio”.</div>
+            </div>
+            <div className="pp-checkopt">
+              <Checkbox label="Translate foreign-language text to English" checked={o.translate} onChange={(v) => set('translate', v)} />
+              <div className="pp-field__hint">Slow. Needs the translation engine and a language model downloaded first (Case Examiner → an item → Translation tab); without them the step is skipped. Machine translations are labelled and kept next to the original text.</div>
+            </div>
+          </OptCard>
+          <OptCard icon={<Gauge size={17} />} title="Speed" subtitle="First results fast; GPU when present">
+            <SpeedOptions twoPhase={!!o.two_phase} onTwoPhase={(v) => set('two_phase', v)} />
+          </OptCard>
         </div>
 
         <div className="pp-stack">
@@ -216,6 +269,8 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
             <Toggle label="Generate thumbnails" checked={o.thumbnails} onChange={(v) => set('thumbnails', v)} description="Picture and document previews for the gallery view." />
             <FixedRow title="Full-text index & artifacts" desc="Extracted text and metadata; chats, browser history, contacts, calendars and logs are parsed into records." />
           </OptCard>
+
+          <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />
 
           <OptCard icon={<Cpu size={17} />} title="Performance">
             <PillTabs aria-label="Workers" value={o.workers === null ? 'auto' : 'limit'}

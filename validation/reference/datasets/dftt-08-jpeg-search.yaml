@@ -1,0 +1,153 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test8/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-08-jpeg-search
+title: 'DFTT #8 JPEG Search Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test8/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test8/index.html
+  retrieved: '2026-12-18'
+  sha256: ee0e75655fd33fced07bcf71e112461b6e36f988756733e6feb8edd8ee1489c2   # of the HTML page as retrieved
+description: 'NTFS file system with 10 JPEG pictures: wrong extensions, pictures in ZIP / tar.gz / Word files, deleted files and an alternate data stream, plus non-JPEG decoys.'
+limitations: 'The page says tests 8-12 (embedded pictures) ''may not be included in the expected behavior of an application''. Decoys (rows 3-5) have no published pass criterion: they are informational. Pictures embedded in file11.dat and file12.doc have no published hash of the embedded JPEG: MANUAL.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/8-jpeg-search.zip?download
+    file: 8-jpeg-search.zip
+    sha256: fdc681ae976291e47fdd3db3b7958493cbcc8879e867a0fc372e7190de153bdb   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 8-jpeg-search.dd
+    size: 10289152
+    published: {md5: 9bdb9c76b80e90d155806a1fc7846db5}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 9c43d6a2dd5132cf6afc29e5c644cde0cb747c64998a68e73f2efb787887b126
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: J01
+    type: any_file
+    title: 'alloc\file1.jpg: A JPEG file with a JPEG extension'
+    requirement: signature identification
+    md5: 75b8d00568815a36c3809b46fc84ba6d
+    expect_mime: image/jpeg
+    source: 'dataset page, Files table row 1 (name, MD5, note)'
+  - id: J02
+    type: any_file
+    title: 'alloc\file2.dat: A JPEG file with a non-JPEG extension'
+    requirement: signature identification
+    md5: de5d83153339931371719f4e5c924eba
+    expect_mime: image/jpeg
+    source: 'dataset page, Files table row 2 (name, MD5, note)'
+  - id: J03
+    type: any_file
+    title: 'invalid\file3.jpg: A random file with a JPEG extension'
+    requirement: file present
+    md5: 1ba4e91591f0541eda255ee26f7533bc
+    expectation: informational
+    notes: 'decoy: the page states what the file is but publishes no expected tool behaviour'
+    source: 'dataset page, Files table row 3 (name, MD5, note)'
+  - id: J04
+    type: any_file
+    title: 'invalid\file4.jpg: A random file with 0xffd8 as the first two bytes (the JPEG header signature). There is no JPEG footer or other header data.'
+    requirement: file present
+    md5: c8de721102617158e8492121bdad3711
+    expectation: informational
+    notes: 'decoy: the page states what the file is but publishes no expected tool behaviour'
+    source: 'dataset page, Files table row 4 (name, MD5, note)'
+  - id: J05
+    type: any_file
+    title: 'invalid\file5.rtf: A random file with the 0xffd8 signature value in several locations inside of the file.'
+    requirement: file present
+    md5: 86f14fc525648c39d878829f288c0543
+    expectation: informational
+    notes: 'decoy: the page states what the file is but publishes no expected tool behaviour'
+    source: 'dataset page, Files table row 5 (name, MD5, note)'
+  - id: J06
+    type: any_file
+    title: 'del1\file6.jpg: A deleted JPEG file with a JPEG extension.'
+    requirement: signature identification
+    md5: afd55222024a4e22f7f5a3a665320763
+    expect_mime: image/jpeg
+    source: 'dataset page, Files table row 6 (name, MD5, note)'
+  - id: J07
+    type: any_file
+    title: 'del2\file7.hmm: A deleted JPEG file with a non-JPEG extension.'
+    requirement: signature identification
+    md5: 0c452c5800fcfa7c66027ae89c4f068a
+    expect_mime: image/jpeg
+    source: 'dataset page, Files table row 7 (name, MD5, note)'
+  - id: J08
+    type: any_file
+    title: 'archive\file8.zip: A ZIP file with a ZIP extension and a JPEG picture named file8.jpg inside of it.'
+    requirement: file present
+    md5: d41b56e0a9f84eb2825e73c24cedd963
+    source: 'dataset page, Files table row 8 (name, MD5, note)'
+  - id: J08b
+    type: any_file
+    title: 'file8.jpg: A JPEG file that is inside of a ZIP file with a ZIP extension.'
+    requirement: signature identification
+    md5: f9956284a89156ef6967b49eced9d1b1
+    expect_mime: image/jpeg
+    where: nested
+    source: 'dataset page, Files table row 8 (member) (name, MD5, note)'
+  - id: J09
+    type: any_file
+    title: 'archive\file9.boo: A ZIP file with a non-ZIP extension and a JPEG picture named file9.jpg inside of it.'
+    requirement: file present
+    md5: 73c3029066aee9416a5aeb98a5c55321
+    source: 'dataset page, Files table row 9 (name, MD5, note)'
+  - id: J09b
+    type: any_file
+    title: 'file9.jpg: A JPEG file that is inside of a ZIP file with a non-ZIP extension.'
+    requirement: signature identification
+    md5: c5a6917669c77d20f30ecb39d389eb7d
+    expect_mime: image/jpeg
+    where: nested
+    source: 'dataset page, Files table row 9 (member) (name, MD5, note)'
+  - id: J10
+    type: any_file
+    title: 'archive\file10.tar.gz: A gzipped tar file that contains a JPEG picture named file10.jpg .'
+    requirement: file present
+    md5: d4f8cf643141f0c2911c539750e18ef2
+    source: 'dataset page, Files table row 10 (name, MD5, note)'
+  - id: J10b
+    type: any_file
+    title: 'file10.jpg: A JPEG file that is inside of a gzipped tar file.'
+    requirement: signature identification
+    md5: c476a66ccdc2796b4f6f8e27273dd788
+    expect_mime: image/jpeg
+    where: nested
+    source: 'dataset page, Files table row 10 (member) (name, MD5, note)'
+  - id: J11
+    type: any_file
+    title: 'misc\file11.dat: A file with 1572 bytes of random data and then a JPEG picture. This was created using the ''+'' option in the Windows copy.exe tool.'
+    requirement: file present
+    md5: f407ab92da959c7ab03292cfe596a99d
+    source: 'dataset page, Files table row 11 (name, MD5, note)'
+  - id: J12
+    type: any_file
+    title: 'misc\file12.doc: A Word document with the JPEG picture inside of it.'
+    requirement: file present
+    md5: 61c0b55639e52d1ce82aba834ada2bab
+    source: 'dataset page, Files table row 12 (name, MD5, note)'
+  - id: J13
+    type: any_file
+    title: 'misc\file13.dll:here: A JPEG file in an ADS.'
+    requirement: signature identification
+    md5: 9b787e63e3b64562730c5aecaab1e1f8
+    expect_mime: image/jpeg
+    source: 'dataset page, Files table row 13 (name, MD5, note)'
+  - id: J11m
+    type: manual
+    title: 'Embedded JPEG in misc\file11.dat found'
+    look_at: 'Pictures view / item children of misc\file11.dat: is the JPEG picture inside it shown? (no hash of the embedded picture is published)'
+    source: 'dataset page, Files table row 11'
+  - id: J12m
+    type: manual
+    title: 'Embedded JPEG in misc\file12.doc found'
+    look_at: 'Pictures view / item children of misc\file12.doc: is the JPEG picture inside it shown? (no hash of the embedded picture is published)'
+    source: 'dataset page, Files table row 12'

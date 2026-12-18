@@ -28,6 +28,13 @@ def search(c: str, request: Request, body: dict = Body(default={})):
             raise HTTPException(400, f"Invalid search request: {e}")
         if (body.get("q") or body.get("filters")) and int(body.get("page") or 1) == 1:
             st.audit_search(case.path, actor_of(request), body.get("q") or "", body.get("filters") or {})
+        if isinstance(res, dict):   # two-phase processing: results may still grow (analyser/ingest/speed.py)
+            from analyser.ingest.speed import deep_status
+            ds = deep_status(case.db)
+            if ds["incomplete"]:
+                res["deep_pending"] = {"items": ds["items_pending"], "evidence": ds["active"],
+                                       "note": "Deep processing (OCR, full text of very large documents, "
+                                               "speech-to-text, translation) is not complete: results may grow."}
         return res
 
 

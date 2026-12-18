@@ -1,0 +1,93 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test4/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-04-ext3-keyword
+title: 'DFTT #4 EXT3FS Keyword Search Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test4/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test4/index.html
+  retrieved: '2026-12-18'
+  sha256: 1f2558d40676e90215869083f35febda6fa093e6d8bc14ed6b73a24067f5893c   # of the HTML page as retrieved
+description: 'EXT3 file system with four strings: in file names, journal entries, an allocated file, a fragmented string, a deleted (unallocated) file and file slack.'
+limitations: 'ext3 clears the block pointers of a deleted inode, so the content of /file3 is not reachable through file-system metadata (only by raw / unallocated search). Directory-entry, journal and slack hits are outside the indexed search: N/A.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/4-kwsrch-ext3.zip?download
+    file: 4-kwsrch-ext3.zip
+    sha256: c9e21c1e9dd1f50a19743112f38e0d346cdc456e21fe389c3fb931752fe20fb5   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: ext3-img-kw-1.dd
+    size: 5242880
+    published: {md5: 30e7f792cc853e34e17335b243605d3a}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 2065c9b3fa3f1f59fd5ee2ec0ad83a987d988e9ae898497a0b48e4986010f686
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: K01n
+    type: keyword
+    title: 'Keyword first'
+    requirement: keyword search
+    term: 'first'
+    case_sensitive: true
+    scope: directory_entry
+    published_location: 'sector-offset 330 - 100, fragment-offset 165 - 100: /, /., /.., /lost+found/.. (File Name)'
+    source: 'dataset page, Search Terms row 1'
+  - id: K01j392
+    type: keyword
+    title: 'Keyword first'
+    requirement: keyword search
+    term: 'first'
+    case_sensitive: true
+    scope: ext3_journal
+    published_location: 'sector-offset 392 - 100, fragment-offset 196 - 100: inode #8 (Journal entry)'
+    source: 'dataset page, Search Terms row 1'
+  - id: K01j432
+    type: keyword
+    title: 'Keyword first'
+    requirement: keyword search
+    term: 'first'
+    case_sensitive: true
+    scope: ext3_journal
+    published_location: 'sector-offset 432 - 100, fragment-offset 216 - 100: inode #8 (Journal entry)'
+    source: 'dataset page, Search Terms row 1'
+  - id: K01
+    type: keyword
+    title: 'Keyword first'
+    requirement: keyword search
+    term: 'first'
+    case_sensitive: true
+    expect_in: ['/file1']
+    published_location: 'sector-offset 2416 - 181, fragment-offset 1208 - 181: /file1 (Allocated file)'
+    source: 'dataset page, Search Terms row 1'
+  - id: K02
+    type: keyword
+    title: 'Keyword second'
+    requirement: keyword search
+    term: 'second'
+    case_sensitive: true
+    expect_in: ['/file2']
+    published_location: 'sector-offset 2419 - 509, fragment-offset 1209 - 1021: /file2 (Fragmented String)'
+    source: 'dataset page, Search Terms row 2'
+  - id: K03
+    type: keyword
+    title: 'Keyword third'
+    requirement: keyword search
+    term: 'third'
+    case_sensitive: true
+    expect_in: ['/file3']
+    published_location: 'sector-offset 2420 - 80, fragment-offset 1210 - 80: /file3 (deleted) (Unallocated file)'
+    source: 'dataset page, Search Terms row 3'
+  - id: K04
+    type: keyword
+    title: 'Keyword slacker'
+    requirement: keyword search
+    term: 'slacker'
+    case_sensitive: true
+    scope: file_slack
+    published_location: 'sector-offset 2417 - 179, fragment-offset 1208 - 691: /file1 (Slack space of file1)'
+    source: 'dataset page, Search Terms row 4'

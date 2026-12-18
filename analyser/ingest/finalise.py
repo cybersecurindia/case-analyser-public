@@ -24,7 +24,14 @@ def finalise(ing) -> dict:
     steps = ["dedup", "threads", "near-dups", "keywords", "optimise"]
     ing.total = len(steps)
 
+    prof = getattr(ing, "prof", None)   # per-step timing (analyser/ingest/speed.py)
+    last = [None, time.monotonic()]
+
     def step(i, msg):
+        now = time.monotonic()
+        if prof is not None and last[0]:
+            prof.step(last[0], now - last[1])
+        last[0], last[1] = (steps[i] if i < len(steps) else None), now
         ing.done = i
         ing.progress(force=True, message=msg)
         ing.commit(force=True)
@@ -37,12 +44,16 @@ def finalise(ing) -> dict:
     stats["near_dup_items"] = near_dups(db)
     step(3, "keyword lists")
     stats["keyword_hits"] = run_keywords(ing)
+    if prof is not None and last[0]:   # hooks are timed one by one below
+        prof.step(last[0], time.monotonic() - last[1])
+        last[0] = None
     # feature hooks (hash-set matching, automation rules ...) - docs/FEATURES_B1.md
     try:
         from analyser.features import finalise_hooks
         for hook in finalise_hooks():
             name = f"{hook.__module__.rsplit('.', 1)[-1]}"
             ing.progress(force=True, message=f"running {name}")
+            t_hook = time.monotonic()
             try:
                 r = hook(ing.case, ing.actor)
                 db.commit()
@@ -52,6 +63,8 @@ def finalise(ing) -> dict:
                 db.rollback()
                 stats[name] = {"error": f"{type(e).__name__}: {e}"}
                 ing.case.audit("ingest.hook_failed", actor=ing.actor, target=name, detail={"error": str(e)[:500]})
+            if prof is not None:
+                prof.step(f"hook:{name}", time.monotonic() - t_hook)
     except Exception:  # noqa: BLE001
         pass
     step(4, "optimising index")

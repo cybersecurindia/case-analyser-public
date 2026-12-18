@@ -1,0 +1,263 @@
+{
+ "schema": "case-template/1",
+ "id": "pocso-csam",
+ "name": "POCSO / child sexual abuse material",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Hash-set driven: known-material matches first; grooming indicators in communications; strict handling.",
+ "law": [
+  "POCSO Act 2012 (s.11-15, s.19-21 reporting)",
+  "IT Act 2000 s.67B"
+ ],
+ "sensitive": true,
+ "handling_note": "Restricted material. Hash matches identify files already classified by the hash-set owner; the tool does not classify pictures and has no nudity / age classifier. Viewing and categorisation must be done only by authorised examiners following agency welfare and handling policy. Keep exports and reports free of the material itself.",
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "grooming-en",
+   "name": "Grooming / secrecy indicators",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "don't tell your parents",
+    "do not tell your parents",
+    "don't tell your mom",
+    "don't tell your mum",
+    "don't tell your dad",
+    "this is our secret",
+    "our little secret",
+    "delete our chats",
+    "video call alone",
+    "is anyone at home with you"
+   ],
+   "note": "Starter grooming / secrecy phrases; deliberately no sexual terms."
+  },
+  {
+   "id": "grooming-hi",
+   "name": "Grooming / secrecy indicators - Hindi & Hinglish",
+   "strength": "strong",
+   "languages": [
+    "hi",
+    "hi-Latn"
+   ],
+   "terms": [
+    "ghar pe kisi ko mat batana",
+    "ghar mein kisi ko mat batana",
+    "apne mummy papa ko mat batana",
+    "अपने मम्मी पापा को मत बताना",
+    "घर पर किसी को मत बताना"
+   ],
+   "note": ""
+  },
+  {
+   "id": "grooming-context",
+   "name": "Contact / secrecy context (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "are you alone",
+    "how old are you",
+    "send me a pic",
+    "turn on your camera",
+    "delete this chat",
+    "i will buy you a phone",
+    "i will recharge your phone",
+    "mummy ko mat batana",
+    "papa ko mat batana",
+    "kisi ko mat batana",
+    "chat delete kar do",
+    "ghar pe akeli ho",
+    "ghar pe akele ho",
+    "camera on karo",
+    "किसी को मत बताना",
+    "मम्मी को मत बताना",
+    "चैट डिलीट कर दो"
+   ],
+   "note": "Everyday phrases that matter only in a conversation between an adult and a child."
+  }
+ ],
+ "patterns": [
+  {
+   "id": "onion",
+   "name": "Tor .onion address",
+   "regex": "\\b[a-z2-7]{56}\\.onion\\b",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "v3 onion service address."
+  },
+  {
+   "id": "file-transfer",
+   "name": "File-transfer / paste site",
+   "regex": "\\b(?:wetransfer\\.com|we\\.tl|mega\\.nz|gofile\\.io|transfer\\.sh|pastebin\\.com|anonfiles?\\.\\w{2,4}|file\\.io)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Bulk file transfer and paste services."
+  },
+  {
+   "id": "telegram-link",
+   "name": "Telegram link",
+   "regex": "\\bt\\.me/(?:joinchat/|\\+)?[A-Za-z0-9_]{4,}",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Telegram user / channel / invite link."
+  }
+ ],
+ "entity_types": [
+  "phone",
+  "email",
+  "url",
+  "upi"
+ ],
+ "artifact_categories": [
+  "Picture",
+  "Video",
+  "Chat",
+  "Web History",
+  "Archive"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": false,
+  "extract_entities": true,
+  "thumbnails": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Load the agency's hash sets (Hash sets view) BEFORE processing: matching runs automatically after ingest.",
+  "For disk images prefer a profile that includes carving of deleted pictures (full + carve)."
+ ],
+ "rules": [
+  {
+   "name": "Known-bad hash match → finding folder 'Hash-set matches (restricted)'",
+   "enabled": true,
+   "condition": {
+    "type": "hash",
+    "category": "known_bad"
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Hash-set matches (restricted)",
+    "significance": "key"
+   }
+  },
+  {
+   "name": "Alert-category hash match → tag 'Restricted: alert hash'",
+   "enabled": true,
+   "condition": {
+    "type": "hash",
+    "category": "alert"
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Restricted: alert hash"
+   }
+  },
+  {
+   "name": "Grooming / secrecy phrases → tag 'Grooming indicator: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "grooming-en",
+     "grooming-hi"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Grooming indicator: review"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "required": true,
+  "guidance": "Import the hash sets your agency is authorised to use (e.g. national / Interpol-sourced sets) as category known_bad; record set name, version and source in the report."
+ },
+ "report_sections": [
+  {
+   "name": "Hash-set matches (restricted)",
+   "description": "Matched files by set and category, with set name, version and source."
+  },
+  {
+   "name": "Examiner categorisation",
+   "description": "Categorisation by an authorised examiner (not by the tool)."
+  },
+  {
+   "name": "Production, possession, distribution",
+   "description": "Camera-original files, downloads, uploads, sharing in chats or cloud."
+  },
+  {
+   "name": "Communications with minors",
+   "description": "Grooming / secrecy messages, gifts, meetings."
+  },
+  {
+   "name": "Device & user attribution",
+   "description": "Who used the device and accounts at the relevant times."
+  },
+  {
+   "name": "Handling & welfare note",
+   "description": "Restricted handling, viewing log, redaction in exports."
+  }
+ ],
+ "checklist": [
+  {
+   "id": "sets",
+   "question": "Which hash sets were loaded (name, version, source, import date) before matching?",
+   "hint": "Hash sets view; the audit log records each import."
+  },
+  {
+   "id": "verify",
+   "question": "Has each hash match been verified by an authorised examiner? (A hash match is not a categorisation.)",
+   "hint": ""
+  },
+  {
+   "id": "produce",
+   "question": "Is there evidence of production (camera-original files, device / EXIF linked to suspect)?",
+   "hint": ""
+  },
+  {
+   "id": "share",
+   "question": "Is there evidence of distribution (chats, uploads, cloud, P2P, links)?",
+   "hint": ""
+  },
+  {
+   "id": "contact",
+   "question": "Is there contact with a child (grooming / secrecy messages, meetings, gifts, payments)?",
+   "hint": ""
+  },
+  {
+   "id": "age",
+   "question": "Has age been assessed by a competent person (not inferred by the tool)?",
+   "hint": ""
+  },
+  {
+   "id": "victim-id",
+   "question": "Are there indicators that could identify a victim? Refer through the designated unit.",
+   "hint": ""
+  },
+  {
+   "id": "report",
+   "question": "Have reporting obligations (POCSO s.19-21) and agency notification been complied with?",
+   "hint": ""
+  },
+  {
+   "id": "deleted",
+   "question": "Were files deleted, wiped or hidden (carved items, secure-delete tools, vault apps)?",
+   "hint": ""
+  },
+  {
+   "id": "handling",
+   "question": "Is access restricted and are exports / reports free of the material itself?",
+   "hint": ""
+  }
+ ]
+}

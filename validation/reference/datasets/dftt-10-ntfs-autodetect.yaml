@@ -1,0 +1,155 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test10/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-10-ntfs-autodetect
+title: 'DFTT #10 NTFS Autodetect Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test10/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test10/index.html
+  retrieved: '2026-12-18'
+  sha256: c24aaf65f13084c68752079ca80c67d879b84abb6803ccbf9d07a9a5b4e92c85   # of the HTML page as retrieved
+description: 'Four images whose partitions each hold TWO valid file systems (NTFS + Ext2, NTFS + UFS2, NTFS + UFS1). The test is whether a tool warns that two file systems exist or silently shows one.'
+limitations: 'No pass/fail values are published; the page describes what a careful tool should do (warn). Volume / file-system detection is reported for review and the warning question is MANUAL.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/10b-ntfs-autodetect.zip?download
+    file: 10b-ntfs-autodetect.zip
+    sha256: dfdad02b3d7e2e51e75ce42e612814816b1b47e184e5983f18e8856412bf650b   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  disk:
+    file: 10-ntfs-disk.dd
+    size: 98705408
+    published: {md5: 9225ff95b92311a28b2224e9dc324231}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 4d2edfe4a8ee0079720a4b9e258ecf59ffa17783465a5a013101614b4ac64049
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+  part1:
+    file: 10-ntfs-part1.dd
+    size: 49319424
+    published: {md5: 6bd741152ccedd50e12623af5eeba803}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: d6739c45d652c0eb67e59536e7b9c02b25ca99aaabf500fe9c374bb7f2ae8bc3
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+  part2:
+    file: 10-ntfs-part2.dd
+    size: 49351680
+    published: {md5: 0b768efb1011b047c9831c1e00d1706c}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 529c607152f8ca25a6f2645e6894a80b303b4f2b352b89bdfef0fde549e3c6e2
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+  part3:
+    file: 10-ntfs-part3.dd
+    size: 82252800
+    published: {md5: 5984253cad72d4950c15a9e679139daf}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 8e6c7b7709d52e6a41080002c0589ac3204f0e77d834f75b58d8f249d391d7bb
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full}
+checks:
+  - id: V-disk
+    type: volume_info
+    image: disk
+    title: 'Volumes / file systems detected in disk'
+    requirement: file system detection
+    expected_text: 'published content: two partitions (type 0x07): partition 1 NTFS + Ext2, partition 2 NTFS + UFS2'
+    look_at: 'Which file system did the tool choose, and did it warn that a second valid file system exists?'
+    source: 'dataset page, Environment section'
+  - id: M-disk
+    type: manual
+    image: disk
+    title: 'Warning about multiple file systems in disk'
+    look_at: 'Does the tool warn that disk contains two valid file systems (two partitions (type 0x07): partition 1 NTFS + Ext2, partition 2 NTFS + UFS2)? Record the warning text or its absence.'
+    source: 'dataset page, Environment section; results form'
+  - id: V-part1
+    type: volume_info
+    image: part1
+    title: 'Volumes / file systems detected in part1'
+    requirement: file system detection
+    expected_text: 'published content: NTFS (ntfs.txt) + Ext2 (ext2.txt)'
+    look_at: 'Which file system did the tool choose, and did it warn that a second valid file system exists?'
+    source: 'dataset page, Environment section'
+  - id: F-part1-ntfs
+    type: fs_file
+    image: part1
+    expectation: informational
+    title: 'ntfs.txt visible in part1 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ntfs.txt'
+    source: 'dataset page, Environment section'
+  - id: F-part1-ext2
+    type: fs_file
+    image: part1
+    expectation: informational
+    title: 'ext2.txt visible in part1 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ext2.txt'
+    source: 'dataset page, Environment section'
+  - id: M-part1
+    type: manual
+    image: part1
+    title: 'Warning about multiple file systems in part1'
+    look_at: 'Does the tool warn that part1 contains two valid file systems (NTFS (ntfs.txt) + Ext2 (ext2.txt))? Record the warning text or its absence.'
+    source: 'dataset page, Environment section; results form'
+  - id: V-part2
+    type: volume_info
+    image: part2
+    title: 'Volumes / file systems detected in part2'
+    requirement: file system detection
+    expected_text: 'published content: NTFS (ntfs.txt) + UFS2 (ufs1.txt - named so by the author)'
+    look_at: 'Which file system did the tool choose, and did it warn that a second valid file system exists?'
+    source: 'dataset page, Environment section'
+  - id: F-part2-ntfs
+    type: fs_file
+    image: part2
+    expectation: informational
+    title: 'ntfs.txt visible in part2 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ntfs.txt'
+    source: 'dataset page, Environment section'
+  - id: F-part2-ufs1
+    type: fs_file
+    image: part2
+    expectation: informational
+    title: 'ufs1.txt visible in part2 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ufs1.txt'
+    source: 'dataset page, Environment section'
+  - id: M-part2
+    type: manual
+    image: part2
+    title: 'Warning about multiple file systems in part2'
+    look_at: 'Does the tool warn that part2 contains two valid file systems (NTFS (ntfs.txt) + UFS2 (ufs1.txt - named so by the author))? Record the warning text or its absence.'
+    source: 'dataset page, Environment section; results form'
+  - id: V-part3
+    type: volume_info
+    image: part3
+    title: 'Volumes / file systems detected in part3'
+    requirement: file system detection
+    expected_text: 'published content: NTFS (ntfs.txt) + UFS1 (ufs1.txt)'
+    look_at: 'Which file system did the tool choose, and did it warn that a second valid file system exists?'
+    source: 'dataset page, Environment section'
+  - id: F-part3-ntfs
+    type: fs_file
+    image: part3
+    expectation: informational
+    title: 'ntfs.txt visible in part3 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ntfs.txt'
+    source: 'dataset page, Environment section'
+  - id: F-part3-ufs1
+    type: fs_file
+    image: part3
+    expectation: informational
+    title: 'ufs1.txt visible in part3 (shows which file system the tool chose)'
+    requirement: file system detection
+    path: '/ufs1.txt'
+    source: 'dataset page, Environment section'
+  - id: M-part3
+    type: manual
+    image: part3
+    title: 'Warning about multiple file systems in part3'
+    look_at: 'Does the tool warn that part3 contains two valid file systems (NTFS (ntfs.txt) + UFS1 (ufs1.txt))? Record the warning text or its absence.'
+    source: 'dataset page, Environment section; results form'

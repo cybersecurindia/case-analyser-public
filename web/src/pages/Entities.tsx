@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { TextSearch } from 'lucide-react';
 import { ArrowUpRight, AtSign, Bitcoin, CreditCard, Fingerprint, Globe, Landmark, Link2, Network, Phone, User, Waypoints } from 'lucide-react';
 import { api } from '../api/client';
 import type { EntityRow } from '../api/types';
@@ -11,6 +12,8 @@ import {
   AvatarStack, Badge, Button, EmptyState, IconButton, ListRow, PillSelect, PillTabs, RowList, SearchField, Skeleton, SkeletonGroup,
 } from '../ui';
 import { BookmarkButton } from '../features';
+import { WordStatsDialog, XlsxButton } from '../features/exports';
+import { IntelSeenChip } from '../features/intel';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { statusBadge } from '../components/ResultsTable';
 import { useEntityMenu, useItemMenu } from '../examine/itemMenu';
@@ -40,6 +43,7 @@ function EntityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   const { data, isLoading } = useQuery({ queryKey: qk.sub(cid, 'entity', id), queryFn: () => api.entity(cid, id) });
   const itemMenu = useItemMenu({ onOpen: (iid) => nav(analyseHref(cid, { filters: { entity: [id] }, item: iid })) });
   const e = data?.entity;
+  const [terms, setTerms] = useState(false);
   return (
     <aside className="ax-drawer" aria-label="Entity detail">
       <header className="ax-drawer__head">
@@ -60,7 +64,9 @@ function EntityDrawer({ id, onClose }: { id: number; onClose: () => void }) {
           <Button size="sm" variant="primary" trailingIcon={<ArrowUpRight size={14} />} onClick={() => nav(analyseHref(cid, { filters: { entity: [id] } }))}>Open in Analyse</Button>
           <Button size="sm" variant="secondary" leadingIcon={<Network size={14} />} onClick={() => nav(connectionsHref(cid, { entity: id }))}>Show connections</Button>
           <BookmarkButton caseId={cid} target={{ kind: 'entity', entity_id: id }} defaultTitle={e?.display} />
+          <Button size="sm" variant="ghost" leadingIcon={<TextSearch size={14} />} onClick={() => setTerms(true)}>Terms</Button>
         </div>
+        <WordStatsDialog open={terms} onClose={() => setTerms(false)} cid={cid} request={{ entity_id: id }} title={`Term statistics — items containing ${e?.display ?? 'this entity'}`} />
       </header>
       <div className="ax-drawer__body">
         <div className="ui-micro ax-faint" style={{ marginBottom: 8 }}>Items containing this</div>
@@ -121,6 +127,7 @@ export default function Entities() {
             <span className="ax-resbar__meta ui-tnum"><b>{fmtNum(total)}</b> {type ? (ENTITY_LABELS[type] ?? type).toLowerCase() : 'entities'}{isFetching && <span className="ax-faint"> · loading…</span>}</span>
             <span className="ax-resbar__tools">
               <PillSelect label="Sort" size="sm" value={sort} onChange={(v) => setSort(v as 'items' | 'value')} options={[{ value: 'items', label: 'Most items' }, { value: 'value', label: 'A–Z' }]} />
+              <XlsxButton cid={cid} kind="entities" params={{ type: type ? [type] : undefined, q: dq || undefined }} title="All entities matching the current type / filter to Excel (items, hits, custodians, first / last seen)" />
             </span>
           </div>
           <div className="ax-scroll">
@@ -134,6 +141,7 @@ export default function Entities() {
                         leading={<span className="ax-rowlead" aria-hidden>{ENTITY_ICON[e.type] ?? <Fingerprint />}</span>}
                         title={<span title={e.display}>{e.display}</span>}
                         badge={<Badge tone="lavender" variant="soft" size="sm">{e.type}</Badge>}
+                        adornment={<IntelSeenChip caseId={cid} entityId={e.id} />}
                         metrics={[<span title="Items containing this"><b>{fmtNum(e.items)}</b> items</span>, <span className="ax-faint" title="Occurrences">{fmtNum(e.hits)}×</span>,
                           <IconButton size="sm" variant="ghost" label="Show items in Analyse" glyph="arrow" onClick={(ev) => { ev.stopPropagation(); toAnalyse(e.id); }} />]}
                         secondary={ENTITY_LABELS[e.type] ?? e.type}

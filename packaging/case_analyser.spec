@@ -45,6 +45,15 @@ for f in glob.glob(os.path.join(ROOT, "analyser", "data", "*.csv")) + glob.glob(
 _gz = os.path.join(ROOT, "analyser", "data", "gazetteers")
 if os.path.isdir(_gz):
     datas.append((_gz, os.path.join("analyser", "data", "gazetteers")))
+_hx = os.path.join(ROOT, "analyser", "data", "hex_templates")   # hex-viewer structure templates (JSON)
+if os.path.isdir(_hx):
+    datas.append((_hx, os.path.join("analyser", "data", "hex_templates")))
+_tpl = os.path.join(ROOT, "analyser", "data", "templates")   # case templates by crime type (JSON)
+if os.path.isdir(_tpl):
+    datas.append((_tpl, os.path.join("analyser", "data", "templates")))
+_bm = os.path.join(ROOT, "analyser", "data", "basemap")   # offline map layers (Natural Earth, public domain)
+if os.path.isdir(_bm):
+    datas.append((_bm, os.path.join("analyser", "data", "basemap")))
 _fonts = os.path.join(ROOT, "analyser", "features", "report_render", "fonts")
 if os.path.isdir(_fonts):
     datas.append((_fonts, os.path.join("analyser", "features", "report_render", "fonts")))
@@ -80,6 +89,9 @@ hiddenimports = [
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio", "uvicorn.protocols.http.auto",
     "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.websockets.auto", "uvicorn.lifespan.on",
     "uvicorn.lifespan.off", "python_multipart", "multipart",
+    # digital signatures (analyser/features/signing_core.py, imported lazily)
+    "pyhanko", "pyhanko.sign", "pyhanko.sign.pkcs11", "pyhanko.sign.validation", "pyhanko_certvalidator",
+    "pkcs11", "asn1crypto",
     # optional format support
     "pypff", "rarfile", "pyevtx", "pyscca", "xlrd", "ahocorasick", "zstandard", "backports.zstd",
     # document formats (analyser/extract/formats): Access, dBASE, charset detection
@@ -94,7 +106,7 @@ hiddenimports += collect_submodules("demo")
 # packages with data files / lazily imported submodules
 for pkg in ("pypdfium2", "pypdfium2_raw", "fpdf", "py7zr", "msoffcrypto",
             "olefile", "pyesedb", "pypff", "cryptography", "reportlab", "docx", "uharfbuzz", "mammoth", "cobble",
-            "access_parser", "charset_normalizer", "dbfread", "tzdata"):
+            "access_parser", "charset_normalizer", "dbfread", "tzdata", "pyhanko", "pyhanko_certvalidator", "pkcs11"):
     try:
         d, b, h = collect_all(pkg)
     except Exception as e:  # noqa: BLE001 - optional package missing in this environment

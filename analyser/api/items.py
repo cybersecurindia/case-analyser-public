@@ -83,6 +83,11 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
         except sqlite3.OperationalError:
             pass
     deleted, listed = image_flags(con, ids)
+    try:   # signature analysis status (analyser/features/recovery.py)
+        from analyser.features.recovery import sig_status_of
+        sigst = sig_status_of(con, ids)
+    except ImportError:
+        sigst = {}
     out = []
     for r in rows:
         iid = r["id"]
@@ -97,7 +102,7 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
             "has_thumb": bool(r["thumb_sha256"]), "ext_mismatch": bool(r["ext_mismatch"]),
             "tags": tags.get(iid, []), "email": emails.get(iid),
             "hash_hits": hits.get(iid, []), "finding_count": nfind.get(iid, 0),
-            "deleted": iid in deleted, "listed_only": iid in listed,
+            "deleted": iid in deleted, "listed_only": iid in listed, "sig_status": sigst.get(iid),
         })
     return out
 

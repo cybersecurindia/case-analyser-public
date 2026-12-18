@@ -1,3 +1,19 @@
 # Optional pip-only OCR fallback (English/Chinese, no Hindi) for machines without Tesseract. ~60 MB.
 rapidocr>=3.0
 onnxruntime>=1.17
+
+# Optional offline speech-to-text (MIT). Model weights download on demand into tools/models.
+# faster-whisper declares a dependency on PyAV, whose wheels bundle GPL libx264/libx265, so it is
+# NOT listed here. Install it separately WITHOUT dependencies:
+#   pip install --no-deps "faster-whisper>=1.2,<2"
+# (analyser/extract/transcribe.py stubs the av import; decoding uses an LGPL ffmpeg in tools/ffmpeg.)
+ctranslate2>=4.5
+huggingface-hub>=0.21
+tokenizers>=0.13
+sentencepiece>=0.2   # offline translation (Apache-2.0); also uses ctranslate2 above
+
+# Optional offline AI assistant (MIT). No prebuilt PyPI wheels: compiles llama.cpp from source (needs a C++
+# compiler) - Windows builds should use a prebuilt wheel. Models (Qwen2.5 0.5B/1.5B/7B, Apache-2.0) download on demand.
+llama-cpp-python>=0.3
+# Optional face clustering (YuNet MIT + SFace Apache-2.0 run through OpenCV, Apache-2.0)
+opencv-python-headless>=4.8

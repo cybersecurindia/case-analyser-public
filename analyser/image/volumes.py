@@ -17,7 +17,7 @@ from .errors import ImageError
 
 # --------------------------------------------------------------------------- file-system signatures
 
-FS_LABELS = {"ntfs": "NTFS", "fat": "FAT", "exfat": "exFAT", "ext": "ext", "hfs": "HFS+", "apfs": "APFS"}
+FS_LABELS = {"ntfs": "NTFS", "fat": "FAT", "exfat": "exFAT", "ext": "ext", "hfs": "HFS+", "apfs": "APFS", "f2fs": "F2FS"}
 
 
 def detect_fs(src: Source) -> str | None:
@@ -38,6 +38,8 @@ def detect_fs(src: Source) -> str | None:
         return "exfat"
     if len(b) >= 36 and b[32:36] == b"NXSB":
         return "apfs"
+    if len(b) >= 1028 and b[1024:1028] == b"\x10\x20\xf5\xf2":   # F2FS (Android userdata)
+        return "f2fs"
     if len(b) >= 1084 and b[1080:1082] == b"\x53\xef":
         return "ext"
     if len(b) >= 1026 and b[1024:1026] in (b"H+", b"HX"):
@@ -117,24 +119,34 @@ def parse_mbr(src: Source, sector: int = 512) -> list[PartitionEntry] | None:
         if not ptype or not count:
             continue
         if ptype in _EXTENDED:
+            # EBR chain. In each EBR every entry is read (not only the first two: DFTT #1 has a hand-made third
+            # entry). Data entries are relative to the EBR that holds them; extended (link) entries are relative to
+            # the start of the primary extended partition. Several links are followed; loops are guarded.
             ext_base = lba
-            ebr = lba
-            seen = set()
-            while ebr and ebr not in seen and len(seen) < 1024:
+            todo, seen = [lba], set()
+            while todo and len(seen) < 1024:
+                ebr = todo.pop(0)
+                if ebr in seen:
+                    continue
                 seen.add(ebr)
                 b = src.read_at(ebr * sector, 512)
                 if len(b) < 512 or b[510:512] != b"\x55\xaa":
-                    break
-                t1 = b[446 + 4]
-                l1, c1 = struct.unpack_from("<II", b, 446 + 8)
-                t2 = b[462 + 4]
-                l2, _c2 = struct.unpack_from("<II", b, 462 + 8)
-                if t1 and c1:
+                    continue
+                links = []
+                for k in range(4):
+                    t = b[446 + 16 * k + 4]
+                    rel, cnt = struct.unpack_from("<II", b, 446 + 16 * k + 8)
+                    if not t or not cnt:
+                        continue
+                    if t in _EXTENDED:
+                        if rel:
+                            links.append(ext_base + rel)
+                        continue
                     n_logical += 1
-                    out.append(PartitionEntry(n_logical, (ebr + l1) * sector, c1 * sector, "mbr", f"0x{t1:02x}",
-                                              extra={"mbr_type": t1, "type_name": MBR_TYPES.get(t1, ""),
-                                                     "logical": True}))
-                ebr = ext_base + l2 if (t2 in _EXTENDED and l2) else 0
+                    out.append(PartitionEntry(n_logical, (ebr + rel) * sector, cnt * sector, "mbr", f"0x{t:02x}",
+                                              extra={"mbr_type": t, "type_name": MBR_TYPES.get(t, ""),
+                                                     "logical": True, "ebr_sector": ebr, "ebr_entry": k}))
+                todo.extend(x for x in links if x not in seen)
             continue
         out.append(PartitionEntry(idx, lba * sector, count * sector, "mbr", f"0x{ptype:02x}",
                                   extra={"mbr_type": ptype, "type_name": MBR_TYPES.get(ptype, ""),
@@ -448,12 +460,21 @@ def _setup_apfs(image, v: Volume) -> None:
         import pyfsapfs
     except ImportError:
         v.error = "APFS: libfsapfs-python is not installed"
+        _setup_apfs_raw(image, v)
         return
     try:
         c = pyfsapfs.container()
         c.open_file_object(LibyalFileObject(v.source))
     except (IOError, OSError) as e:
         v.error = f"APFS container could not be opened: {e}"
+        _setup_apfs_raw(image, v)
+        return
+    try:   # libfsapfs can open the container but fail on a volume superblock: use the built-in reader then
+        for i in range(c.number_of_volumes):
+            c.get_volume(i)
+    except (IOError, OSError) as e:
+        v.error = f"APFS volume could not be opened by libfsapfs: {e}"
+        _setup_apfs_raw(image, v)
         return
     v._keep.append(c)
     v._apfs = (c, 0, threading.Lock())
@@ -472,6 +493,7 @@ def _setup_apfs(image, v: Volume) -> None:
             target.info["experimental"] = True
             extra.append(target)
         target.label = av.name
+        target._apfs_volume = av    # keep THIS handle: libfsapfs unlock state is per volume object
         if av.is_locked():
             ok = False
             for k in _keys(image):
@@ -486,6 +508,44 @@ def _setup_apfs(image, v: Volume) -> None:
             target.unlocked = ok
             if not ok:
                 target.error = "APFS volume is encrypted (FileVault) and locked: no supplied password unlocked it"
+    if extra:
+        v.info["apfs_extra_volumes"] = [e.id for e in extra]
+        v._apfs_extra = extra
+
+
+def _setup_apfs_raw(image, v: Volume) -> None:
+    """Fallback when libfsapfs is missing / fails: enumerate the container's volumes with the built-in reader
+    (unencrypted volumes only; FileVault volumes need libfsapfs and a password)."""
+    try:
+        from .filesystems import apfs_raw
+        c = apfs_raw.Container(v.source)
+        sbs = c.volume_superblocks()
+    except Exception as e:  # noqa: BLE001
+        v.error = f"{v.error or 'APFS'}; built-in APFS reader: {e}"
+        return
+    if not sbs:
+        return
+    reason = v.error
+    v.error = None
+    v.info["apfs_volumes"] = len(sbs)
+    v.info["experimental"] = True
+    v.info["apfs_reader"] = "built-in" + (f" ({reason})" if reason else "")
+    extra = []
+    for n, (_i, _pa, sb) in enumerate(sbs):
+        target = v
+        if n > 0:
+            target = Volume(image, f"{v.id}.apfs{n + 1}", v.source, offset=v.offset, size=v.size, scheme=v.scheme,
+                            ptype=v.type, guid=v.guid, index=v.index, parent=v.id)
+            target.fs_type = "apfs"
+            target.info["experimental"] = True
+            extra.append(target)
+        target._apfs_raw_index = n
+        target.label = sb[704:960].split(b"\0")[0].decode("utf-8", "replace") or None
+        if not struct.unpack_from("<Q", sb, 264)[0] & 1:     # APFS_FS_UNENCRYPTED clear
+            target.encrypted = "apfs"
+            target.unlocked = False
+            target.error = ("APFS volume is encrypted (FileVault): libfsapfs-python and the password are needed "
+                            "to decrypt it")
     if extra:
         v.info["apfs_extra_volumes"] = [e.id for e in extra]
         v._apfs_extra = extra

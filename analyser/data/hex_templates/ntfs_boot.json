@@ -1,0 +1,129 @@
+{
+ "id": "ntfs_boot",
+ "name": "NTFS boot sector",
+ "category": "File systems",
+ "version": 1,
+ "description": "NTFS volume boot record ($Boot, sector 0 of the volume).",
+ "endian": "little",
+ "max_size": 512,
+ "fields": [
+  {
+   "name": "Jump instruction",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "OEM ID",
+   "type": "ascii",
+   "size": 8,
+   "expect": "NTFS    "
+  },
+  {
+   "name": "Bytes per sector",
+   "type": "u16",
+   "unit": "bytes"
+  },
+  {
+   "name": "Sectors per cluster",
+   "type": "u8"
+  },
+  {
+   "name": "Reserved sectors",
+   "type": "u16",
+   "expect": 0
+  },
+  {
+   "name": "Unused (zero)",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "Unused",
+   "type": "u16"
+  },
+  {
+   "name": "Media descriptor",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Unused 2",
+   "type": "u16"
+  },
+  {
+   "name": "Sectors per track",
+   "type": "u16"
+  },
+  {
+   "name": "Number of heads",
+   "type": "u16"
+  },
+  {
+   "name": "Hidden sectors",
+   "type": "u32"
+  },
+  {
+   "name": "Unused 3",
+   "type": "u32"
+  },
+  {
+   "name": "Unused 4",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Total sectors",
+   "type": "u64",
+   "unit": "sectors"
+  },
+  {
+   "name": "$MFT cluster",
+   "type": "u64"
+  },
+  {
+   "name": "$MFTMirr cluster",
+   "type": "u64"
+  },
+  {
+   "name": "Clusters per MFT record",
+   "type": "i8",
+   "note": "negative n means 2^-n bytes (e.g. -10 = 1024 bytes)"
+  },
+  {
+   "name": "Padding",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "Clusters per index buffer",
+   "type": "i8"
+  },
+  {
+   "name": "Padding 2",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "Volume serial number",
+   "type": "u64",
+   "hex": true
+  },
+  {
+   "name": "Checksum",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Boot code",
+   "type": "bytes",
+   "size": 426
+  },
+  {
+   "name": "Boot signature",
+   "type": "u16",
+   "expect": 43605,
+   "hex": true
+  }
+ ],
+ "applies_at": "sector 0 of an NTFS volume"
+}

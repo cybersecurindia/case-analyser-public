@@ -757,7 +757,12 @@ def _session(kind: str):
             so = ort.SessionOptions()
             so.log_severity_level = 3
             so.intra_op_num_threads = 1
-            s = ort.InferenceSession(p, sess_options=so, providers=["CPUExecutionProvider"])
+            from analyser.core import accel   # CUDA provider with onnxruntime-gpu when allowed, else CPU
+            try:
+                s = ort.InferenceSession(p, sess_options=so, providers=accel.ort_providers())
+            except Exception as ex:  # noqa: BLE001
+                accel.gpu_failed("onnxruntime", ex)
+                s = ort.InferenceSession(p, sess_options=so, providers=["CPUExecutionProvider"])
         except Exception:
             s = None
     _SESS[kind] = s

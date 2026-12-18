@@ -12,6 +12,7 @@ import {
 } from '../../ui';
 import { api } from '../../api/client';
 import { useCaseId } from '../../lib/hooks';
+import { QaBadge } from '../qareview/QaReviewPage';
 import { displayPath, fmtBytes, fmtDate, fmtNum } from '../../lib/format';
 import {
   SIGNIFICANCE, SIGNIFICANCE_LABEL, coreApi, fk, linkCounts, linkKindLabel, totalLinks, useInvalidateFindings,
@@ -523,6 +524,7 @@ function FindingCard({ cid, f, index, selected, dragging, draggable, onArm, onSe
         <div className="fx-card__line1">
           <h3 className="fx-card__title">{f.title}</h3>
           <SignificanceBadge value={f.significance} />
+          <QaBadge findingId={f.id} />
           <span className="fx-grow" />
           <span className="ui-small ui-muted ui-tnum fx-card__date" title={`Created ${fmtDate(f.created_at)}${f.created_by ? ` by ${f.created_by}` : ''}`}>
             {fmtDate(f.created_at, { seconds: false, zone: false })}

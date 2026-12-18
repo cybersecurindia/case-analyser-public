@@ -1,0 +1,110 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test12/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-12-carve-ext2
+title: 'DFTT #12 Basic Data Carving Test #2 (EXT2 indirect blocks)'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier / Nick Mikus, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test12/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test12/index.html
+  retrieved: '2026-12-18'
+  sha256: c3b21c210240c63e6eaf6d78b258939e44c9907ec0ae9493926ba8e8f42821a4   # of the HTML page as retrieved
+description: 'EXT2 file system with a corrupted superblock - files must be carved; most files have ext2 indirect blocks between their data blocks, so a byte-contiguous carve includes the indirect block and produces a wrong MD5.'
+limitations: 'Exact recovery of the files with (IND)/(DIND) blocks requires ext2-aware carving that removes indirect blocks (published purpose of the test). Sector numbers are converted to byte offsets (first data sector x 512) for the notes only; the pass criterion is the MD5.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/12-carve-ext2.zip?download
+    file: 12-carve-ext2.zip
+    sha256: 826c24466f2d7f949e2be5cfa6943c9e056faeb60a65fef2356516b06254481e   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 12-carve-ext2.dd
+    size: 129356800
+    published: {md5: 6cbd2c5248fa7030d699eb6cde051623}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: ffeb78b6cf8eed64c241212fb5cd1f3d226dcd58e16b67192f465e4a3ec46342
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: C01
+    type: carved_file
+    title: 'haxor2.bmp - A deleted BMP'
+    requirement: file carving
+    md5: f9633fe6b9ef2a0a5edd6de70d22c0f5
+    size: 163878
+    offset: 2642944   # first data sector 5162 x 512 (published Sectors column: (0-22):5162-5184, (IND):5186, (24-320):5188-5484)
+    source: 'dataset page, Files table row 1 (name, MD5, size, sectors)'
+  - id: C02
+    type: carved_file
+    title: 'jimmy.doc - A deleted DOC'
+    requirement: file carving
+    md5: 2f3f914dd74819df42d1d941c7275c16
+    size: 12800
+    offset: 2808832   # first data sector 5486 x 512 (published Sectors column: (0-22):5486-5508, (IND):5510, (24):5512)
+    source: 'dataset page, Files table row 2 (name, MD5, size, sectors)'
+  - id: C03
+    type: carved_file
+    title: 'jn.jpg - A valid JPG'
+    requirement: file carving
+    md5: 270a0a913fa9603db8121fdf78d63aca
+    size: 28949
+    offset: 2823168   # first data sector 5514 x 512 (published Sectors column: (0-22):5514-5536, (IND):5538, (24-56):5540-5572)
+    source: 'dataset page, Files table row 3 (name, MD5, size, sectors)'
+  - id: C04
+    type: carved_file
+    title: 'lin_test.pdf - A valid PDF'
+    requirement: file carving
+    md5: 1c64456776075d1f0a662e1f6c09e340
+    size: 26618
+    offset: 2853888   # first data sector 5574 x 512 (published Sectors column: (0-22):5574-5596, (IND):5598, (24-50):5600-5626)
+    source: 'dataset page, Files table row 4 (name, MD5, size, sectors)'
+  - id: C05
+    type: carved_file
+    title: 'main_dive.jpg - A valid jpeg'
+    requirement: file carving
+    md5: 937846adb96773ee25fcb34821230976
+    size: 8463
+    offset: 2881536   # first data sector 5628 x 512 (published Sectors column: (0-16):5628-5644)
+    source: 'dataset page, Files table row 5 (name, MD5, size, sectors)'
+  - id: C06
+    type: carved_file
+    title: 'n_lin_ss.pdf - A valid pdf'
+    requirement: file carving
+    md5: 97be95ed3e710b63bc75e5c0775062d9
+    size: 734652
+    offset: 2890752   # first data sector 5646 x 512 (published Sectors column: (0-22):5646-5668, (IND):5670, (24-534):5672-6182, (DIND):6184, (IND):6186, (536-1046):6188-6698, (IND):6700, (1048-1434)6702-7088)
+    source: 'dataset page, Files table row 6 (name, MD5, size, sectors)'
+  - id: C07
+    type: carved_file
+    title: 'blogo.gif - A valid gif'
+    requirement: file carving
+    md5: 5e10b2176016885a85bffc074a142524
+    size: 18663
+    offset: 2622464   # first data sector 5122 x 512 (published Sectors column: (0-22):5122-5144, (IND):5146, (24-36):5148-5160)
+    source: 'dataset page, Files table row 7 (name, MD5, size, sectors)'
+  - id: C08
+    type: carved_file
+    title: 'sherry.jpg - A valid JPEG'
+    requirement: file carving
+    md5: 3834e72d2ee266ccfb9733d716b89f2b
+    size: 133249
+    offset: 3630080   # first data sector 7090 x 512 (published Sectors column: (0-22):7090-7112, (IND):7114, (24-260):7116-7352)
+    source: 'dataset page, Files table row 8 (name, MD5, size, sectors)'
+  - id: C09
+    type: carved_file
+    title: 'stats.xls - A valid XLS'
+    requirement: file carving
+    md5: 6351df9c1543c41c3df8eea63e06a219
+    size: 15360
+    offset: 3765248   # first data sector 7354 x 512 (published Sectors column: (0-22):7354-7376, (IND):7378, (24-28):7380-7384)
+    source: 'dataset page, Files table row 9 (name, MD5, size, sectors)'
+  - id: C10
+    type: carved_file
+    title: 'test.ppt - A valid PPT'
+    requirement: file carving
+    md5: 99941c129cc8cfbadc15c55086982efc
+    size: 17408
+    offset: 3781632   # first data sector 7386 x 512 (published Sectors column: (0-22):7386-7408, (IND):7410, (24-32):7412-7420)
+    source: 'dataset page, Files table row 10 (name, MD5, size, sectors)'

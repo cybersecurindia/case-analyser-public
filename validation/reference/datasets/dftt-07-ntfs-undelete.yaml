@@ -1,0 +1,133 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test7/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-07-ntfs-undelete
+title: 'DFTT #7 NTFS Undelete (and leap year) Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test7/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test7/index.html
+  retrieved: '2026-12-18'
+  sha256: a7f7c70db97fd6cb52ba5dea4b958b2ecc0d7d92d20030458f72848056b073c9   # of the HTML page as retrieved
+description: '6 MB NTFS file system with eight deleted files, two deleted directories and a deleted alternate data stream (resident, single-cluster and fragmented files), created and deleted in Windows XP on 29 Feb 2004.'
+limitations: 'sing2.dat''s parent directory MFT entry was reallocated (published note), so the original folder cannot be resolved: the check accepts the file under any folder (the tool lists it under [Orphaned files]). The leap-year ''bonus'' has no published per-file time and is a MANUAL check.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/7-undel-ntfs.zip?download
+    file: 7-undel-ntfs.zip
+    sha256: be2a85eb4e4e210d0c974254483d5ecacd4ea23f1e19f2110249ba306f72b5b7   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 7-ntfs-undel.dd
+    size: 6160384
+    published: {md5: e7dbb96759d9cd62b729463ebfe61dab}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 4138cc42148e3381e3c66eb50090f4a30416ae8c20247c2b9bad27cf8c764d88
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: F01
+    type: fs_file
+    title: 'Deleted \res1.dat (MFT entry 37; Resident file (data is stored in MFT entry and not in a cluster)) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\res1.dat'
+    md5: 9036637712b491904cd0bfbdbe648453
+    size: 101
+    deleted: true
+    source: 'dataset page, Files table row 1 (MFT entry, name, size, MD5)'
+  - id: F02
+    type: fs_file
+    title: 'Deleted \sing1.dat (MFT entry 31; single cluster file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\sing1.dat'
+    md5: 59b20779f69ff9f0ac5fcd2c38835a79
+    size: 780
+    deleted: true
+    source: 'dataset page, Files table row 2 (MFT entry, name, size, MD5)'
+  - id: F03
+    type: fs_file
+    title: 'Deleted \mult1.dat (MFT entry 32-128-3; multiple cluster, non-fragmented file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\mult1.dat'
+    md5: ffd27bd782bdce67750b6b9ee069d2ef
+    size: 3801
+    deleted: true
+    source: 'dataset page, Files table row 3 (MFT entry, name, size, MD5)'
+  - id: F04
+    type: fs_file
+    title: 'Deleted \mult1.dat:ADS (MFT entry 32-128-6; multiple cluster, second data attribute (Alternate Data Stream)) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\mult1.dat:ADS'
+    md5: ba1b9eedb1c091ddca253d35dde8f616
+    size: 1234
+    deleted: true
+    source: 'dataset page, Files table row 4 (MFT entry, name, size, MD5)'
+  - id: F05
+    type: fs_file
+    title: 'Deleted \frag1.dat (MFT entry 29; fragmented file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\frag1.dat'
+    md5: 7a3bc5b763bef201202108f4ba128149
+    size: 1584
+    deleted: true
+    source: 'dataset page, Files table row 5 (MFT entry, name, size, MD5)'
+  - id: F06
+    type: fs_file
+    title: 'Deleted \frag2.dat (MFT entry 30; fragmented file with frag1.dat mixed in) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\frag2.dat'
+    md5: 0e80ab84ef0087e60dfc67b88a1cf13e
+    size: 3873
+    deleted: true
+    source: 'dataset page, Files table row 6 (MFT entry, name, size, MD5)'
+  - id: F07
+    type: fs_file
+    title: 'Deleted directory \dir1\ listed (MFT entry 33)'
+    requirement: deleted file recovery
+    path: '\dir1\'
+    is_dir: true
+    deleted: true
+    source: 'dataset page, Files table row 7 (directory)'
+  - id: F08
+    type: fs_file
+    title: 'Deleted \dir1\mult2.dat (MFT entry 36; multiple cluster, non-fragmented in deleted directory) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\dir1\mult2.dat'
+    md5: 59cf0e9cd107bc1e75afb7374f6e05bb
+    size: 1715
+    deleted: true
+    source: 'dataset page, Files table row 8 (MFT entry, name, size, MD5)'
+  - id: F09
+    type: fs_file
+    title: 'Deleted directory \dir1\dir2\ listed (MFT entry 34)'
+    requirement: deleted file recovery
+    path: '\dir1\dir2\'
+    is_dir: true
+    deleted: true
+    source: 'dataset page, Files table row 9 (directory in deleted directory)'
+  - id: F10
+    type: fs_file
+    title: 'Deleted \dir1\dir2\frag3.dat (MFT entry 35; fragmented file in deleted directories) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\dir1\dir2\frag3.dat'
+    md5: 21121699487f3fbbdb9a4b3391b6d3e0
+    size: 2027
+    deleted: true
+    source: 'dataset page, Files table row 10 (MFT entry, name, size, MD5)'
+  - id: F11
+    type: fs_file
+    title: 'Deleted \dir3\sing2.dat (MFT entry 38; single cluster file in a directory whose MFT entry has been reallocated (to res1.dat)) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\dir3\sing2.dat'
+    md5: c229626f6a71b167ad7e50c4f2fccdb1
+    size: 1005
+    deleted: true
+    path_match: basename
+    source: 'dataset page, Files table row 11 (MFT entry, name, size, MD5)'
+  - id: M01
+    type: manual
+    title: 'Leap-year dates (bonus)'
+    look_at: 'Open the deleted files in the Examiner and check that their dates are shown as 29 Feb 2004 (the page states the image was created on Feb 29, 2004) and are not shifted to 28 Feb / 1 Mar.'
+    source: 'dataset page, Bonus section (no per-file times are published)'

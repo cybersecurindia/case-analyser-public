@@ -18,7 +18,7 @@ import { useShell } from './shell';
 
 /** Views on the rail, in rail order (DESIGN.md); the rest sit behind "More views". */
 export const RAIL_VIEWS = ['overview', 'analyse', 'tree', 'pictures', 'review', 'findings', 'conversations', 'entities', 'connections', 'communications', 'timeline', 'keywords', 'locations', 'hashsets', 'reports'];
-export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'search-terms', 'automation', 'portable', 'evidence', 'audit'];
+export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'devices', 'socials', 'intel', 'watchlists', 'faces', 'tar', 'search-terms', 'automation', 'templates', 'portable', 'diary', 'qa', 'signing', 'evidence', 'audit', 'persons', 'colocation'];
 
 const railLabel = (to: string) => {
   const v = viewDef(to);

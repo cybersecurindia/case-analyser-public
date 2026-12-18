@@ -73,7 +73,9 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "tif": ("image/tiff", "Picture", None, ("tiff", "dng", "nef", "cr2", "arw")),
     "heic": ("image/heic", "Picture", None, ("heif", "hif")),
     "avif": ("image/avif", "Picture", None, ()),
-    "psd": ("image/vnd.adobe.photoshop", "Picture", None, ()),
+    "psd": ("image/vnd.adobe.photoshop", "Picture", None, ("psb",)),
+    "cr3": ("image/x-canon-cr3", "Picture", None, ()),
+    "jp2": ("image/jp2", "Picture", None, ("j2k", "jpf", "jpx", "j2c")),
     "ico": ("image/x-icon", "Picture", None, ("cur",)),
     "svg": ("image/svg+xml", "Picture", None, ()),
     "mp4": ("video/mp4", "Video", None, ("m4v",)),
@@ -92,6 +94,7 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "m4a": ("audio/mp4", "Audio", None, ("m4b", "m4r")),
     "aac": ("audio/aac", "Audio", None, ()),
     "amr": ("audio/amr", "Audio", None, ("awb", "3ga")),
+    "aiff": ("audio/aiff", "Audio", None, ("aif", "aifc")),
     "sqlite": ("application/vnd.sqlite3", "Database", None, ("db", "sqlite3", "sqlitedb", "db3", "")),
     "pst": ("application/vnd.ms-outlook-pst", "Mail Store", "pst", ("ost",)),
     "mbox": ("application/mbox", "Mail Store", "mbox", ("mbx", "")),
@@ -117,6 +120,13 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "plist": ("application/x-bplist", "Data File", None, ()),
     "lnk": ("application/x-ms-shortcut", "Data File", None, ()),
     "swf": ("application/x-shockwave-flash", "Executable", None, ()),
+    # --- mobile extraction containers (analyser/ingest/logical/{clbx,ufd,itunes_backup,adb_backup}.py) ---
+    "clbx": ("application/x-cellebrite-clbx", "Archive", "clbx", ("zip",)),
+    "ufd": ("application/x-cellebrite-ufd", "Archive", "ufd", ("txt",)),
+    "ufdx": ("application/x-cellebrite-ufdx", "Archive", "ufd", ("xml",)),
+    "itunes_zip": ("application/x-itunes-backup+zip", "Archive", "itunes_backup", ("zip",)),
+    "itunes_manifest": ("application/x-itunes-backup-manifest", "Archive", "itunes_manifest", ("plist",)),
+    "ab": ("application/x-android-backup", "Archive", "adb_backup", ()),
 }
 
 # Document-format families (analyser/extract/formats): extra kinds and aliases
@@ -224,6 +234,8 @@ def _ftyp(head: bytes) -> Optional[str]:
         return "avif" if b"avif" in brands else "heic"
     if brand in (b"avif", b"avis"):
         return "avif"
+    if brand == b"crx ":
+        return "cr3"   # Canon CR3 raw photo (ISO-BMFF), not a video
     if brand == b"qt  ":
         return "mov"
     if brand in (b"M4A ", b"M4B ", b"M4P "):
@@ -251,6 +263,8 @@ def _binary_kind(head: bytes) -> Optional[str]:
         from analyser.ingest.logical.ewf_logical import head_kind as _ewf_logical
         if _ewf_logical(h):
             return "l01"   # EnCase logical evidence L01/Lx01 (E01 disk images are not containers)
+    if h.startswith(b"ANDROID BACKUP\n"):
+        return "ab"    # Android adb backup (analyser/ingest/logical/adb_backup.py)
     if h.startswith(b"%PDF-") or (b"%PDF-" in h[:1024]):
         return "pdf"
     if h.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
@@ -308,9 +322,13 @@ def _binary_kind(head: bytes) -> Optional[str]:
         return "bmp"
     if h.startswith(b"II*\x00") or h.startswith(b"MM\x00*"):
         return "tif"
+    if h[:4] == b"FORM" and h[8:12] in (b"AIFF", b"AIFC"):
+        return "aiff"
+    if h.startswith(b"\x00\x00\x00\x0cjP  \r\n\x87\n") or h.startswith(b"\xff\x4f\xff\x51"):
+        return "jp2"
     if h.startswith(b"8BPS"):
         return "psd"
-    if h.startswith(b"\x00\x00\x01\x00") and len(h) > 6 and 0 < h[4] <= 64 and h[5] == 0:
+    if h[:4] in (b"\x00\x00\x01\x00", b"\x00\x00\x02\x00") and len(h) > 6 and 0 < h[4] <= 64 and h[5] == 0:
         return "ico"
     ft = _ftyp(h)
     if ft:
@@ -458,6 +476,24 @@ def _zip_kind(names: list[str], head: bytes, ext: str) -> str:
     return "zip"
 
 
+def _mobile_zip_kind(names: list[str], opener) -> Optional[str]:
+    """'clbx' (root 'version' = CLBX-... + metadata*/metadata.msgpack) or 'itunes_zip' (a backup folder inside)."""
+    if "version" in names and any(n.startswith("metadata") and n.endswith("/metadata.msgpack") for n in names):
+        if opener is None:
+            return "clbx"
+        try:
+            with opener() as f, zipfile.ZipFile(f) as zf, zf.open("version") as r:
+                if r.read(5) == b"CLBX-":
+                    return "clbx"
+        except Exception:  # noqa: BLE001
+            pass
+    if any(n.lower().endswith("manifest.plist") for n in names):
+        from analyser.ingest.logical.itunes_backup import backup_roots
+        if backup_roots(names):
+            return "itunes_zip"
+    return None
+
+
 def _sniff_zip(head: bytes, ext: str, opener) -> TypeInfo:
     names, enc = _zip_names_from_head(head)
     full = False
@@ -476,6 +512,8 @@ def _sniff_zip(head: bytes, ext: str, opener) -> TypeInfo:
         from .parsers.ufdr import zip_is_ufdr
         if zip_is_ufdr(names, opener, ext):
             kind = "ufdr"
+    if kind == "zip":   # mobile extraction ZIPs (analyser/ingest/logical/clbx.py, itunes_backup.py)
+        kind = _mobile_zip_kind(names, opener) or kind
     if kind in ("zip", "xlsx", "docx", "pptx", "odt", "ods", "odp", "odg", "epub"):
         fk = _formats.zip_kind(names, head, ext, opener)
         if fk:
@@ -812,6 +850,35 @@ except Exception:  # noqa: BLE001
     _sniff_mail = None
 
 
+def _mobile_descriptor_kind(head: bytes, name: str, kind: Optional[str], opener) -> Optional[str]:
+    """Cellebrite .ufd / .ufdx descriptors and the Manifest.plist of an iTunes / Finder backup folder."""
+    base = os.path.basename((name or "").replace("\\", "/")).lower()
+    if base == "manifest.plist" and (kind == "plist" or (kind is None and b"<plist" in head[:4096])):
+        data = head
+        if opener is not None:
+            try:
+                with opener() as f:
+                    data = f.read(64 * 1024 * 1024)
+            except Exception:  # noqa: BLE001
+                data = head
+        from analyser.ingest.logical.itunes_backup import is_manifest_plist
+        if is_manifest_plist(data):
+            return "itunes_manifest"
+        return None
+    if kind is not None or len(head) < 8:
+        return None
+    s = head[:4].lstrip(b"\xef\xbb\xbf\xff\xfe\x00 \t\r\n")
+    if s[:1] == b"[" or (head[:2] in (b"\xff\xfe", b"\xfe\xff") and b"[\x00" in head[:8]) or (head[:2] == b"[\x00"):
+        from analyser.ingest.logical.ufd import is_ufd_head
+        if is_ufd_head(head):
+            return "ufd"
+    if b"EvidenceCollection" in head[:4096] or b"E\x00v\x00i\x00d\x00e\x00n\x00c\x00e\x00" in head[:8192]:
+        from analyser.ingest.logical.ufd import is_ufdx_head
+        if is_ufdx_head(head):
+            return "ufdx"
+    return None
+
+
 def sniff(head: bytes, name: str, opener: Optional[Callable[[], BinaryIO]] = None) -> TypeInfo:
     ext = _ext_of(name or "")
     if _sniff_mail is not None and head:
@@ -854,6 +921,11 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
             ti = _mk(fk, ext)
             ti.ext_mismatch = _mismatch(fk, ext)
             return ti
+    mk = _mobile_descriptor_kind(head, name, kind, opener)
+    if mk:
+        ti = _mk(mk, ext)
+        ti.ext_mismatch = _mismatch(mk, ext)
+        return ti
     if kind == "plist" and (ext == "webarchive" or b"WebMainResource" in head[:65536]):
         ti = _mk("webarchive", ext)
         ti.ext_mismatch = _mismatch("webarchive", ext)

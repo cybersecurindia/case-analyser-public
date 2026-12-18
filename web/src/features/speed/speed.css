@@ -1,0 +1,12 @@
+.sp-banner { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-inner);
+  background: var(--orange-soft); color: var(--ink); border: 1px solid var(--orange); }
+.sp-banner svg { flex: none; color: var(--orange-text); margin-top: 1px; }
+.sp-banner__txt { flex: 1; font-size: var(--fs-small); }
+.ex-main > .sp-banner { margin: var(--sp-3) var(--sp-4) 0; }
+.sp-itembadge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 1px 8px; border-radius: var(--r-pill);
+  background: var(--orange-soft); color: var(--orange-text); border: 1px solid var(--orange); white-space: nowrap; }
+.sp-opts { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sp-gpu { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sp-gpu__row { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); }
+.sp-est { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--fs-small); }
+.sp-est svg { flex: none; margin-top: 2px; }

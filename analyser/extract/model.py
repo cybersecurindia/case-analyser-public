@@ -33,6 +33,10 @@ class AnalyseOptions:
     ocr_timeout: int = 60            # seconds per page
     ocr_langs: str = "eng+hin"       # Tesseract languages (filtered to installed packs)
     ocr_engine: str = "auto"         # auto | tesseract | rapidocr
+    # per-item context (set by analyser/ingest/worker.py for each task; None/empty for direct callers)
+    logical_path: Optional[str] = None   # path of the item inside the evidence ('<root>/data/data/<pkg>/...')
+    sidecars: Optional[dict] = None      # {'-wal' | '-journal': opener} siblings of the item (SQLite sidecars)
+    mobile_apps: Optional[list] = None   # selective decoding: names of the mobile decoders to run (None = all)
 
 
 @dataclass

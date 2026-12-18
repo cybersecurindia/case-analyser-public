@@ -119,6 +119,7 @@ class ChildSink:
         self.ratio_min = opts.get("ratio_min_bytes", MIN_RATIO_ALLOWANCE)
         self.passwords: list[str] = list(opts.get("passwords") or [])
         self.item_meta: dict = {}      # merged into the container item's meta (e.g. rar_volume_of)
+        self.artifacts: list[dict] = []  # container-level artifacts (mobile device.info; analyser/ingest/logical)
         self.use_tools = bool(opts.get("use_external_tools", True))
 
     # ------------------------------------------------------------- guards
@@ -1637,10 +1638,19 @@ def _with_cli_fallback(fn, src: Source, sink: ChildSink, outer_name: str, label:
         sink.item_meta["python_error"] = f"{type(e).__name__}: {str(e)[:200]}"
 
 
+def _mobile_after(kind: str, src: Source, sink: ChildSink, outer_name: str):
+    """Phone file-system dumps in a ZIP / TAR: platform detection + UFD beside the ZIP (never raises)."""
+    from .logical.mobile_detect import after_expand
+    after_expand(kind, src, sink, outer_name)
+
+
 def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     """Dispatch on TypeInfo.container. Raises LimitReached handled by caller."""
     if kind == "zip":
-        _with_cli_fallback(lambda: expand_zip(src, sink), src, sink, outer_name, "ZIP")
+        try:
+            _with_cli_fallback(lambda: expand_zip(src, sink), src, sink, outer_name, "ZIP")
+        finally:   # also after max_members: a phone file system is usually larger than the limit
+            _mobile_after(kind, src, sink, outer_name)
     elif kind == "office":
         expand_office(src, sink, outer_name)
     elif kind == "7z":
@@ -1648,7 +1658,10 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     elif kind == "rar":
         expand_rar(src, sink, outer_name)
     elif kind == "tar":
-        _with_cli_fallback(lambda: expand_tar(src, sink), src, sink, outer_name, "TAR")
+        try:
+            _with_cli_fallback(lambda: expand_tar(src, sink), src, sink, outer_name, "TAR")
+        finally:   # also after max_members: a phone file system is usually larger than the limit
+            _mobile_after(kind, src, sink, outer_name)
     elif kind in ("gzip", "bzip2", "xz"):
         _with_cli_fallback(lambda: expand_compressed(src, sink, kind, outer_name), src, sink, outer_name,
                            kind)
@@ -1691,5 +1704,21 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     elif kind == "ewf_logical":   # EnCase L01/Lx01 logical evidence (analyser/ingest/logical/ewf_logical.py)
         from .logical.ewf_logical import expand_ewf_logical
         expand_ewf_logical(src, sink, outer_name)
+    # --- mobile extraction containers (analyser/ingest/logical/{clbx,ufd,itunes_backup,adb_backup}.py) ---
+    elif kind == "clbx":
+        from .logical.clbx import expand_clbx
+        expand_clbx(src, sink)
+    elif kind == "ufd":           # Cellebrite .ufd / .ufdx descriptor
+        from .logical.ufd import expand_ufd
+        expand_ufd(src, sink, outer_name)
+    elif kind == "itunes_backup":  # ZIP of an iTunes / Finder backup folder
+        from .logical.itunes_backup import expand_itunes_zip
+        expand_itunes_zip(src, sink)
+    elif kind == "itunes_manifest":  # Manifest.plist of a backup folder: catalogue + files read from beside it
+        from .logical.itunes_backup import expand_itunes_folder
+        expand_itunes_folder(src, sink, outer_name)
+    elif kind == "adb_backup":    # Android adb backup (.ab)
+        from .logical.adb_backup import expand_adb_backup
+        expand_adb_backup(src, sink)
     elif kind in CLI_KINDS:
         expand_7zcli(src, sink, outer_name, fmt=_FMT_NAMES.get(kind, kind.upper()))

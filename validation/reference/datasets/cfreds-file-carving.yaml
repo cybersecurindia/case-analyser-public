@@ -1,0 +1,22 @@
+# NIST CFTT / CFReDS file carving test images - answer key NOT yet transcribed.
+id: cfreds-file-carving
+title: 'NIST CFTT file carving test images'
+family: NIST CFTT / CFReDS
+publisher: 'NIST, Computer Forensics Tool Testing (CFTT) program / CFReDS'
+page: https://cfreds.nist.gov/   # search the portal for "file carving"
+licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'Each carving image is published with the list of embedded files (type, offset, length, hash) - verify on the portal.'
+description: 'Raw images with files of many types laid out contiguously, fragmented, nested and with missing parts (graphics, documents, audio/video, archives).'
+limitations: 'Answer key not transcribed yet. Fragmented / interleaved files are a known limit of header-footer carving.'
+downloads: []
+images:
+  main:
+    file: '*.dd'
+    published: {}
+checks:
+  - id: Q-CARVE
+    type: manual
+    title: 'Published embedded files are carved byte-identical'
+    look_at: 'Replace with one carved_file check per published file (md5/sha1/sha256, size, offset) citing the documentation row; the report then gives recall automatically.'
+    source: 'carving image documentation'

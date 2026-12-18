@@ -1,0 +1,165 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test3/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-03-ntfs-keyword
+title: 'DFTT #3 NTFS Keyword Search Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test3/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test3/index.html
+  retrieved: '2026-12-18'
+  sha256: 90bb8a4b3bd733ca1da96551077d25c9b968e25e906334289527af47cab4c786   # of the HTML page as retrieved
+description: 'NTFS file system with strings in resident and non-resident files, deleted files, alternate data streams on files and directories, fragmented clusters, file slack and $LogFile records.'
+limitations: 'Hits inside $LogFile records and file slack are outside the indexed keyword search (system files are listed, not text-indexed; slack is not read): reported N/A with what the tool found.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/3-kwsrch-ntfs.zip?download
+    file: 3-kwsrch-ntfs.zip
+    sha256: 47dae2f11f01cf52619146ab28062894d5c1e294dcc3eee77431a06607522440   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: ntfs-img-kw-1.dd
+    size: 8224768
+    published: {md5: 389e42124eb23c5053ff6596976d6710}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: cad097e8fcf4538a928c980a01bc64dcf36ca062432b0f6d5c3962e3bc0c4060
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: K01
+    type: keyword
+    title: 'Keyword r-alloc'
+    requirement: keyword search
+    term: 'r-alloc'
+    case_sensitive: true
+    scope: ntfs_logfile
+    published_location: 'sector 1342 offset 83: $LogFile (Log File Entry)'
+    source: 'dataset page, Search Terms row 1'
+  - id: K01b
+    type: keyword
+    title: 'Keyword r-alloc'
+    requirement: keyword search
+    term: 'r-alloc'
+    case_sensitive: true
+    expect_in: ['/file-r-1.dat']
+    published_location: 'sector 5409 offset 347: file-r-1.dat (Resident allocated file)'
+    source: 'dataset page, Search Terms row 1 (second line)'
+  - id: K02
+    type: keyword
+    title: 'Keyword r-unalloc'
+    requirement: keyword search
+    term: 'r-unalloc'
+    case_sensitive: true
+    scope: ntfs_logfile
+    published_location: 'sector 1350 offset 92: $LogFile (Log File Entry #1)'
+    source: 'dataset page, Search Terms row 2'
+  - id: K02b
+    type: keyword
+    title: 'Keyword r-unalloc'
+    requirement: keyword search
+    term: 'r-unalloc'
+    case_sensitive: true
+    scope: ntfs_logfile
+    published_location: 'sector 1915 offset 156: $LogFile (Log File Entry #2)'
+    source: 'dataset page, Search Terms row 2 (second line)'
+  - id: K02b2
+    type: keyword
+    title: 'Keyword r-unalloc'
+    requirement: keyword search
+    term: 'r-unalloc'
+    case_sensitive: true
+    expect_in: ['/file-r-2.dat']
+    published_location: 'sector 5423 offset 380: file-r-2.dat (deleted) (Resident unallocated file)'
+    source: 'dataset page, Search Terms row 2 (second line)'
+  - id: K03
+    type: keyword
+    title: 'Keyword r-fads'
+    requirement: keyword search
+    term: 'r-fads'
+    case_sensitive: true
+    scope: ntfs_logfile
+    published_location: 'sector 1391 offset 43: $LogFile (Log File Entry)'
+    source: 'dataset page, Search Terms row 3'
+  - id: K03b
+    type: keyword
+    title: 'Keyword r-fads'
+    requirement: keyword search
+    term: 'r-fads'
+    case_sensitive: true
+    expect_in: ['/file-r-3.dat:here']
+    published_location: 'sector 5414 offset 331: file-r-3.dat:here (Resident alternate data stream in an allocated file)'
+    source: 'dataset page, Search Terms row 3 (second line)'
+  - id: K04
+    type: keyword
+    title: 'Keyword r-dads'
+    requirement: keyword search
+    term: 'r-dads'
+    case_sensitive: true
+    scope: ntfs_logfile
+    published_location: 'sector 1528 offset 258: $LogFile (Log File Entry)'
+    source: 'dataset page, Search Terms row 4'
+  - id: K04b
+    type: keyword
+    title: 'Keyword r-dads'
+    requirement: keyword search
+    term: 'r-dads'
+    case_sensitive: true
+    expect_in: ['/dir-r-4:there']
+    published_location: 'sector 5415 offset 346: dir-r-4:there (Resident alternate data stream in an allocated directory)'
+    source: 'dataset page, Search Terms row 4 (second line)'
+  - id: K05
+    type: keyword
+    title: 'Keyword n-alloc'
+    requirement: keyword search
+    term: 'n-alloc'
+    case_sensitive: true
+    expect_in: ['/file-n-1.dat']
+    published_location: 'sector 8050 offset 161: file-n-1.dat (Non-resident allocated file)'
+    source: 'dataset page, Search Terms row 5'
+  - id: K06
+    type: keyword
+    title: 'Keyword n-unalloc'
+    requirement: keyword search
+    term: 'n-unalloc'
+    case_sensitive: true
+    expect_in: ['/file-n-2.dat']
+    published_location: 'sector 8053 offset 86: file-n-2.dat (deleted) (Non-resident unallocated file)'
+    source: 'dataset page, Search Terms row 6'
+  - id: K07
+    type: keyword
+    title: 'Keyword n-frag'
+    requirement: keyword search
+    term: 'n-frag'
+    case_sensitive: true
+    expect_in: ['/file-n-3.dat']
+    published_location: 'sector 8059 offset 509: file-n-3.dat (Crosses fragmented clusters in a non-resident allocated file)'
+    source: 'dataset page, Search Terms row 7'
+  - id: K08
+    type: keyword
+    title: 'Keyword n-slack'
+    requirement: keyword search
+    term: 'n-slack'
+    case_sensitive: true
+    scope: file_slack
+    published_location: 'sector 8062 offset 485: file-n-4.dat (Slack space of a non-resident allocated file)'
+    source: 'dataset page, Search Terms row 8'
+  - id: K09
+    type: keyword
+    title: 'Keyword n-fads'
+    requirement: keyword search
+    term: 'n-fads'
+    case_sensitive: true
+    expect_in: ['/file-n-5.dat:here']
+    published_location: 'sector 8067 offset 370: file-n-5.dat:here (Non-resident alternate data stream in an allocated file)'
+    source: 'dataset page, Search Terms row 9'
+  - id: K10
+    type: keyword
+    title: 'Keyword n-dads'
+    requirement: keyword search
+    term: 'n-dads'
+    case_sensitive: true
+    expect_in: ['/dir-n-6:there']
+    published_location: 'sector 8068 offset 314: dir-n-6:there (Non-resident alternate data stream in an allocated directory)'
+    source: 'dataset page, Search Terms row 10'

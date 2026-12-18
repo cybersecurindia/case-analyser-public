@@ -9,6 +9,9 @@ task = {
   "depth": int,                                   # archive_depth of the item
   "budget": int,                                  # remaining max_expand_bytes for its top-level file
   "opts": dict, "tmp_dir": str,
+  "logical_path": str | None,                     # vpath of the item without the 'evN:' prefix (job._new_task)
+  "sidecars": {"-wal"|"-journal": {path|data|locator, name, vpath}} | None   # SQLite siblings
+                                                  # (analyser/extract/sqlite_sidecars.py link_jobs / link_from_db)
 }
 """
 from __future__ import annotations
@@ -20,14 +23,14 @@ import time
 import traceback
 
 from .containers import ChildSink, LimitReached, Source, expand
-from .options import ARCHIVE_KINDS, STORE_KINDS, file_ext
+from .options import ARCHIVE_KINDS, MOBILE_CONTAINER_KINDS, STORE_KINDS, file_ext
 
 HEAD = 64 * 1024
 _AOPTS_CACHE: dict = {}
 
 
 _AOPTS_KEYS = ("passwords", "extract_entities", "thumbnails", "max_text_chars",
-               "ocr", "ocr_images", "ocr_max_pages", "ocr_timeout", "ocr_langs", "ocr_engine")
+               "ocr", "ocr_images", "ocr_max_pages", "ocr_timeout", "ocr_langs", "ocr_engine", "mobile_apps")
 
 
 def _aopts(opts: dict):
@@ -43,6 +46,25 @@ def _aopts(opts: dict):
         ao = AnalyseOptions(**kw)
         _AOPTS_CACHE[key] = ao
     return ao
+
+
+def _task_aopts(task: dict):
+    """AnalyseOptions of one task: the cached per-run options + the item's own context (logical path, sidecars)."""
+    ao = _aopts(task["opts"])
+    lp = task.get("logical_path")
+    sc = None
+    if task.get("sidecars"):
+        from analyser.extract.sqlite_sidecars import openers_from_task
+        sc = openers_from_task(task) or None
+    if lp is None and sc is None:
+        return ao
+    kw = {}
+    names = {f.name for f in dataclasses.fields(ao)}
+    if "logical_path" in names:
+        kw["logical_path"] = lp
+    if "sidecars" in names:
+        kw["sidecars"] = sc
+    return dataclasses.replace(ao, **kw) if kw else ao
 
 
 def _hash(src: Source) -> tuple[int, str, str, str, bytes]:
@@ -118,7 +140,7 @@ def process_task(task: dict) -> dict:
             res["an"] = {}  # pure containers carry no own text: their members are analysed
         else:
             try:
-                an = analyse(opener, name, size, ti, _aopts(opts))
+                an = analyse(opener, name, size, ti, _task_aopts(task))
                 res["an"] = _an_dict(an)
             except Exception as e:
                 res["an"] = {"status": "error", "status_detail": f"analyse: {type(e).__name__}: {e}"}
@@ -128,6 +150,8 @@ def process_task(task: dict) -> dict:
                 res["container_detail"] = f"max_depth ({opts['max_depth']}) reached; not expanded"
             else:
                 sink = ChildSink(task["tmp_dir"], opts, int(task.get("budget", opts["max_expand_bytes"])), size)
+                if kind in MOBILE_CONTAINER_KINDS:   # phone file systems hold 0.5-2M files: higher member cap
+                    sink.max_members = max(sink.max_members, int(opts.get("max_members_mobile") or 0))
                 try:
                     if hasattr(src, "materialise"):   # large container inside a disk image: tools need a path
                         src.materialise()
@@ -143,6 +167,8 @@ def process_task(task: dict) -> dict:
                 res["expanded"] = sink.expanded
                 if sink.item_meta:
                     res["an"]["meta"] = {**(res["an"].get("meta") or {}), **sink.item_meta}
+                if getattr(sink, "artifacts", None):   # e.g. device.info records of mobile extraction containers
+                    res["an"]["artifacts"] = (res["an"].get("artifacts") or []) + sink.artifacts
     except Exception as e:
         res["error"] = f"{type(e).__name__}: {e}"
         res["traceback"] = traceback.format_exc(limit=6)[-2000:]

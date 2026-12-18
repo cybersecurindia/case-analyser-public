@@ -1,0 +1,597 @@
+{
+ "schema": "case-template/1",
+ "id": "cyber-financial-fraud",
+ "name": "Cyber financial fraud",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "UPI / OTP / KYC, loan-app, investment / task, sextortion and 'digital arrest' scams; mule accounts.",
+ "law": [
+  "IT Act 2000 s.66C, s.66D",
+  "BNS 2023 s.318, s.319 (IPC 420, 419)",
+  "BNS s.308 (extortion) where applicable"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "otp-kyc-scripts",
+   "name": "OTP / KYC / account-block scripts",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "tell me the otp",
+    "send me the otp",
+    "share the otp with me",
+    "read out the otp",
+    "otp you received",
+    "kyc will be blocked",
+    "kyc has expired",
+    "kyc is pending",
+    "your kyc is suspended",
+    "account will be blocked today",
+    "account will be suspended today",
+    "sim will be blocked",
+    "electricity will be disconnected tonight",
+    "power supply will be disconnected",
+    "enter your upi pin to receive",
+    "enter upi pin to receive",
+    "scan the qr to receive",
+    "collect request to receive",
+    "accept the collect request",
+    "digital arrest",
+    "you are under digital arrest",
+    "parcel contains drugs",
+    "your parcel has been seized",
+    "money laundering case against you",
+    "verification video call",
+    "do not disconnect the call",
+    "lottery winner",
+    "kbc lottery",
+    "lucky draw winner",
+    "processing fee to release"
+   ],
+   "note": "Phrases typical of scam scripts. Banks' own 'never share your OTP' warnings are deliberately not listed."
+  },
+  {
+   "id": "otp-kyc-hinglish",
+   "name": "OTP / KYC scripts - Hinglish",
+   "strength": "strong",
+   "languages": [
+    "hi-Latn"
+   ],
+   "terms": [
+    "otp bata do",
+    "otp batao",
+    "otp bhej do",
+    "otp bhejo",
+    "otp forward karo",
+    "otp share karo",
+    "kyc update nahi kiya",
+    "account band ho jayega",
+    "khata band ho jayega",
+    "sim band ho jayegi",
+    "bijli kat jayegi",
+    "upi pin daalo",
+    "pin daal do",
+    "qr scan karo paise",
+    "lottery lagi hai",
+    "inaam jeeta",
+    "paise double",
+    "paisa double",
+    "paise double ho jayenge"
+   ],
+   "note": ""
+  },
+  {
+   "id": "otp-kyc-hindi",
+   "name": "OTP / KYC scripts - Hindi",
+   "strength": "strong",
+   "languages": [
+    "hi"
+   ],
+   "terms": [
+    "ओटीपी बताओ",
+    "ओटीपी बता दो",
+    "ओटीपी भेजो",
+    "केवाईसी अपडेट नहीं",
+    "खाता बंद हो जाएगा",
+    "सिम बंद हो जाएगी",
+    "बिजली काट दी जाएगी",
+    "यूपीआई पिन डालें",
+    "लॉटरी लगी है",
+    "इनाम जीता",
+    "डिजिटल अरेस्ट",
+    "पैसे डबल"
+   ],
+   "note": ""
+  },
+  {
+   "id": "loan-app",
+   "name": "Loan-app harassment",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "instant loan without cibil",
+    "loan without cibil",
+    "no cibil check",
+    "loan app recovery",
+    "your contacts will be informed",
+    "we will message all your contacts",
+    "morphed photo",
+    "morphed pics",
+    "photo will be sent to your contacts",
+    "repay today or",
+    "pay now or face",
+    "defaulter photo",
+    "contact list mein bhej denge",
+    "photo viral kar denge",
+    "loan chukao warna",
+    "sabko bhej denge",
+    "लोन चुकाओ",
+    "फोटो वायरल"
+   ],
+   "note": ""
+  },
+  {
+   "id": "investment-task",
+   "name": "Investment / task / trading scams",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "prepaid task",
+    "merchant task",
+    "telegram task",
+    "like and subscribe task",
+    "youtube like task",
+    "rating task",
+    "hotel rating task",
+    "google review task",
+    "task commission",
+    "daily profit guaranteed",
+    "double your money",
+    "200% return",
+    "vip trading group",
+    "ipo allotment guaranteed",
+    "pay tax to withdraw",
+    "unfreeze fee",
+    "account unfreeze charges",
+    "binance p2p",
+    "usdt rate",
+    "buy usdt",
+    "sell usdt",
+    "task complete karo",
+    "recharge karke task"
+   ],
+   "note": ""
+  },
+  {
+   "id": "sextortion",
+   "name": "Sextortion (adult victims)",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "screen recorded your video",
+    "will upload on youtube",
+    "will send to your family",
+    "send money or video",
+    "delete the video for",
+    "video viral kar dunga",
+    "video viral kar denge",
+    "youtube pe daal dunga",
+    "ghar walon ko bhej dunga",
+    "वीडियो वायरल"
+   ],
+   "note": ""
+  },
+  {
+   "id": "mule-accounts",
+   "name": "Mule accounts / SIMs",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "account on rent",
+    "rent your account",
+    "current account rent",
+    "mule account",
+    "account kiraye",
+    "khata kiraye",
+    "kit with sim",
+    "pre-activated sim",
+    "pre activated sim",
+    "sim kit"
+   ],
+   "note": ""
+  },
+  {
+   "id": "remote-access",
+   "name": "Remote-access tools (review context)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "download anydesk",
+    "install anydesk",
+    "anydesk id",
+    "download teamviewer",
+    "install quicksupport",
+    "quicksupport",
+    "rustdesk",
+    "airdroid",
+    "anydesk download karo"
+   ],
+   "note": "Also used by genuine IT support: what matters is who asked the victim to install it, and when."
+  },
+  {
+   "id": "fraud-context",
+   "name": "Fraud context words (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "otp",
+    "kyc",
+    "upi pin",
+    "refund",
+    "cashback",
+    "anydesk",
+    "teamviewer",
+    "quicksupport",
+    "screen share",
+    "lottery",
+    "loan app",
+    "usdt",
+    "binance",
+    "beneficiary",
+    "utr",
+    "imps",
+    "neft",
+    "rtgs",
+    "chargeback",
+    "guaranteed returns",
+    "withdrawal fee",
+    "commission per transaction",
+    "account kit",
+    "atm card kit",
+    "net banking kit",
+    "corporate account kit",
+    "ओटीपी",
+    "केवाईसी",
+    "लोन"
+   ],
+   "note": "Generic words that also occur in genuine bank SMS and e-mail. Not used by automation rules."
+  }
+ ],
+ "patterns": [
+  {
+   "id": "utr-ref",
+   "name": "UTR / RRN reference",
+   "regex": "\\b(?:UTR|RRN|UPI Ref(?:erence)?(?: No\\.?)?|Ref(?:erence)? No\\.?)\\s*[:#.-]?\\s*\\d{12}\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "12-digit bank / UPI transaction reference with its label (also in every genuine bank SMS)."
+  },
+  {
+   "id": "tron-address",
+   "name": "TRON / USDT-TRC20 address",
+   "regex": "(?<![A-Za-z0-9])T[1-9A-HJ-NP-Za-km-z]{33}(?![A-Za-z0-9])",
+   "case_sensitive": true,
+   "strength": "strong",
+   "description": "Base58 TRON address (USDT TRC-20 is widely used for cash-out). Not checksum-validated: verify."
+  },
+  {
+   "id": "apk-file",
+   "name": "APK file name",
+   "regex": "[\\w.-]{2,80}\\.apk\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Android package names in chats / downloads (side-loaded apps)."
+  },
+  {
+   "id": "telegram-link",
+   "name": "Telegram link",
+   "regex": "\\bt\\.me/(?:joinchat/|\\+)?[A-Za-z0-9_]{4,}",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Telegram user / channel / invite link."
+  },
+  {
+   "id": "whatsapp-link",
+   "name": "WhatsApp link",
+   "regex": "\\b(?:wa\\.me/\\+?\\d{8,15}|chat\\.whatsapp\\.com/[A-Za-z0-9]{10,})",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "WhatsApp click-to-chat or group-invite link."
+  },
+  {
+   "id": "anydesk-id",
+   "name": "AnyDesk address",
+   "regex": "anydesk[^\\n]{0,30}?\\b\\d{3}\\s?\\d{3}\\s?\\d{3,4}\\b",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "AnyDesk ID quoted next to the word AnyDesk."
+  }
+ ],
+ "entity_types": [
+  "upi",
+  "bank_account",
+  "ifsc",
+  "phone",
+  "card",
+  "btc",
+  "eth",
+  "url",
+  "imei",
+  "pan",
+  "aadhaar"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Picture",
+  "Log",
+  "Contacts",
+  "Web History",
+  "Executable",
+  "Financial",
+  "Email"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "OCR of pictures is on: payment screenshots and scam chats are often images.",
+  "Mobile extractions: keep all app decoders (UPI / banking / messaging apps)."
+ ],
+ "rules": [
+  {
+   "name": "Scam-script phrases → tag 'Fraud: priority review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "otp-kyc-scripts",
+     "otp-kyc-hinglish",
+     "otp-kyc-hindi",
+     "investment-task"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Fraud: priority review"
+   }
+  },
+  {
+   "name": "Remote-access tools → tag 'Remote access: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "remote-access",
+     "patterns:anydesk-id"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Remote access: review"
+   }
+  },
+  {
+   "name": "Loan-app harassment → tag 'Loan app'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "loan-app"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Loan app"
+   }
+  },
+  {
+   "name": "Sextortion phrases → tag 'Sextortion'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "sextortion"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Sextortion"
+   }
+  },
+  {
+   "name": "Mule account / SIM kit phrases → finding folder 'Mule accounts & beneficiaries'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "mule-accounts"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Mule accounts & beneficiaries",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "UTR / RRN references → tag 'Transaction references'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:utr-ref"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Transaction references"
+   }
+  },
+  {
+   "name": "UPI IDs → tag 'UPI IDs'",
+   "enabled": true,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "upi"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "UPI IDs"
+   }
+  },
+  {
+   "name": "Bank accounts / IFSC → tag 'Bank details'",
+   "enabled": true,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "bank_account",
+     "ifsc"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Bank details"
+   }
+  },
+  {
+   "name": "Crypto addresses → tag 'Crypto'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:tron-address"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Crypto"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": "Load known phishing-APK / malware hash sets if your agency maintains them."
+ },
+ "report_sections": [
+  {
+   "name": "Complaint & victim transactions",
+   "description": "Complaint summary; victim's transactions (UTR / RRN, amount, time) and where they were found."
+  },
+  {
+   "name": "Communications with victims",
+   "description": "Calls, chats, SMS and scripts used; who spoke to whom and when."
+  },
+  {
+   "name": "Payment trail (UPI / bank / wallets)",
+   "description": "Receiving UPI IDs, accounts, wallets, layering and cash-out."
+  },
+  {
+   "name": "Mule accounts & beneficiaries",
+   "description": "Accounts, kits and SIMs used to receive and move money."
+  },
+  {
+   "name": "Devices, SIMs and remote-access tools",
+   "description": "IMEIs, SIM changes, AnyDesk / TeamViewer / QuickSupport use."
+  },
+  {
+   "name": "Apps, APKs and phishing links",
+   "description": "Side-loaded or fake apps, phishing pages, link shorteners."
+  },
+  {
+   "name": "Network & co-accused",
+   "description": "Roles, instructions, commission sheets, target lists."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": "What was not examined or could not be decoded."
+  }
+ ],
+ "checklist": [
+  {
+   "id": "victim-txn",
+   "question": "Were the victim's transaction references (UTR / RRN), amounts and times found on the device?",
+   "hint": "Search the patterns list and payment-app artifacts; bookmark each match."
+  },
+  {
+   "id": "receivers",
+   "question": "Which UPI IDs / bank accounts / wallets received the money, and who controls them?",
+   "hint": "Entities: upi, bank_account, ifsc; cross-case intelligence."
+  },
+  {
+   "id": "remote-access",
+   "question": "Was a remote-access app installed or referenced? When was it installed and used?",
+   "hint": "Installed apps, app usage, downloads, chats."
+  },
+  {
+   "id": "sims",
+   "question": "How many SIMs / IMEIs / phone numbers were used, and in which period?",
+   "hint": "Device info, SIM change logs, contacts with multiple numbers."
+  },
+  {
+   "id": "scripts",
+   "question": "Are there scam scripts, target lists or leaked victim data on the device?",
+   "hint": "Documents and spreadsheets with lists of phone numbers or names."
+  },
+  {
+   "id": "apks-links",
+   "question": "Were phishing APKs or links shared? Are their hashes known-bad?",
+   "hint": "APK pattern, web history, downloads; hash sets."
+  },
+  {
+   "id": "network",
+   "question": "Who instructed whom (roles, commission, payouts)?",
+   "hint": "Group chats, ledgers, commission sheets."
+  },
+  {
+   "id": "crypto",
+   "question": "Was money converted to crypto (USDT, P2P) for cash-out?",
+   "hint": "TRON pattern, exchange apps, P2P chats."
+  },
+  {
+   "id": "victims-other",
+   "question": "Are there other victims beyond the complainant?",
+   "hint": "Repeated scripts to different numbers, other UTRs."
+  },
+  {
+   "id": "ncrp",
+   "question": "Have identifiers been checked against NCRP / prior complaints (outside this tool)?",
+   "hint": "Record the reference in the case notes."
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "id": "jpeg_markers",
+ "name": "JPEG segments (markers)",
+ "category": "Pictures",
+ "version": 1,
+ "description": "Walks the JPEG marker segments from SOI to SOS. Image data after SOS is entropy-coded (not decoded).",
+ "endian": "big",
+ "max_size": 1048576,
+ "fields": [
+  {
+   "name": "SOI",
+   "type": "u16",
+   "hex": true,
+   "expect": 65496
+  },
+  {
+   "name": "Segment",
+   "loop": {
+    "stride": "{Length}+2",
+    "fields": [
+     {
+      "name": "Marker",
+      "type": "u16",
+      "hex": true,
+      "enum": {
+       "0xffc0": "SOF0 (baseline)",
+       "0xffc1": "SOF1",
+       "0xffc2": "SOF2 (progressive)",
+       "0xffc4": "DHT (Huffman tables)",
+       "0xffdb": "DQT (quantisation tables)",
+       "0xffdd": "DRI",
+       "0xffda": "SOS (start of scan: image data follows)",
+       "0xffd9": "EOI",
+       "0xffe0": "APP0 (JFIF)",
+       "0xffe1": "APP1 (EXIF / XMP)",
+       "0xffe2": "APP2 (ICC / FlashPix / MPF)",
+       "0xffe3": "APP3",
+       "0xffec": "APP12 (Ducky)",
+       "0xffed": "APP13 (Photoshop / IPTC)",
+       "0xffee": "APP14 (Adobe)",
+       "0xfffe": "COM (comment)"
+      }
+     },
+     {
+      "name": "Length",
+      "type": "u16",
+      "unit": "bytes",
+      "note": "includes the 2 length bytes"
+     },
+     {
+      "name": "Identifier",
+      "type": "ascii",
+      "size": 5,
+      "note": "APPn payload id, e.g. JFIF, Exif, http: (XMP)"
+     }
+    ],
+    "max": 64,
+    "until": {
+     "field": "Marker",
+     "in": [
+      65498,
+      65497
+     ]
+    }
+   }
+  }
+ ],
+ "applies_at": "byte 0 of a JPEG (FF D8)"
+}

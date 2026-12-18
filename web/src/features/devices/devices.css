@@ -1,0 +1,33 @@
+/* Devices & apps page (DevicesPage.tsx). Tokens only; reuses the phone page layout classes (ph-*). */
+.dv-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: calc(12px * var(--dz-s1)); align-items: start; }
+.dv-device { display: flex; flex-direction: column; gap: calc(8px * var(--dz-s1)); border: 1px solid transparent; }
+.dv-device.is-selected { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
+.dv-device__head { display: flex; align-items: center; gap: var(--sp-3); width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.dv-device__head:focus-visible, .dv-linkbtn:focus-visible, .dv-chip:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 2px; border-radius: var(--r-inner); }
+.dv-device__icon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--card-nested); color: var(--ink); flex: none; }
+.dv-device__titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.dv-device__name { font-size: calc(15px * var(--dz-s1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-kv .ph-kv__row { grid-template-columns: 110px minmax(0, 1fr); min-height: 22px; padding: calc(2px * var(--dz-s1)) 0; }
+.dv-prov { display: flex; flex-direction: column; gap: 4px; padding: calc(8px * var(--dz-s1)) calc(10px * var(--dz-s1)); border-radius: var(--r-inner); background: var(--card-nested); }
+.dv-prov__src { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.dv-src { max-width: 220px; }
+.dv-device__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); padding-top: calc(4px * var(--dz-s1)); border-top: 1px dashed var(--line); }
+
+.dv-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: calc(10px * var(--dz-s1)); padding: 0 calc(16px * var(--dz-s2)) calc(4px * var(--dz-s1)); }
+.dv-app { display: flex; flex-direction: column; gap: calc(8px * var(--dz-s1)); padding: calc(10px * var(--dz-s1)) calc(12px * var(--dz-s1)); border-radius: var(--r-inner); background: var(--card-nested); border: 1px solid transparent; min-width: 0; }
+.dv-app:hover { border-color: var(--line-strong); }
+.dv-app__head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.dv-app__avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: var(--lavender-soft); color: var(--ink); font-weight: 700; flex: none; }
+.dv-app__titles { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.dv-app__name, .dv-app__id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-app__dev { display: inline-flex; align-items: center; gap: 4px; margin-top: calc(-4px * var(--dz-s1)); }
+.dv-app__nums { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.dv-app__types { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.dv-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; }
+.dv-chip:hover { border-color: var(--line-strong); }
+.dv-app__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; margin-top: auto; }
+.dv-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.dv-span { min-width: 0; }
+.dv-gap { margin-top: calc(10px * var(--dz-s1)); }
+.dv-finstats { margin-bottom: calc(8px * var(--dz-s1)); }
+@media (max-width: 900px) { .dv-device__stats, .dv-finstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

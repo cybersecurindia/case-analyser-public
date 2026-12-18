@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Download, MapPin, MapPinned } from 'lucide-react';
-import { Avatar, Badge, Button, Card, EmptyState, ListRow, PillSelect, RowList, Skeleton, SkeletonGroup, Tooltip } from '../../ui';
+import { Avatar, Badge, Button, Card, EmptyState, ListRow, PillSelect, PillTabs, RowList, Skeleton, SkeletonGroup, Tooltip } from '../../ui';
+import { MapView } from '../map';
 import { api } from '../../api/client';
 import { qk, useCaseDetail, useCaseId } from '../../lib/hooks';
 import { analyseHref } from '../../lib/searchState';
@@ -14,7 +15,7 @@ import {
 } from './shared';
 
 const PAGE = 500;
-const SOURCE_LABEL: Record<string, string> = { exif: 'EXIF', video: 'Video', chat: 'Chat link', takeout: 'Takeout', other: 'Other' };
+const SOURCE_LABEL: Record<string, string> = { exif: 'EXIF', video: 'Video', chat: 'Chat link', takeout: 'Takeout', mobile: 'Mobile app', other: 'Other' };
 const KIND_LABEL: Record<string, string> = { visit: 'Visit', trip: 'Trip', point: 'Fix' };
 
 /** Title of a row: the file for picture/video/chat fixes; what Google recorded for Takeout records. */
@@ -71,6 +72,8 @@ export function LocationsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [dir, setDir] = useState<'asc' | 'desc'>('asc');
+  const [view, setView] = useState<'list' | 'map'>(() => { try { return localStorage.getItem('ca.locations.view') === 'map' ? 'map' : 'list'; } catch { return 'list'; } });
+  const pickView = (v: string) => { const nv = v === 'map' ? 'map' : 'list'; setView(nv); try { localStorage.setItem('ca.locations.view', nv); } catch { /* ignore */ } };
   const filters: LocationsQuery = { custodian: custodian || undefined, evidence_id: evidence ? Number(evidence) : undefined, source: source || undefined, date_from: from || undefined, date_to: to || undefined, dir };
 
   const q = useInfiniteQuery({
@@ -108,7 +111,10 @@ export function LocationsPage() {
             Place names are <b>derived</b> — the nearest entry of the offline gazetteer, with its distance.
           </>
         }
-        actions={<Button leadingIcon={<Download size={15} />} onClick={exportCsv} disabled={!total}>Export CSV</Button>}
+        actions={<>
+          <PillTabs aria-label="Locations view" size="sm" value={view} onChange={pickView} items={[{ id: 'list', label: 'List' }, { id: 'map', label: 'Map' }]} />
+          <Button leadingIcon={<Download size={15} />} onClick={exportCsv} disabled={!total}>Export CSV</Button>
+        </>}
       />
 
       <div className="xa-filterbar" role="group" aria-label="Location filters">
@@ -135,7 +141,7 @@ export function LocationsPage() {
           onChange={setSource}
           options={[
             { value: '', label: 'All sources' },
-            ...(['exif', 'video', 'chat', 'takeout', 'other'] as const).map((s) => ({ value: s, label: `${SOURCE_LABEL[s]}${sources ? ` · ${sources[s] ?? 0}` : ''}` })),
+            ...(['exif', 'video', 'chat', 'takeout', 'mobile', 'other'] as const).map((s) => ({ value: s, label: `${SOURCE_LABEL[s]}${sources ? ` · ${sources[s] ?? 0}` : ''}` })),
           ]}
         />
         <label className="xa-field xa-field--inline">
@@ -151,7 +157,9 @@ export function LocationsPage() {
         <span className="xa-filterbar__note ui-small ui-muted">Times in {tzSuffix()}</span>
       </div>
 
-      {q.isLoading ? (
+      {view === 'map' ? (
+        <MapView caseId={cid} caseName={cs?.name} filters={filters} onOpenItem={(id) => nav(analyseHref(cid, { item: id }))} style={{ height: 'max(480px, calc(100vh - 250px))' }} />
+      ) : q.isLoading ? (
         <Card><SkeletonGroup label="Loading locations">{Array.from({ length: 5 }, (_, i) => <div key={i} className="xa-skelrow"><Skeleton variant="rect" width={44} height={44} /><Skeleton lines={2} /></div>)}</SkeletonGroup></Card>
       ) : q.isError ? (
         <Card><EmptyState icon={<MapPinned size={22} />} title="Locations could not be loaded" description={(q.error as Error).message} actions={<Button size="sm" onClick={() => q.refetch()}>Retry</Button>} /></Card>

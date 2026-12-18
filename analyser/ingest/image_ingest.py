@@ -80,6 +80,12 @@ def open_locator(locator: dict) -> BinaryIO:
     if locator.get("kind") == "carved":            # carved file (analyser/ingest/carve_ingest.py)
         from .carve_ingest import open_carved_locator
         return open_carved_locator(locator)
+    if locator.get("kind") == "unalloc":           # virtual "[Unallocated clusters]" item (carve_ingest.py)
+        from .carve_ingest import open_unalloc_locator
+        return open_unalloc_locator(locator)
+    if locator.get("kind") == "metacarved":        # recovered by metadata carving (analyser/image/metacarve.py)
+        from analyser.image.metacarve import open_recovered
+        return open_recovered(locator)
     return engine().open_locator(locator)
 
 
@@ -114,7 +120,7 @@ def _close(obj):
 # ======================================================================
 # volumes / probe
 # ======================================================================
-FS_LABEL = {"ntfs": "NTFS", "fat": "FAT", "exfat": "exFAT", "ext": "EXT", "hfs": "HFS+", "apfs": "APFS"}
+FS_LABEL = {"ntfs": "NTFS", "fat": "FAT", "exfat": "exFAT", "ext": "EXT", "hfs": "HFS+", "apfs": "APFS", "f2fs": "F2FS"}
 
 
 def _date_str(v) -> str | None:
@@ -477,6 +483,9 @@ class ImageIngestor(Ingestor):
     # ------------------------------------------------------------- scan
     def scan(self):
         self.real_tasks = []
+        if self.params.get("refine") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
+            from .recovery_ingest import refine_scan       # "Refine volume snapshot" job: no re-walk
+            return refine_scan(self)
         if self.params.get("carve") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
             from .carve_ingest import carve_only_scan     # on-demand carve job: no re-walk
             return carve_only_scan(self)
@@ -498,6 +507,12 @@ class ImageIngestor(Ingestor):
                 infos.append(info)
                 if included:
                     info["item_id"] = self._scan_volume(vol, info)
+                    if getattr(engine(), "__name__", "") == "analyser.image":
+                        try:                              # read-only "[Unallocated clusters]" view (carve_ingest.py)
+                            from .carve_ingest import add_unalloc_item
+                            add_unalloc_item(self, vol, info, info["item_id"])
+                        except Exception as e:  # noqa: BLE001 - never fails the scan
+                            self.note(f"ev{self.ev_id}: unallocated-clusters item not added: {e}", "warn", echo=False)
                 elif sel is not None:
                     self.note(f"ev{self.ev_id}: volume {info['display']} excluded by the examiner", echo=False)
             self._volume_counts(infos)
@@ -578,6 +593,8 @@ class ImageIngestor(Ingestor):
                 self.total = self.done
                 self.progress()
                 self.commit()
+            from .recovery_ingest import after_walk        # deleted-file status, metadata carving (recovery_ingest.py)
+            after_walk(self, fs, ctx, info)
         except Cancelled:
             raise
         except Exception as e:  # noqa: BLE001 - keep what was walked; record the problem on the volume
@@ -850,6 +867,9 @@ class ImageIngestor(Ingestor):
                     or self.params.get("carve"):
                 from .carve_ingest import after_handle
                 after_handle(self, job, res)
+            if (job["task"].get("locator") or {}).get("kind") == "metacarved":
+                from .recovery_ingest import after_handle as _mc_after_handle
+                _mc_after_handle(self, job, res)
             note = job["meta"].get("fs_note")
             if note:   # e.g. deleted content recovered assuming contiguous clusters / unreadable data runs
                 iid = job["task"]["item_id"]
@@ -925,10 +945,12 @@ def purge_items(db, ids: list[int], delete_rows: bool) -> None:
             (f"DELETE FROM artifacts WHERE item_id IN ({q})", 1),
             (f"DELETE FROM emails WHERE item_id IN ({q})", 1),
             (f"DELETE FROM fts_items WHERE rowid IN ({q})", 1),
+            (f"DELETE FROM sig_analysis WHERE item_id IN ({q})", 1),
         ]
         if delete_rows:
             stmts += [(f"DELETE FROM item_tags WHERE item_id IN ({q})", 1),
                       (f"DELETE FROM fs_meta WHERE item_id IN ({q})", 1),
+                      (f"DELETE FROM recovery_status WHERE item_id IN ({q})", 1),
                       (f"DELETE FROM items WHERE id IN ({q})", 1)]
         for sql, k in stmts:
             try:

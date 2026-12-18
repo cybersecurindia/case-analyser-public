@@ -60,6 +60,9 @@ READ_ONLY_ALLOWED: tuple[str, ...] = (
     r"/jobs/\d+/cancel",                     # cancel one of the jobs above
     r"/portable",                            # produce (another) portable case
     r"/portable/preview",
+    r"/signing/verify",                      # verify a digital signature of a file under exports/ (computes only)
+    r"/persons/\d+/export",                  # person profile export (file under exports/, audited)
+    r"/colocation/export",                   # co-location export (file under exports/, audited)
 )
 _ALLOWED_RE = re.compile(r"^(?:" + "|".join(READ_ONLY_ALLOWED) + r")/?$")
 
@@ -72,8 +75,17 @@ READER_BLOCKED: tuple[str, ...] = (
     r"/cases/[^/]+/automation/.*",           # processing rules
     r"/cases/[^/]+/hashsets/match",          # hash-set matching is a processing step
     r"/hashsets/.*",                         # hash-set library management
+    r"/watchlists(?:/.*)?",                  # watch-list management / matching (shared intel store)
+    r"/carve/signatures(?:/.*)?",            # carving signature library (processing configuration)
+    r"/cases/[^/]+/carve/signatures",        # case carving signatures (processing configuration)
 )
 _READER_RE = re.compile(r"^(?:" + "|".join(READER_BLOCKED) + r")/?$")
+#: Reader edition with READER_CAN_ANNOTATE = False (strict): still allowed for cases that are NOT read-only, so a
+#: second examiner using the free Case Examiner can record a peer review (QA) - path after /api/cases/{id}.
+READER_REVIEW_ALLOWED: tuple[str, ...] = (
+    r"/qa/reviews(/\d+(/checklist|/signoff|/findings/\d+)?)?",
+)
+_REVIEW_RE = re.compile(r"^(?:" + "|".join(READER_REVIEW_ALLOWED) + r")/?$")
 _CASE_RE = re.compile(r"^/api/cases/([^/]+)(/.*)$")
 _SAFE = {"GET", "HEAD", "OPTIONS"}
 
@@ -189,7 +201,7 @@ def refusal(method: str, path: str, read_only_lookup) -> str | None:
         return READER_MESSAGE
     if allowed:
         return None
-    if reader and not READER_CAN_ANNOTATE:
+    if reader and not READER_CAN_ANNOTATE and not _REVIEW_RE.match(rest):
         return READER_STRICT_MESSAGE
     if read_only_lookup(cid):
         return READ_ONLY_MESSAGE

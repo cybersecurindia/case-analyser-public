@@ -1,0 +1,73 @@
+Bundled offline basemap: analyser/data/basemap/*.json
+=====================================================
+
+Used by the Locations map (Case Examiner) so that GPS records can be shown on a map without any network access.
+Served by analyser/features/basemap.py (GET /api/basemap, /api/basemap/layers/<id>.json).
+
+Source dataset
+  Natural Earth 1:10m Cultural and Physical Vectors
+  Repository:  https://github.com/nvkelso/natural-earth-vector (VERSION file: 5.2.0-pre)
+  Commit:      ca96624a56bd078437bca8184e78163e5039ad19
+  URL pattern: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/<commit>/geojson/<file>
+  Retrieved:   2026-12-18 (UTC)
+  SHA-256 of the downloaded files:
+    ne_10m_admin_0_countries_ind.geojson       3e67a5a6ddeff3247ca8400cd2514fd4a5ac6e5432823b25d610a7028597d45f
+    ne_10m_admin_1_states_provinces.geojson    22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5
+    ne_10m_lakes.geojson                       2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9
+    ne_10m_rivers_lake_centerlines.geojson     bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a
+    ne_10m_roads.geojson                       66a0c7b438e92fd124822cc5921cfa11042f48c294ade5e0f03f2c6640fd0248
+    ne_10m_railroads.geojson                   a0962d7866060ae3e24df255f6d662389ac9ba7e0df40cf329c2281190b861e6
+    ne_10m_airports.geojson                    28892a892f670f1cf654c62253c6169fdc2504b92c956addb4ac8224f50cebe0
+    ne_10m_ports.geojson                       c5a5028f5187a5e1b9fe7f0fab99804a8be7482099a2365d404fb7e9dd6b5457
+  Populated places come from analyser/data/places.csv (Natural Earth populated places, see PLACES_LICENSE.txt).
+
+Licence
+  Natural Earth data is in the PUBLIC DOMAIN. From the repository's LICENSE.md:
+
+    "All versions of Natural Earth raster + vector map data found on this website are in the
+    public domain. You may use the maps in any manner, including modifying the content and design,
+    electronic dissemination, and offset printing. The primary authors, Tom Patterson and
+    Nathaniel Vaughn Kelso, and all other contributors renounce all financial claim to the maps
+    and invites you to use them for personal, educational, and commercial purposes.
+    No permission is needed to use Natural Earth. Crediting the authors is unnecessary."
+
+  Terms of use: https://www.naturalearthdata.com/about/terms-of-use/
+  Attribution shown on the map and on exported PNGs: "Basemap: Natural Earth (public domain)".
+
+Boundaries
+  Country outlines use Natural Earth's India point-of-view edition (ne_10m_admin_0_countries_ind), so the boundaries
+  of India are drawn as claimed by India. All boundaries are illustrative at this scale and are NOT an authoritative
+  survey; Survey of India maps are authoritative for India's boundaries. State / province polygons are Natural
+  Earth admin-1 (no point-of-view edition exists) and are drawn as internal lines only.
+
+Conversion (reproducible with analyser/data/basemap/_build_basemap.py; requires shapely at build time only)
+  Detail box: lon 60.0 to 98.5 E, lat 5.0 to 38.0 N (India and its neighbours).
+  countries  India, Pakistan, Nepal, Bhutan, Bangladesh, Sri Lanka, Maldives, Afghanistan, Myanmar: simplified at
+             0.004 deg, rounded to 0.001 deg; other countries touching the box 0.01 deg; the rest of the world
+             0.04 deg, rounded to 0.01 deg, islets under 0.02 sq deg dropped.
+  admin1     states / provinces of the countries above at 0.004 deg; others touching the box at 0.01 deg; none
+             elsewhere (size budget).
+  roads      all Natural Earth roads in the box (clipped 2 deg outside it), 0.002 deg; elsewhere major highways with
+             scalerank <= 4 at 0.02 deg. Properties: t (major | secondary | road | ferry), sr (scalerank), name.
+  railways   all in the box (0.002 deg); elsewhere scalerank <= 3.
+  water      lakes and river centre lines in the box; elsewhere scalerank <= 2 (lakes) / <= 3 (rivers).
+  airports, ports: all points (coordinates rounded to 1e-5 deg).
+  places     one point per row of places.csv: name, admin, cc, pop, ne_id.
+  Simplification: Douglas-Peucker (shapely simplify, preserve_topology=True). Output: GeoJSON, keys sorted,
+  no whitespace, features in a fixed order, so a rebuild from the same sources is byte-identical.
+
+  SHA-256 of the bundled layers:
+    admin1.json      63adf201ccaf667f35156f474d0784f637648157eaad5f947a130e117934a042    642316 bytes
+    airports.json    041a80c7f190fedac2d67db0f452d19f6d7626c9c282314d77571a6e4502490b    156239 bytes
+    countries.json   9138b210d6dae0cad7a969d4e9a7b1d7560c72f4b1a4b1e7572dda51da020305   1267448 bytes
+    places.json      9133422cb85dc64230b81749729fbc1d36529471532b2a1431227be61d78062c   1287369 bytes
+    ports.json       f19ccdc43f5db02a4aad7501d4fd4997382cd8afaeab51f85fc62a901e5c6831    151472 bytes
+    railways.json    8db90973fc5c801e8a8d9bc98b5661f97bdbd3239886bc041cbb5f41142c5d37    291061 bytes
+    roads.json       1dc00165cdb7052e97c5957aad1eba247d505486d5a7e2d448bad1de26c93fcc   1608167 bytes
+    water.json       0650006ef9e40e5f8c5ec26f3296b7d8067d52c64350033488deb7b21d25d8e3    417195 bytes
+
+Optional online street tiles
+  Off by default and never automatic. When the examiner switches them on in the map, the browser downloads raster
+  tiles from tile.openstreetmap.org (data © OpenStreetMap contributors, ODbL; tile usage policy:
+  https://operations.osmfoundation.org/policies/tiles/). Tile requests reveal the viewed area to that server. Enabling
+  them is recorded in the case audit log; administrators can forbid them with CA_MAP_ONLINE_TILES=0.

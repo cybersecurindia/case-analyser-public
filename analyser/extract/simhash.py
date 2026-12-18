@@ -5,6 +5,11 @@ import re
 from hashlib import blake2b
 from typing import Optional
 
+try:
+    import numpy as _np
+except ImportError:  # pragma: no cover - numpy is a core dependency
+    _np = None
+
 _WORD = re.compile(r"\w+", re.UNICODE)
 MAX_TOKENS = 200_000
 
@@ -17,6 +22,20 @@ def simhash(text: str) -> Optional[str]:
         shingles = toks
     else:
         shingles = [" ".join(toks[i:i + 3]) for i in range(len(toks) - 2)]
+    total = len(shingles)
+    if _np is not None:   # vectorised bit counting: identical result, ~5x faster (docs/validation/speed.md)
+        buf = b"".join(blake2b(sh.encode("utf-8", "surrogatepass"), digest_size=8).digest() for sh in shingles)
+        bits = _np.unpackbits(_np.frombuffer(buf, dtype=_np.uint8).reshape(-1, 8), axis=1, bitorder="little")
+        cnt = bits.sum(axis=0, dtype=_np.int64)
+        out = 0
+        for i in _np.nonzero(cnt * 2 > total)[0]:
+            out |= 1 << int(i)
+        return "%016x" % out
+    return _simhash_py(shingles)
+
+
+def _simhash_py(shingles: list) -> str:
+    """Pure-Python reference implementation (used without numpy; tests compare both)."""
     # per-byte histograms: 8 positions x 256 values -> avoids 64 ops per shingle
     hist = [[0] * 256 for _ in range(8)]
     for sh in shingles:

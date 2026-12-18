@@ -7,6 +7,8 @@ import { Badge, Button, Card, cx } from '../../ui';
 import { FORMAT_LABEL, fsLabel, imgApi, storedHashes, toIso, volumeName, type EvidenceImage, type ImageVolume } from './api';
 import { AcquisitionRows, PROFILES, verifyEstimate } from './ImageEvidenceStep';
 import { HashRows, ImgNote, Kv, VERIFY_LABEL, VerifyBadge } from './parts';
+import { RefineButton, RefineRuns } from './recovery';
+import { CarveReport } from './carving';
 import './images.css';
 
 export const imageKey = (cid: string, evidenceId: number) => ['case', cid, 'evimage', evidenceId] as const;
@@ -212,8 +214,10 @@ export function ImageEvidenceCard({ cid, evidence, canVerify = true }: {
   if (!q.data) return null;
   return (
     <Card title={<>Disk image · #{evidence.id} {evidence.label}</>} subtitle="Acquisition details, stored and re-computed hashes, volumes and segment files"
-      action={<Badge tone="lavender" size="sm" variant="soft" icon={<HardDrive size={11} />}>{q.data.format.toUpperCase()}</Badge>}>
+      action={<span className="img-rowbadges">{canVerify && <RefineButton cid={cid} evidenceId={evidence.id} />}<Badge tone="lavender" size="sm" variant="soft" icon={<HardDrive size={11} />}>{q.data.format.toUpperCase()}</Badge></span>}>
       <ImageEvidenceInfo cid={cid} evidenceId={evidence.id} variant="full" canVerify={canVerify} hint={hint} />
+      <RefineRuns cid={cid} evidenceId={evidence.id} />
+      <CarveReport cid={cid} evidenceId={evidence.id} canRun={canVerify} />
     </Card>
   );
 }

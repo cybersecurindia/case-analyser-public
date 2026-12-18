@@ -1,0 +1,65 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test9/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-09-fat-volume-label
+title: 'DFTT #9 FAT Volume Label Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test9/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test9/index.html
+  retrieved: '2026-12-18'
+  sha256: fea9d8fc1a5fc6975cf6a42b4a2ac9cee0c67a75210f988a3e61675d8ec55522   # of the HTML page as retrieved
+description: 'FAT file system modified with a hex editor: boot-sector label LABEL1, a root directory entry LABEL2 and a dir1 entry FILE2.DLL both with the volume-label attribute and allocated clusters (one random data containing ''over here'', the other a JPEG).'
+limitations: 'The page does not say which of the two volume-label entries holds the JPEG; the media-type observation is informational.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/9-fat-label.zip?download
+    file: 9-fat-label.zip
+    sha256: 9d0c9073028506f06d7cadc2d38a933327436a06a92b2ef48a54915b2304aad3   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 9-fat-label.dd
+    size: 10321920
+    published: {md5: aa834dca822918de45792f4e115516b9}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: ca312b0582c78e1b379eca318aa7a9d7fc4a809bfcfd25be093f5298e72a81ab
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: L01
+    type: any_file
+    title: 'Volume-label entry LABEL2: content recovered with the published MD5'
+    requirement: file system anomalies
+    md5: 8071eeaa52cd372a9bbb093e348e605c
+    source: 'dataset page, Environment section (LABEL2 MD5)'
+  - id: L02
+    type: any_file
+    title: 'Volume-label entry dir1/FILE2.DLL: content recovered with the published MD5'
+    requirement: file system anomalies
+    md5: 8aeca328aa6fbb7d2ec01f8c2f3e4bbd
+    source: 'dataset page, Environment section (FILE2.DLL MD5)'
+  - id: L03
+    type: any_file
+    title: 'One of the label entries is a JPEG (media type detected by signature)'
+    requirement: signature identification
+    md5: 8aeca328aa6fbb7d2ec01f8c2f3e4bbd
+    expect_mime: image/jpeg
+    expectation: informational
+    notes: 'page says one entry is a JPEG without saying which; results form question 6 asks about dir1/FILE2.DLL'
+    source: 'dataset page, Environment section; results form question 6'
+  - id: K01
+    type: keyword
+    title: 'Keyword over here'
+    requirement: keyword search
+    term: 'over here'
+    case_sensitive: false
+    expect_found: true
+    published_location: 'clusters allocated to one of the volume-label directory entries'
+    source: 'dataset page, Environment section (string in the clusters of a volume-label entry); results form question 5'
+  - id: M01
+    type: manual
+    title: 'Volume label shown and anomalies flagged'
+    look_at: 'Evidence / volume details: which volume label is shown (boot sector LABEL1, directory entry LABEL2)? Does the tool flag that the volume-label entries have clusters allocated or that there are several of them?'
+    source: 'dataset page, Environment section; results form questions 1-2'

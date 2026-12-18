@@ -84,6 +84,24 @@ def process_defaults(request: Request):
             "platform": os.name}
 
 
+@router.get("/process/mobile-decoders")
+def mobile_decoders():
+    """Mobile app decoders available for selective decoding (ingest option ``mobile_apps``; None = all)."""
+    from analyser.extract.parsers.mobile import decoders
+    try:
+        ds = decoders()
+    except Exception as e:  # noqa: BLE001 - a broken decoder module must not break the wizard
+        return {"decoders": [], "error": f"{type(e).__name__}: {e}"}
+    by: dict = {}
+    for d in ds:            # one entry per app name (an app can have SQLite + file decoders)
+        e = by.setdefault(d["name"], {"name": d["name"], "platforms": [], "kinds": []})
+        if d.get("platform") and d["platform"] not in e["platforms"]:
+            e["platforms"].append(d["platform"])
+        if d.get("kind") and d["kind"] not in e["kinds"]:
+            e["kinds"].append(d["kind"])
+    return {"decoders": [by[k] for k in sorted(by, key=lambda n: (by[n]["platforms"][:1], n.lower()))]}
+
+
 # ========================================================================= scan
 class ScanIn(BaseModel):
     path: str
@@ -856,7 +874,13 @@ def build_processing_report(case, cid: str, st_payload: dict, actor: str | None)
                                          "thumbnails" if o.get("thumbnails") else "") if x) or "—"
         a(f"<tr><td>{_e(ev['label'])}</td><td>{'self-contained (copied)' if o.get('store_natives') else 'index only'}</td>"
           f"<td>{_e(cont)}</td><td>{ocr}</td><td>{_e(content)}</td><td>{_e(o.get('workers') or 'auto')}</td></tr>")
-    a("</table><p class='sub'>MD5, SHA-1 and SHA-256 are computed for every file and every nested item. "
+    a("</table>")
+    from analyser.ingest.options import decoders_limited_text
+    for ev in st_payload["evidence"]:
+        lim = decoders_limited_text(ev.get("options") or {})
+        if lim:
+            a(f"<p class='sub'>{_e(ev['label'])}: {_e(lim)} (other apps' files were indexed but not decoded).</p>")
+    a("<p class='sub'>MD5, SHA-1 and SHA-256 are computed for every file and every nested item. "
       "Exact duplicates are identified case-wide by SHA-256.</p>")
 
     a("<h2>Items by category</h2><table><tr><th>Category</th><th>Group</th><th class='num'>Items</th>"

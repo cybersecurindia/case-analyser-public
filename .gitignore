@@ -17,3 +17,6 @@ dist/
 analyser/core/_build_info.json
 # validation reports written by tools/validate.py
 validation/reports/
+
+# Downloaded ML models (speech-to-text, translation) - fetched on demand, never committed
+tools/models/

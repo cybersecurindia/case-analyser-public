@@ -83,6 +83,8 @@ export interface ImageOptions {
   bitlocker_keys: string[];
   /** volume ids to process (absent = all) */
   volumes?: string[];
+  /** profile full_carve: carving options (features/images/carving.tsx, analyser/features/carving.py) */
+  carve_options?: import('./carving').CarveOptions;
 }
 
 export const IMAGE_FILTER = 'Disk images (*.E01;*.Ex01;*.S01;*.dd;*.raw;*.img;*.001;*.vmdk;*.vhd;*.vhdx;*.qcow2)';

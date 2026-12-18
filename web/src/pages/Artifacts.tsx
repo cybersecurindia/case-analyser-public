@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { XlsxButton } from '../features/exports';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -104,13 +105,14 @@ export default function Artifacts() {
   const cid = useCaseId();
   const [params, setParams] = useSearchParams();
   const type = params.get('type') || '';
+  const locator = params.get('locator') || '';   // locator prefix (Devices & apps -> records of one app)
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Artifact | null>(null);
   const ctx = useContextMenu();
   const nav = useNavigate();
-  useEffect(() => { setPage(1); }, [type, dq]);
+  useEffect(() => { setPage(1); }, [type, dq, locator]);
   const rowMenu = (e: React.MouseEvent, a: Artifact) => {
     setOpen(a);
     const conv = conversationHref(cid, a);
@@ -123,8 +125,8 @@ export default function Artifacts() {
     ]);
   };
   const { data, isLoading } = useQuery({
-    queryKey: qk.sub(cid, 'artifacts', type, dq, page),
-    queryFn: () => api.artifacts(cid, { type: type || undefined, q: dq || undefined, page, page_size: PAGE, sort: 'ts', dir: 'desc' }),
+    queryKey: qk.sub(cid, 'artifacts', type, dq, page, locator),
+    queryFn: () => api.artifacts(cid, { type: type || undefined, q: dq || undefined, locator: locator || undefined, page, page_size: PAGE, sort: 'ts', dir: 'desc' }),
     placeholderData: (p) => p,
   });
   const all = (data?.types || []).reduce((s, t) => s + t.count, 0);
@@ -140,7 +142,7 @@ export default function Artifacts() {
       <div className="ax-page__body ax-page__body--three" style={{ ['--ax-right' as string]: '440px' }}>
         <aside className="ax-side" aria-label="Artifact types">
           <div className="ax-side__scroll">
-            <NavTree aria-label="Artifact types" value={type || 'all'} onSelect={(id) => { setParams(id === 'all' ? {} : { type: id }); setOpen(null); }}
+            <NavTree aria-label="Artifact types" value={type || 'all'} onSelect={(id) => { setParams({ ...(id === 'all' ? {} : { type: id }), ...(locator ? { locator } : {}) }); setOpen(null); }}
               sections={[
                 { id: 'all', items: [{ id: 'all', label: 'All artifacts', icon: <Box />, count: fmtNum(all) }] },
                 { id: 'types', label: 'Types', items: (data?.types || []).map((t) => ({ id: t.value, label: TYPE_LABEL[t.value] ?? t.label ?? t.value, icon: TYPE_ICON[t.value] ?? <Globe />, count: fmtNum(t.count) })) },
@@ -151,6 +153,13 @@ export default function Artifacts() {
           <div className="ax-listhead">
             <SearchField variant="soft" size="sm" placeholder="Search titles and record fields…" label="Search artifacts" value={q} onChange={setQ} />
             <span className="ax-resbar__meta ui-tnum"><b>{fmtNum(total)}</b> records</span>
+            {locator ? (
+              <span className="ax-resbar__meta" data-testid="locator-filter">
+                <Badge size="sm" variant="soft" tone="lavender" title="Only records whose locator starts with this prefix (one app of a mobile extraction)">App <span className="ui-mono">{locator}</span></Badge>
+                <Button size="sm" variant="ghost" onClick={() => { setParams(type ? { type } : {}); setOpen(null); }}>Clear</Button>
+              </span>
+            ) : null}
+            {locator ? null : <span className="ax-resbar__tools"><XlsxButton cid={cid} kind="artifacts" params={{ type: type ? [type] : undefined, q: dq || undefined }} title="All records of the current type / search to Excel — one sheet per artifact type, with source path and SHA-256" /></span>}
           </div>
           <div className="ax-scroll">
             {isLoading ? <SkeletonGroup className="ax-listskel">{Array.from({ length: 8 }, (_, i) => <div key={i} className="ax-skelrow"><Skeleton variant="rect" width={30} height={30} /><div className="ax-skelrow__lines"><Skeleton width="55%" /><Skeleton width="30%" /></div></div>)}</SkeletonGroup>

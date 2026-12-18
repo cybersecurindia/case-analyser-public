@@ -1,0 +1,135 @@
+{
+ "id": "sqlite_header",
+ "name": "SQLite database header",
+ "category": "Databases",
+ "version": 1,
+ "description": "First 100 bytes of an SQLite 3 database file.",
+ "endian": "big",
+ "max_size": 100,
+ "fields": [
+  {
+   "name": "Header string",
+   "type": "ascii",
+   "size": 16,
+   "expect": "SQLite format 3"
+  },
+  {
+   "name": "Page size",
+   "type": "u16",
+   "unit": "bytes",
+   "note": "1 = 65536"
+  },
+  {
+   "name": "Write version",
+   "type": "u8",
+   "enum": {
+    "1": "legacy (rollback journal)",
+    "2": "WAL"
+   }
+  },
+  {
+   "name": "Read version",
+   "type": "u8",
+   "enum": {
+    "1": "legacy (rollback journal)",
+    "2": "WAL"
+   }
+  },
+  {
+   "name": "Reserved bytes per page",
+   "type": "u8"
+  },
+  {
+   "name": "Max embedded payload fraction",
+   "type": "u8",
+   "expect": 64
+  },
+  {
+   "name": "Min embedded payload fraction",
+   "type": "u8",
+   "expect": 32
+  },
+  {
+   "name": "Leaf payload fraction",
+   "type": "u8",
+   "expect": 32
+  },
+  {
+   "name": "File change counter",
+   "type": "u32"
+  },
+  {
+   "name": "Database size",
+   "type": "u32",
+   "unit": "pages"
+  },
+  {
+   "name": "First freelist trunk page",
+   "type": "u32",
+   "note": "deleted records may survive in freelist pages"
+  },
+  {
+   "name": "Freelist page count",
+   "type": "u32"
+  },
+  {
+   "name": "Schema cookie",
+   "type": "u32"
+  },
+  {
+   "name": "Schema format",
+   "type": "u32",
+   "enum": {
+    "1": "1",
+    "2": "2",
+    "3": "3",
+    "4": "4"
+   }
+  },
+  {
+   "name": "Default page cache size",
+   "type": "u32"
+  },
+  {
+   "name": "Largest root b-tree page (auto-vacuum)",
+   "type": "u32",
+   "note": "non-zero = auto-vacuum on (fewer deleted remnants)"
+  },
+  {
+   "name": "Text encoding",
+   "type": "u32",
+   "enum": {
+    "1": "UTF-8",
+    "2": "UTF-16le",
+    "3": "UTF-16be"
+   }
+  },
+  {
+   "name": "User version",
+   "type": "u32"
+  },
+  {
+   "name": "Incremental vacuum",
+   "type": "u32"
+  },
+  {
+   "name": "Application id",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Reserved",
+   "type": "bytes",
+   "size": 20
+  },
+  {
+   "name": "Version-valid-for",
+   "type": "u32"
+  },
+  {
+   "name": "SQLite version number",
+   "type": "u32"
+  }
+ ],
+ "applies_at": "byte 0 of an SQLite file"
+}

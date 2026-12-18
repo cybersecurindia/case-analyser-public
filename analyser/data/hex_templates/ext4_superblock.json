@@ -1,0 +1,286 @@
+{
+ "id": "ext4_superblock",
+ "name": "ext2/3/4 superblock",
+ "category": "File systems",
+ "version": 1,
+ "description": "ext superblock (apply at byte 1024 of the volume).",
+ "endian": "little",
+ "max_size": 1024,
+ "fields": [
+  {
+   "name": "Inodes count",
+   "type": "u32"
+  },
+  {
+   "name": "Blocks count (low)",
+   "type": "u32"
+  },
+  {
+   "name": "Reserved blocks (low)",
+   "type": "u32"
+  },
+  {
+   "name": "Free blocks (low)",
+   "type": "u32"
+  },
+  {
+   "name": "Free inodes",
+   "type": "u32"
+  },
+  {
+   "name": "First data block",
+   "type": "u32"
+  },
+  {
+   "name": "Log block size",
+   "type": "u32",
+   "note": "block size = 1024 << n"
+  },
+  {
+   "name": "Log cluster size",
+   "type": "u32"
+  },
+  {
+   "name": "Blocks per group",
+   "type": "u32"
+  },
+  {
+   "name": "Clusters per group",
+   "type": "u32"
+  },
+  {
+   "name": "Inodes per group",
+   "type": "u32"
+  },
+  {
+   "name": "Last mount time",
+   "type": "unix32"
+  },
+  {
+   "name": "Last write time",
+   "type": "unix32"
+  },
+  {
+   "name": "Mount count",
+   "type": "u16"
+  },
+  {
+   "name": "Max mount count",
+   "type": "i16"
+  },
+  {
+   "name": "Magic",
+   "type": "u16",
+   "expect": 61267,
+   "hex": true
+  },
+  {
+   "name": "State",
+   "type": "u16",
+   "flags": {
+    "0x1": "cleanly unmounted",
+    "0x2": "errors detected",
+    "0x4": "orphans being recovered"
+   }
+  },
+  {
+   "name": "Errors behaviour",
+   "type": "u16",
+   "enum": {
+    "1": "continue",
+    "2": "remount read-only",
+    "3": "panic"
+   }
+  },
+  {
+   "name": "Minor revision",
+   "type": "u16"
+  },
+  {
+   "name": "Last check time",
+   "type": "unix32"
+  },
+  {
+   "name": "Check interval",
+   "type": "u32",
+   "unit": "s"
+  },
+  {
+   "name": "Creator OS",
+   "type": "u32",
+   "enum": {
+    "0": "Linux",
+    "1": "Hurd",
+    "2": "Masix",
+    "3": "FreeBSD",
+    "4": "Lites"
+   }
+  },
+  {
+   "name": "Revision level",
+   "type": "u32"
+  },
+  {
+   "name": "Default reserved uid",
+   "type": "u16"
+  },
+  {
+   "name": "Default reserved gid",
+   "type": "u16"
+  },
+  {
+   "name": "First non-reserved inode",
+   "type": "u32"
+  },
+  {
+   "name": "Inode size",
+   "type": "u16",
+   "unit": "bytes"
+  },
+  {
+   "name": "Block group of this superblock",
+   "type": "u16"
+  },
+  {
+   "name": "Compatible features",
+   "type": "u32",
+   "flags": {
+    "0x1": "dir_prealloc",
+    "0x2": "imagic_inodes",
+    "0x4": "has_journal",
+    "0x8": "ext_attr",
+    "0x10": "resize_inode",
+    "0x20": "dir_index",
+    "0x200": "sparse_super2"
+   }
+  },
+  {
+   "name": "Incompatible features",
+   "type": "u32",
+   "flags": {
+    "0x1": "compression",
+    "0x2": "filetype",
+    "0x4": "needs_recovery (journal)",
+    "0x8": "journal_dev",
+    "0x10": "meta_bg",
+    "0x40": "extents",
+    "0x80": "64bit",
+    "0x100": "mmp",
+    "0x200": "flex_bg",
+    "0x400": "ea_inode",
+    "0x1000": "dirdata",
+    "0x2000": "csum_seed",
+    "0x4000": "largedir",
+    "0x8000": "inline_data",
+    "0x10000": "encrypt",
+    "0x20000": "casefold"
+   }
+  },
+  {
+   "name": "Read-only compatible features",
+   "type": "u32",
+   "flags": {
+    "0x1": "sparse_super",
+    "0x2": "large_file",
+    "0x8": "huge_file",
+    "0x10": "gdt_csum",
+    "0x20": "dir_nlink",
+    "0x40": "extra_isize",
+    "0x100": "quota",
+    "0x200": "bigalloc",
+    "0x400": "metadata_csum",
+    "0x1000": "readonly",
+    "0x2000": "project",
+    "0x8000": "verity"
+   }
+  },
+  {
+   "name": "File system UUID",
+   "type": "uuid"
+  },
+  {
+   "name": "Volume name",
+   "type": "ascii",
+   "size": 16
+  },
+  {
+   "name": "Last mounted on",
+   "type": "ascii",
+   "size": 64
+  },
+  {
+   "name": "Algorithm usage bitmap",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Journal UUID",
+   "type": "uuid",
+   "offset": 208
+  },
+  {
+   "name": "Journal inode",
+   "type": "u32"
+  },
+  {
+   "name": "Journal device",
+   "type": "u32"
+  },
+  {
+   "name": "Last orphan inode",
+   "type": "u32",
+   "note": "head of the orphan-inode list (files deleted while open)"
+  },
+  {
+   "name": "Group descriptor size",
+   "type": "u16",
+   "offset": 254,
+   "unit": "bytes"
+  },
+  {
+   "name": "Default mount options",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "First meta block group",
+   "type": "u32"
+  },
+  {
+   "name": "File system created",
+   "type": "unix32"
+  },
+  {
+   "name": "Blocks count (high)",
+   "type": "u32",
+   "offset": 336
+  },
+  {
+   "name": "KiB written (lifetime)",
+   "type": "u64",
+   "offset": 376,
+   "unit": "KiB"
+  },
+  {
+   "name": "Error count",
+   "type": "u32",
+   "offset": 404
+  },
+  {
+   "name": "First error time",
+   "type": "unix32"
+  },
+  {
+   "name": "Last error time",
+   "type": "unix32",
+   "offset": 448
+  },
+  {
+   "name": "Checksum",
+   "type": "u32",
+   "offset": 1020,
+   "hex": true
+  }
+ ],
+ "applies_at": "byte 1024 of an ext volume"
+}

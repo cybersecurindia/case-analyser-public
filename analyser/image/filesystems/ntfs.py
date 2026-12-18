@@ -11,7 +11,7 @@ from typing import BinaryIO, Iterator
 from .._io import LibyalFileObject, ReaderIO
 from ..errors import CorruptImageError, ImageReadError, UnsupportedImageError
 from ..volumes import filetime
-from . import ORPHAN_DIR, FileEntry, FileSystem, empty_times, free_runs, merge_runs
+from . import ORPHAN_DIR, FileEntry, FileSystem, empty_times, extent_slack, free_runs, merge_runs
 
 ROOT = 5
 _REF_MASK = (1 << 48) - 1
@@ -337,6 +337,39 @@ class NtfsFileSystem(FileSystem):
                                          f"{':' + stream if stream else ''} on volume {vol.id}: {ex}",
                                          path=vol.image.path, offset=off, length=n, where=f"mft:{mft}") from ex
         return ReaderIO(read_at, size, name=f"mft:{mft}{':' + stream if stream else ''}")
+
+    # ------------------------------------------------------------------ slack (carving engine)
+    def _split(self, fe: FileEntry):
+        """(data runs, slack runs) of a non-resident, uncompressed, unencrypted default data stream."""
+        key = fe._key
+        if "mft" not in key or (fe.attributes or 0) & (0x800 | 0x4000) or fe.resident:
+            return [], []
+        with self.lock:
+            e = self._entry(key)
+            if not e.has_default_data_stream():
+                return [], []
+            n = e.number_of_extents
+            if not n:
+                return [], []
+            ext = [e.get_extent(i) for i in range(n)]
+            size = e.get_size()
+        if any(f & 0x2 for _o, _l, f in ext):     # compressed runs: on-disk layout is not the logical layout
+            return [], []
+        return extent_slack(ext, size)
+
+    def entry_slack(self, fe: FileEntry) -> list[tuple[int, int]]:
+        return self._split(fe)[1]
+
+    def file_data_runs(self, cancel=None) -> Iterator[tuple[int, int]]:
+        for i, fe in enumerate(self.walk(include_deleted=False)):
+            if cancel is not None and i % 1024 == 0 and cancel():
+                return
+            if fe.is_dir or fe.virtual or not fe.size:
+                continue
+            try:
+                yield from self._split(fe)[0]
+            except Exception:  # noqa: BLE001
+                continue
 
     # ------------------------------------------------------------------ unallocated
     def unallocated_ranges(self) -> Iterator[tuple[int, int]]:

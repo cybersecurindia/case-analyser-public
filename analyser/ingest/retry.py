@@ -458,6 +458,7 @@ class RetryIngestor(Ingestor):
                 self.pending_inline += len(data)
             new_jobs.append(self._new_task(kid, name, vpath, depth, path=tmp, data=data, top_id=meta["top"],
                                            fam_ctx=child_ctx, tmp=tmp))
+        self._link_sidecars(new_jobs)     # SQLite -wal / -journal siblings (analyser/extract/sqlite_sidecars.py)
         self.pending.extendleft(reversed(new_jobs))
         self.total += len(new_jobs)
 

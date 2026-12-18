@@ -1,0 +1,283 @@
+{
+ "schema": "case-template/1",
+ "id": "data-theft-insider",
+ "name": "Data theft / insider",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Exfiltration by employees or insiders: USB, cloud, personal e-mail, archives, anti-forensics, timing vs HR events.",
+ "law": [
+  "IT Act 2000 s.43, s.66, s.72",
+  "BNS 2023 s.316 (criminal breach of trust; IPC 406-408)",
+  "Copyright Act 1957 where applicable"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "exfil",
+   "name": "Exfiltration talk",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "forward to my gmail",
+    "send to my personal",
+    "my personal email",
+    "upload to my drive",
+    "download the whole database",
+    "export all customers",
+    "full client list",
+    "source code zip",
+    "take the data",
+    "data le lo",
+    "before my last day"
+   ],
+   "note": ""
+  },
+  {
+   "id": "job-change",
+   "name": "Job change / competitor",
+   "strength": "context",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "offer letter",
+    "resignation letter",
+    "notice period",
+    "joining date",
+    "competitor",
+    "new company",
+    "counter offer"
+   ],
+   "note": "Timing context, not wrongdoing: compare with exfiltration dates."
+  },
+  {
+   "id": "confidential",
+   "name": "Confidentiality markers & copying (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "confidential",
+    "strictly confidential",
+    "internal use only",
+    "do not distribute",
+    "trade secret",
+    "non-disclosure",
+    "nda",
+    "proprietary",
+    "customer database",
+    "client database",
+    "copy to pendrive",
+    "copy to pen drive",
+    "copy to usb",
+    "copy kar lo",
+    "pendrive mein daal"
+   ],
+   "note": ""
+  },
+  {
+   "id": "anti-forensics",
+   "name": "Anti-forensics tools",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "ccleaner",
+    "bleachbit",
+    "eraser portable",
+    "sdelete",
+    "cipher /w",
+    "file shredder",
+    "wipe free space"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "file-transfer",
+   "name": "File-transfer / paste site",
+   "regex": "\\b(?:wetransfer\\.com|we\\.tl|mega\\.nz|gofile\\.io|transfer\\.sh|pastebin\\.com|anonfiles?\\.\\w{2,4}|file\\.io)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Bulk file transfer and paste services."
+  },
+  {
+   "id": "sensitive-file",
+   "name": "Sensitive data file name",
+   "regex": "\\b[\\w-]{0,40}(?:customer|client|salary|payroll|password|credential|source|confidential|database|dump|leads)[\\w-]{0,40}\\.(?:xlsx?|csv|sql|bak|zip|7z|rar|db|json)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "File names suggesting bulk sensitive data."
+  }
+ ],
+ "entity_types": [
+  "email",
+  "url",
+  "ip",
+  "domain"
+ ],
+ "artifact_categories": [
+  "Email",
+  "Web History",
+  "Log",
+  "Archive",
+  "Data File",
+  "Executable",
+  "Spreadsheet",
+  "Database"
+ ],
+ "processing": {
+  "ocr": false,
+  "ocr_images": false,
+  "extract_entities": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Disk images: include system files where possible (USB history, LNK, jump lists, shellbags, event logs).",
+  "Consider Volume Shadow Copies for earlier states of deleted files."
+ ],
+ "rules": [
+  {
+   "name": "Exfiltration talk → finding folder 'Exfiltration channels'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "exfil",
+     "patterns:sensitive-file"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Exfiltration channels",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Anti-forensics → tag 'Anti-forensics'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "anti-forensics"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Anti-forensics"
+   }
+  },
+  {
+   "name": "File-transfer sites → tag 'Cloud / transfer sites'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:file-transfer"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Cloud / transfer sites"
+   }
+  },
+  {
+   "name": "Job change → tag 'HR timeline'",
+   "enabled": false,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "job-change"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "HR timeline"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert",
+   "custom"
+  ],
+  "guidance": "Ask the data owner for hashes of the protected files and import them as an 'alert' set: every copy is then found automatically."
+ },
+ "report_sections": [
+  {
+   "name": "Protected data & ownership",
+   "description": "What data is protected, who owns it, how it was identified (hashes, names)."
+  },
+  {
+   "name": "Access to protected data",
+   "description": "Who opened which files and when."
+  },
+  {
+   "name": "Exfiltration channels",
+   "description": "USB devices, cloud uploads, personal e-mail, printing."
+  },
+  {
+   "name": "Timeline vs HR events",
+   "description": "Resignation, offer letter, last working day."
+  },
+  {
+   "name": "Anti-forensics",
+   "description": "Wiping, history clearing, file deletion."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "data",
+   "question": "What exactly is the protected data, and do we have its hashes or names from the owner?",
+   "hint": ""
+  },
+  {
+   "id": "usb",
+   "question": "Which USB devices were connected (serial, first / last time) and which files were opened from them?",
+   "hint": "Windows artifacts: USB, LNK, jump lists, shellbags."
+  },
+  {
+   "id": "cloud",
+   "question": "Were files uploaded to cloud / transfer sites or sent to personal e-mail?",
+   "hint": ""
+  },
+  {
+   "id": "archives",
+   "question": "Were archives created shortly before leaving (names, sizes, contents)?",
+   "hint": ""
+  },
+  {
+   "id": "timeline",
+   "question": "How does the activity line up with resignation / offer / last working day?",
+   "hint": ""
+  },
+  {
+   "id": "antifor",
+   "question": "Were wiping or history-clearing tools used — when?",
+   "hint": ""
+  },
+  {
+   "id": "recipient",
+   "question": "Did the data reach a competitor or third party?",
+   "hint": ""
+  },
+  {
+   "id": "authorised",
+   "question": "Was the user authorised to access / copy the data (policy, role)?",
+   "hint": ""
+  }
+ ]
+}

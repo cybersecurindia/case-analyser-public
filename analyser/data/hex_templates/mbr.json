@@ -1,0 +1,99 @@
+{
+ "id": "mbr",
+ "name": "MBR (master boot record)",
+ "category": "Partitions",
+ "version": 1,
+ "description": "Sector 0 of a disk: boot code, disk signature, 4 primary partition entries, 55 AA signature.",
+ "endian": "little",
+ "max_size": 512,
+ "fields": [
+  {
+   "name": "Boot code",
+   "type": "bytes",
+   "size": 440
+  },
+  {
+   "name": "Disk signature",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Reserved",
+   "type": "u16",
+   "hex": true
+  },
+  {
+   "name": "Partition entry",
+   "group": {
+    "count": 4,
+    "stride": 16,
+    "fields": [
+     {
+      "name": "Status",
+      "type": "u8",
+      "enum": {
+       "0x00": "inactive",
+       "0x80": "active (bootable)"
+      }
+     },
+     {
+      "name": "First sector (CHS)",
+      "type": "chs"
+     },
+     {
+      "name": "Partition type",
+      "type": "u8",
+      "enum": {
+       "0x00": "empty",
+       "0x01": "FAT12",
+       "0x04": "FAT16 <32M",
+       "0x05": "Extended",
+       "0x06": "FAT16",
+       "0x07": "NTFS / exFAT / HPFS",
+       "0x0b": "FAT32 (CHS)",
+       "0x0c": "FAT32 (LBA)",
+       "0x0e": "FAT16 (LBA)",
+       "0x0f": "Extended (LBA)",
+       "0x17": "Hidden NTFS",
+       "0x1b": "Hidden FAT32",
+       "0x27": "Windows recovery",
+       "0x42": "Windows dynamic (LDM)",
+       "0x82": "Linux swap",
+       "0x83": "Linux",
+       "0x85": "Linux extended",
+       "0x8e": "Linux LVM",
+       "0xa5": "FreeBSD",
+       "0xaf": "Apple HFS/HFS+",
+       "0xee": "GPT protective",
+       "0xef": "EFI system",
+       "0xfd": "Linux RAID"
+      },
+      "hex": true
+     },
+     {
+      "name": "Last sector (CHS)",
+      "type": "chs"
+     },
+     {
+      "name": "First LBA",
+      "type": "u32",
+      "unit": "sectors"
+     },
+     {
+      "name": "Sector count",
+      "type": "u32",
+      "unit": "sectors"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Boot signature",
+   "type": "u16",
+   "offset": 510,
+   "expect": 43605,
+   "hex": true
+  }
+ ],
+ "applies_at": "sector 0 of the disk (or of an extended partition's EBR)"
+}

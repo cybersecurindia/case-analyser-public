@@ -1,0 +1,151 @@
+{
+ "id": "apfs_nx_superblock",
+ "name": "APFS container superblock (NXSB)",
+ "category": "File systems",
+ "version": 1,
+ "description": "APFS object header + container superblock (block 0 / checkpoint descriptor area).",
+ "endian": "little",
+ "max_size": 4096,
+ "fields": [
+  {
+   "name": "Checksum (Fletcher-64)",
+   "type": "u64",
+   "hex": true
+  },
+  {
+   "name": "Object id",
+   "type": "u64"
+  },
+  {
+   "name": "Transaction id (xid)",
+   "type": "u64"
+  },
+  {
+   "name": "Object type",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Object subtype",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Magic",
+   "type": "ascii",
+   "size": 4,
+   "expect": "NXSB"
+  },
+  {
+   "name": "Block size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Block count",
+   "type": "u64"
+  },
+  {
+   "name": "Features",
+   "type": "u64",
+   "hex": true
+  },
+  {
+   "name": "Read-only compatible features",
+   "type": "u64",
+   "hex": true
+  },
+  {
+   "name": "Incompatible features",
+   "type": "u64",
+   "hex": true
+  },
+  {
+   "name": "Container UUID",
+   "type": "uuid"
+  },
+  {
+   "name": "Next object id",
+   "type": "u64"
+  },
+  {
+   "name": "Next transaction id",
+   "type": "u64"
+  },
+  {
+   "name": "Checkpoint descriptor blocks",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Checkpoint data blocks",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Checkpoint descriptor base",
+   "type": "u64"
+  },
+  {
+   "name": "Checkpoint data base",
+   "type": "u64"
+  },
+  {
+   "name": "Checkpoint descriptor next",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint data next",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint descriptor index",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint descriptor length",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint data index",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint data length",
+   "type": "u32"
+  },
+  {
+   "name": "Space manager oid",
+   "type": "u64"
+  },
+  {
+   "name": "Object map oid",
+   "type": "u64"
+  },
+  {
+   "name": "Reaper oid",
+   "type": "u64"
+  },
+  {
+   "name": "Test type",
+   "type": "u32"
+  },
+  {
+   "name": "Max file systems",
+   "type": "u32"
+  },
+  {
+   "name": "Volume",
+   "group": {
+    "count": 4,
+    "stride": 8,
+    "fields": [
+     {
+      "name": "Volume superblock oid",
+      "type": "u64"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -46,7 +46,8 @@ FORMATS = ("html", "pdf", "docx")
 INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence": True, "methodology": True,
                     "findings": True, "linked_data": True, "excerpts": True, "thumbnails": True,
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
-                    "exceptions": True}
+                    "exceptions": True, "chronology": False, "qa_review": None, "diary": False,
+                    "tar": False}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -106,6 +107,8 @@ def normalise_settings(body: dict | None) -> dict:
                     raise SettingsError(f"Invalid keyword list id: {v!r}")
         elif k == "notes":
             inc[k] = str(v).strip() if v not in (None, "") and str(v).strip() else None
+        elif k == "qa_review":
+            inc[k] = None if v is None else bool(v)     # None = automatic (included when a QA review exists)
         else:
             inc[k] = bool(v)
     formats = body.get("formats")
@@ -1508,6 +1511,35 @@ class _Builder:
         readable = self.layout == "readable"
         return X.summary_blocks(data, full_list=not readable, list_cap=X.ANNEX_MAX_ROWS, compact=readable)
 
+    def chronology_annex(self):
+        """Annex "Fact chronology" (analyser/features/chronology.py; include option ``chronology``)."""
+        from analyser.features.chronology import report_section
+        return report_section(self.con, self.settings)
+
+    def qa_review_annex(self):
+        """Annex "Peer review (quality assurance)" (analyser/features/qa_review.py; include option ``qa_review``:
+        None = automatic, included when the case has a QA review)."""
+        from analyser.features.qa_review import report_section
+        return report_section(self.con, self.settings)
+
+    def diary_annex(self):
+        """Annex "Examination record (case diary)" (analyser/features/diary.py; include option ``diary``)."""
+        from analyser.features.diary import report_section
+        return report_section(self.con, self.settings)
+
+    def _qa_auto(self) -> bool:
+        v = self.inc.get("qa_review")
+        if v is not None:
+            return bool(v)
+        from analyser.features.qa_review import has_reviews
+        return has_reviews(self.con)
+
+    def tar_annex(self):
+        """Annex "Technology-assisted review" (analyser/features/tar.py; include option ``tar``; optional
+        settings['tar_project_ids'] limits the projects)."""
+        from analyser.features.tar import report_section as tar_section
+        return tar_section(self.con, self.settings)
+
     def file_index(self):
         ids = sorted(self.refs)
         self.load_items(ids)
@@ -1532,7 +1564,9 @@ class _Builder:
                     "evidence": "Evidence sources and manifest hashes", "processing": "Processing settings",
                     "search-terms": "Search term report", "hash-hits": "Hash-set matches",
                     "audit": "Audit summary", "file-index": "File index", "glossary": "Glossary",
-                    "exceptions": "Exceptions and reconciliation"}
+                    "exceptions": "Exceptions and reconciliation", "chronology": "Fact chronology",
+                    "qa-review": "Peer review (quality assurance)", "diary": "Examination record (case diary)",
+                    "tar": "Technology-assisted review"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1548,7 +1582,10 @@ class _Builder:
             ("search-terms", inc.get("search_terms") is not None), ("hash-hits", inc["hash_hits"]),
             ("audit", inc["audit_summary"]), ("file-index", True),
             ("glossary", bool(self.settings.get("include_glossary", True))),
-            ("exceptions", bool(inc.get("exceptions", True)))) if on]
+            ("exceptions", bool(inc.get("exceptions", True))),
+            ("chronology", bool(inc.get("chronology"))),
+            ("qa-review", self._qa_auto()), ("diary", bool(inc.get("diary"))),
+            ("tar", bool(inc.get("tar")))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
         self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
         return body, annex
@@ -1591,7 +1628,10 @@ class _Builder:
             "search-terms": lambda: self.str_appendix(inc["search_terms"], self.annex["search-terms"]),
             "hash-hits": lambda: self.hash_appendix(self.annex["hash-hits"]),
             "audit": self.audit_appendix, "file-index": self.file_index, "glossary": self.glossary,
-            "exceptions": self.exceptions_annex}
+            "exceptions": self.exceptions_annex,
+            "chronology": self.chronology_annex,
+            "qa-review": self.qa_review_annex, "diary": self.diary_annex,
+            "tar": self.tar_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

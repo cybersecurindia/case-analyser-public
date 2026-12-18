@@ -1,0 +1,27 @@
+/* Hex-viewer template panel */
+.hxt { border-bottom: 1px solid var(--line); padding: 8px calc(14px * var(--dz-s1)) 10px; display: flex; flex-direction: column; gap: 6px; }
+.hxt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hxt-lab { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.hxt-input { font: inherit; font-size: 12px; color: var(--ink-1); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; max-width: 280px; }
+.hxt-off { width: 110px; font-family: var(--font-mono); }
+.hxt-desc { font-size: 12px; color: var(--ink-2); }
+.hxt-sugg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.hxt-chip { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--fill); color: var(--ink-1); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.hxt-chip:hover { background: var(--lavender-soft); }
+.hxt-status { font-size: 12px; padding: 4px 8px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.hxt-status.is-ok { background: var(--lime-soft); color: var(--ink-1); }
+.hxt-status.is-warn { background: var(--orange-soft); color: var(--ink-1); }
+.hxt-notice { color: var(--ink-3); }
+.hxt-table { max-height: 320px; overflow: auto; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.hxt-row { display: grid; grid-template-columns: 92px 48px minmax(160px, 1.1fr) 2fr; gap: 8px; padding: 2px 8px; cursor: pointer; align-items: baseline; }
+.hxt-row:hover { background: var(--fill); }
+.hxt-row.is-sel { background: var(--lavender-soft); }
+.hxt-row.is-group { font-weight: 600; }
+.hxt-row.is-bad .hxt-val, .hxt-row.is-err .hxt-val { color: var(--red-text); }
+.hxt-head { position: sticky; top: 0; background: var(--surface); color: var(--ink-3); cursor: default; font-weight: 600; border-bottom: 1px solid var(--line); }
+.hxt-head:hover { background: var(--surface); }
+.hxt-mono, .hxt-val { font-family: var(--font-mono); font-size: 11.5px; }
+.hxt-val { display: inline-flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
+.hxt-err { font-size: 12px; color: var(--red-text); margin: 0; padding-left: 16px; }
+.hxt-json { width: 100%; font-family: var(--font-mono); font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--surface); color: var(--ink-1); box-sizing: border-box; }
+.hxt-hl { background: var(--lavender); color: var(--lavender-ink); border-radius: 2px; outline: 1px solid var(--lavender); }

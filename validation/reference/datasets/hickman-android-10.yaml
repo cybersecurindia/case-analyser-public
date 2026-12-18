@@ -1,0 +1,24 @@
+# Joshua Hickman's public Android 10 reference image - answer key NOT yet transcribed (hosts not reachable from
+# the development environment).
+id: hickman-android-10
+title: 'Android 10 public reference image (Joshua Hickman)'
+family: Public mobile reference images
+publisher: 'Joshua Hickman (thebinaryhick.blog), hosted on Digital Corpora'
+page: https://thebinaryhick.blog/public_images/   # also listed on digitalcorpora.org (cell phones)
+licence: 'Released publicly by the author for testing and research; check the terms on the hosting page (Digital Corpora) before use. Synthetic persona data created by the author - not real personal data. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'The image is published with documentation of the activity the author generated (apps used, messages sent, locations, times) - transcribe from that document.'
+description: 'Full file-system extraction of a test Android 10 phone populated by the author with app activity (messages, calls, browser, maps, social apps) and documentation of that activity.'
+limitations: 'Answer key not transcribed yet. Mobile decoding depends on app versions; record app versions from the documentation next to each check.'
+downloads: []
+images:
+  main:
+    file: '*.tar'                  # the extraction archive as distributed (confirm the name; .tar or .zip)
+    evidence_kind: folder          # processed as file evidence (mobile extraction), not as a disk image
+    published: {}
+checks:
+  - id: Q-DOC
+    type: manual
+    title: 'Activity in the author''s documentation is decoded'
+    look_at: 'For each documented item (SMS/chat message, call, browser visit, location) find it in the Examiner (Phone / Conversations / Locations views) and compare content and time. Replace with any_file / keyword checks for documented values as they are transcribed.'
+    source: 'author''s documentation published with the image'

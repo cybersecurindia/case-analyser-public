@@ -1,0 +1,74 @@
+{
+ "id": "ntfs_std_info",
+ "name": "NTFS $STANDARD_INFORMATION (content)",
+ "category": "File systems",
+ "version": 1,
+ "description": "Content of a $STANDARD_INFORMATION attribute (apply at the attribute's content offset).",
+ "endian": "little",
+ "max_size": 72,
+ "fields": [
+  {
+   "name": "Created",
+   "type": "filetime"
+  },
+  {
+   "name": "Modified",
+   "type": "filetime"
+  },
+  {
+   "name": "MFT entry modified",
+   "type": "filetime"
+  },
+  {
+   "name": "Accessed",
+   "type": "filetime"
+  },
+  {
+   "name": "DOS file attributes",
+   "type": "u32",
+   "flags": {
+    "0x1": "read-only",
+    "0x2": "hidden",
+    "0x4": "system",
+    "0x20": "archive",
+    "0x40": "device",
+    "0x80": "normal",
+    "0x100": "temporary",
+    "0x200": "sparse",
+    "0x400": "reparse point",
+    "0x800": "compressed",
+    "0x1000": "offline",
+    "0x2000": "not content indexed",
+    "0x4000": "encrypted"
+   }
+  },
+  {
+   "name": "Max versions",
+   "type": "u32"
+  },
+  {
+   "name": "Version number",
+   "type": "u32"
+  },
+  {
+   "name": "Class id",
+   "type": "u32"
+  },
+  {
+   "name": "Owner id",
+   "type": "u32"
+  },
+  {
+   "name": "Security id",
+   "type": "u32"
+  },
+  {
+   "name": "Quota charged",
+   "type": "u64"
+  },
+  {
+   "name": "Update sequence number (USN)",
+   "type": "u64"
+  }
+ ]
+}

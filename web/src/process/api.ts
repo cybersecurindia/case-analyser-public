@@ -179,6 +179,7 @@ export interface ProcStatus {
 
 export interface FolderCheck { path: string; exists: boolean; is_dir: boolean; created: boolean; writable: boolean }
 export interface IssuesPage { total: number; page: number; page_size: number; counts: Partial<Record<StatusKey, number>>; items: Issue[] }
+export interface MobileDecoder { name: string; platforms: string[]; kinds: string[] }
 export interface ReportFile { name: string; path: string; bytes: number; url: string }
 export type ExceptionFormat = 'pdf' | 'xlsx' | 'csv' | 'html';
 
@@ -186,6 +187,7 @@ export type ExceptionFormat = 'pdf' | 'xlsx' | 'csv' | 'html';
 export const papi = {
   system: () => req<SystemInfo>('GET', '/system'),
   defaults: () => req<Defaults>('GET', '/process/defaults'),
+  mobileDecoders: () => req<{ decoders: MobileDecoder[]; error?: string }>('GET', '/process/mobile-decoders'),
   scan: (path: string, max_seconds = 5, signal?: AbortSignal) => req<ScanResult>('POST', '/process/scan', { path, max_seconds }, signal),
   checkFolder: (path: string, create = false) => req<FolderCheck>('POST', '/process/check-folder', { path, create }),
   listCases: () => req<(CaseSummary & { path?: string; error?: string })[]>('GET', '/cases'),

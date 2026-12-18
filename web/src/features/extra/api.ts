@@ -248,7 +248,7 @@ export interface LocationRow {
   lat: number;
   lon: number;
   alt?: number | null;
-  source: 'exif' | 'video' | 'chat' | 'takeout' | 'other' | string;
+  source: 'exif' | 'video' | 'chat' | 'takeout' | 'mobile' | 'other' | string;
   basis?: string;
   locator?: string | null;
   device?: string | null;

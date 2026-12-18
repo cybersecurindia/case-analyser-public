@@ -106,6 +106,50 @@ def robust_strings(b: bytes, min_len: int = 4, limit: int = 2_000_000) -> str:
     return "\n".join(out)
 
 
+_U16_LATIN_RUN = re.compile(rb"(?:[\x20-\x7e\t\xa0-\xff]\x00){4,}")
+
+
+def all_strings(b: bytes, min_len: int = 4, limit: int = 2_000_000) -> str:
+    """Every printable ASCII run and UTF-16LE (Latin) run of >= min_len characters, in file order, NOT de-noised -
+    the equivalent of `strings -a` + `strings -el`, so a literal keyword present in an unidentified binary file is
+    always in the index (the way X-Ways / EnCase / FTK index unknown file types). Non-Latin UTF-16 runs (Indic,
+    CJK, Cyrillic) are added only when they pass the de-noiser, because their byte pattern also matches random
+    data. Output is capped at `limit` characters (deterministic: same bytes -> same text)."""
+    if not b:
+        return ""
+    found: list[tuple[int, str]] = []
+    for m in _ASCII_RUN.finditer(b):
+        if m.end() - m.start() >= min_len:
+            found.append((m.start(), m.group().decode("ascii")))
+    latin_spans = []
+    for m in _U16_LATIN_RUN.finditer(b):
+        s = m.group().decode("utf-16-le", "ignore")
+        if len(s) >= min_len:
+            found.append((m.start(), s))
+            latin_spans.append((m.start(), m.end()))
+    for m in _U16_RUN.finditer(b):
+        if any(a <= m.start() and m.end() <= z for a, z in latin_spans):
+            continue
+        s = m.group().decode("utf-16-le", "ignore")
+        s = "".join(ch for ch in s if ch.isprintable() or ch == "\t")
+        if s.isascii() or len(s) < min_len:
+            continue
+        t, k = _trim(s)
+        if t:
+            found.append((m.start() + 2 * k, t))
+    found.sort()
+    out, total = [], 0
+    for _pos, s in found:
+        s = re.sub(r"\s+", " ", s).strip()
+        if len(s) < min_len:
+            continue
+        if total + len(s) + 1 > limit:
+            break
+        out.append(s)
+        total += len(s) + 1
+    return "\n".join(out)
+
+
 def result(text: str = "", level: str = "full", note: str = "", meta: Optional[dict] = None, **kw) -> dict:
     m = dict(meta or {})
     m.setdefault("support_level", level)

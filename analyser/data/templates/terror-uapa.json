@@ -1,0 +1,364 @@
+{
+ "schema": "case-template/1",
+ "id": "terror-uapa",
+ "name": "Terrorism / UAPA (generic indicators)",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Neutral, generic operational indicators: weapons and explosives, operational security, funding, recce. No ideology terms.",
+ "law": [
+  "UAPA 1967 (s.15-20, s.38-40)",
+  "Explosive Substances Act 1908",
+  "Arms Act 1959"
+ ],
+ "sensitive": true,
+ "handling_note": "Deliberately generic: no religious, political or ethnic terms are included, to avoid profiling bias. Add case-specific organisation names, aliases and code words locally from the case file. Possession of material is not by itself proof of membership or intent.",
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "weapons-explosives",
+   "name": "Weapons & explosives",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "ied",
+    "detonator",
+    "detonators",
+    "improvised explosive",
+    "explosive material",
+    "ammonium nitrate",
+    "gelatin sticks",
+    "gelatine sticks",
+    "remote detonation",
+    "country made pistol",
+    "desi katta",
+    "live cartridges",
+    "baarood",
+    "बारूद",
+    "विस्फोटक",
+    "डेटोनेटर",
+    "हैंड ग्रेनेड"
+   ],
+   "note": ""
+  },
+  {
+   "id": "opsec",
+   "name": "Operational security & planning",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "burner phone",
+    "use a new sim",
+    "delete after reading",
+    "self-destructing messages",
+    "safe house",
+    "recce",
+    "sleeper cell",
+    "do not use your real name",
+    "switch off your phone before"
+   ],
+   "note": ""
+  },
+  {
+   "id": "funding",
+   "name": "Funding / movement of money",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "hawala",
+    "हवाला",
+    "funds for the operation",
+    "send the funds",
+    "crypto donation",
+    "donation wallet"
+   ],
+   "note": ""
+  },
+  {
+   "id": "terror-context",
+   "name": "Context words (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "bomb",
+    "blast",
+    "weapon",
+    "explosive",
+    "attack",
+    "target",
+    "module",
+    "encrypted",
+    "grenade",
+    "ak-47",
+    "ak 47",
+    "timer circuit",
+    "reconnaissance",
+    "handler",
+    "हथियार"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "onion",
+   "name": "Tor .onion address",
+   "regex": "\\b[a-z2-7]{56}\\.onion\\b",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "v3 onion service address."
+  },
+  {
+   "id": "pgp-block",
+   "name": "PGP block",
+   "regex": "-----BEGIN PGP (?:MESSAGE|PUBLIC KEY BLOCK|PRIVATE KEY BLOCK)-----",
+   "case_sensitive": true,
+   "strength": "strong",
+   "description": "Armoured PGP message or key."
+  },
+  {
+   "id": "tron-address",
+   "name": "TRON / USDT-TRC20 address",
+   "regex": "(?<![A-Za-z0-9])T[1-9A-HJ-NP-Za-km-z]{33}(?![A-Za-z0-9])",
+   "case_sensitive": true,
+   "strength": "strong",
+   "description": "Base58 TRON address (USDT TRC-20 is widely used for cash-out). Not checksum-validated: verify."
+  },
+  {
+   "id": "telegram-link",
+   "name": "Telegram link",
+   "regex": "\\bt\\.me/(?:joinchat/|\\+)?[A-Za-z0-9_]{4,}",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Telegram user / channel / invite link."
+  },
+  {
+   "id": "gps-pair",
+   "name": "Latitude, longitude pair",
+   "regex": "(?<![\\d.])-?\\d{1,2}\\.\\d{4,8},\\s?-?\\d{1,3}\\.\\d{4,8}(?![\\d.])",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Decimal coordinates typed or pasted in text."
+  },
+  {
+   "id": "maps-link",
+   "name": "Map link",
+   "regex": "\\b(?:maps\\.google\\.[a-z.]{2,6}/\\S+|maps\\.app\\.goo\\.gl/\\S+|goo\\.gl/maps/\\S+)",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "Shared map location links."
+  },
+  {
+   "id": "vpn-config",
+   "name": "VPN configuration file",
+   "regex": "[\\w.-]{1,80}\\.ovpn\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "OpenVPN configuration names."
+  }
+ ],
+ "entity_types": [
+  "phone",
+  "email",
+  "url",
+  "ip",
+  "btc",
+  "eth",
+  "upi",
+  "passport",
+  "imei"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Encrypted",
+  "Web History",
+  "Picture",
+  "Video",
+  "Executable",
+  "Archive"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true,
+  "transcribe": true,
+  "translate": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Translation and speech-to-text are on (offline, slow): material may be in several languages.",
+  "Note encrypted containers (Encrypted category) for separate decryption effort."
+ ],
+ "rules": [
+  {
+   "name": "Weapons / explosives → finding folder 'Weapons & explosives'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "weapons-explosives"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Weapons & explosives",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Operational security / planning → tag 'Planning indicator: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "opsec"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Planning indicator: review"
+   }
+  },
+  {
+   "name": "Funding → tag 'Funding: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "funding",
+     "patterns:tron-address"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Funding: review"
+   }
+  },
+  {
+   "name": "Onion / PGP → tag 'Covert comms'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:onion",
+     "patterns:pgp-block"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Covert comms"
+   }
+  },
+  {
+   "name": "Alert hash match → finding folder 'Material possessed / distributed'",
+   "enabled": true,
+   "condition": {
+    "type": "hash",
+    "category": "alert"
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Material possessed / distributed",
+    "significance": "key"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": "If your agency holds hash sets of known propaganda / instructional material, import them as 'alert'."
+ },
+ "report_sections": [
+  {
+   "name": "Devices, accounts & attribution",
+   "description": ""
+  },
+  {
+   "name": "Association & communications",
+   "description": "Contacts with co-accused / handlers; groups and channels."
+  },
+  {
+   "name": "Planning & preparation",
+   "description": "Recce, targets, logistics, travel."
+  },
+  {
+   "name": "Weapons & explosives",
+   "description": "Acquisition, instructions, photos."
+  },
+  {
+   "name": "Funding",
+   "description": "Sources and movement of money, crypto."
+  },
+  {
+   "name": "Material possessed / distributed",
+   "description": "Known material (hash matches) and whether it was shared."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": "Encrypted containers, languages not translated, scope."
+  }
+ ],
+ "checklist": [
+  {
+   "id": "attrib",
+   "question": "Who used the devices and accounts at the relevant times?",
+   "hint": ""
+  },
+  {
+   "id": "assoc",
+   "question": "What evidence shows association or communication with co-accused or handlers?",
+   "hint": ""
+  },
+  {
+   "id": "planning",
+   "question": "Is there planning or preparation (recce, targets, logistics, timelines)?",
+   "hint": ""
+  },
+  {
+   "id": "weapons",
+   "question": "Is there acquisition of weapons / explosives or instructions for them?",
+   "hint": ""
+  },
+  {
+   "id": "funding",
+   "question": "How was money raised and moved (hawala, crypto, UPI)?",
+   "hint": ""
+  },
+  {
+   "id": "material",
+   "question": "Is known material present, and was it distributed (sent, posted, uploaded)?",
+   "hint": ""
+  },
+  {
+   "id": "travel",
+   "question": "Is there relevant travel (bookings, border areas, foreign contacts)?",
+   "hint": ""
+  },
+  {
+   "id": "encrypted",
+   "question": "Are there encrypted containers, secure messengers or wipe tools still to be examined?",
+   "hint": ""
+  },
+  {
+   "id": "bias",
+   "question": "Have conclusions been checked against innocent explanations (news, research, family chats)?",
+   "hint": ""
+  }
+ ]
+}

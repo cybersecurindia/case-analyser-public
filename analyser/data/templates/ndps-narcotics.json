@@ -1,0 +1,402 @@
+{
+ "schema": "case-template/1",
+ "id": "ndps-narcotics",
+ "name": "NDPS - narcotics",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Drug supply and sale: substances and slang, quantities, payments, handovers, suppliers and buyers.",
+ "law": [
+  "NDPS Act 1985 (s.8, s.20-22, s.27A, s.29; Chapter V-A forfeiture)"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "substances-en",
+   "name": "Substances & street names (English / Hinglish)",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "ganja",
+    "charas",
+    "hashish",
+    "brown sugar",
+    "heroin",
+    "chitta",
+    "afeem",
+    "opium",
+    "doda post",
+    "doda chura",
+    "poppy husk",
+    "poppy straw",
+    "mdma",
+    "ecstasy pills",
+    "lsd",
+    "blotter",
+    "cocaine",
+    "mephedrone",
+    "meow meow",
+    "methamphetamine",
+    "crystal meth",
+    "yaba",
+    "hydroponic weed",
+    "hydro weed",
+    "hash oil",
+    "malana cream"
+   ],
+   "note": ""
+  },
+  {
+   "id": "pharma",
+   "name": "Pharmaceutical drugs (prescription; review context)",
+   "strength": "context",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "codeine syrup",
+    "codeine cough syrup",
+    "corex",
+    "phensedyl",
+    "spasmo proxyvon",
+    "tramadol",
+    "alprazolam",
+    "nitrazepam",
+    "ketamine",
+    "buprenorphine",
+    "pentazocine"
+   ],
+   "note": "Diverted pharmaceuticals are an NDPS concern, but these names also appear in genuine prescriptions."
+  },
+  {
+   "id": "substances-hi",
+   "name": "Substances - Hindi and other Indian scripts",
+   "strength": "strong",
+   "languages": [
+    "hi",
+    "pa",
+    "bn",
+    "ta",
+    "te",
+    "ml",
+    "gu"
+   ],
+   "terms": [
+    "गांजा",
+    "गाँजा",
+    "चरस",
+    "स्मैक",
+    "ब्राउन शुगर",
+    "हेरोइन",
+    "चिट्टा",
+    "अफीम",
+    "डोडा चूरा",
+    "डोडा पोस्त",
+    "नशीली गोलियां",
+    "ਚਿੱਟਾ",
+    "ਅਫੀਮ",
+    "ਭੁੱਕੀ",
+    "গাঁজা",
+    "கஞ்சா",
+    "గంజాయి",
+    "കഞ്ചാവ്",
+    "ગાંજો"
+   ],
+   "note": "Regional terms included only where the spelling is well attested; extend locally."
+  },
+  {
+   "id": "trade-talk",
+   "name": "Trade talk (quantities, handover)",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "commercial quantity",
+    "per gram rate",
+    "1 kg maal",
+    "peddler",
+    "dead drop",
+    "stash location"
+   ],
+   "note": ""
+  },
+  {
+   "id": "ndps-context",
+   "name": "Context words (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "maal",
+    "saman",
+    "stuff",
+    "weed",
+    "joint",
+    "party",
+    "dealer",
+    "supplier",
+    "delivery",
+    "gram",
+    "packet",
+    "rolling paper",
+    "smack",
+    "maal pahunch gaya",
+    "maal aa gaya",
+    "maal ready hai",
+    "maal kitna",
+    "maal chahiye",
+    "puriya",
+    "pudiya",
+    "पुड़िया",
+    "पुडिया",
+    "माल पहुंच",
+    "माल आ गया",
+    "half kg",
+    "aadha kilo",
+    "per tola",
+    "drop location",
+    "माल",
+    "नशा"
+   ],
+   "note": "Common words with drug meaning only in context (a shop's 'maal aa gaya' is stock arriving). Not used by automation rules."
+  }
+ ],
+ "patterns": [
+  {
+   "id": "quantity",
+   "name": "Quantity with unit",
+   "regex": "\\b\\d+(?:\\.\\d+)?\\s?(?:g|gm|gms|gram|grams|kg|kgs|kilo|tola)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Weights written in chats (combine with substance hits)."
+  },
+  {
+   "id": "onion",
+   "name": "Tor .onion address",
+   "regex": "\\b[a-z2-7]{56}\\.onion\\b",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "v3 onion service address."
+  },
+  {
+   "id": "tron-address",
+   "name": "TRON / USDT-TRC20 address",
+   "regex": "(?<![A-Za-z0-9])T[1-9A-HJ-NP-Za-km-z]{33}(?![A-Za-z0-9])",
+   "case_sensitive": true,
+   "strength": "strong",
+   "description": "Base58 TRON address (USDT TRC-20 is widely used for cash-out). Not checksum-validated: verify."
+  },
+  {
+   "id": "gps-pair",
+   "name": "Latitude, longitude pair",
+   "regex": "(?<![\\d.])-?\\d{1,2}\\.\\d{4,8},\\s?-?\\d{1,3}\\.\\d{4,8}(?![\\d.])",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Decimal coordinates typed or pasted in text."
+  },
+  {
+   "id": "maps-link",
+   "name": "Map link",
+   "regex": "\\b(?:maps\\.google\\.[a-z.]{2,6}/\\S+|maps\\.app\\.goo\\.gl/\\S+|goo\\.gl/maps/\\S+)",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "Shared map location links."
+  }
+ ],
+ "entity_types": [
+  "phone",
+  "upi",
+  "bank_account",
+  "btc",
+  "eth",
+  "vehicle"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Picture",
+  "Video",
+  "Contacts",
+  "Log",
+  "Financial",
+  "Web History"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Pictures often show contraband, weighing scales or packing: keep thumbnails on and review the Pictures view.",
+  "Location data (photo GPS, maps links) helps place handovers."
+ ],
+ "rules": [
+  {
+   "name": "Substance names → tag 'NDPS: substance mentioned'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "substances-en",
+     "substances-hi"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "NDPS: substance mentioned"
+   }
+  },
+  {
+   "name": "Trade talk → finding folder 'Transactions & quantities discussed'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "trade-talk"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Transactions & quantities discussed",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Onion / crypto / map links → tag 'NDPS: darknet / location'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "patterns:onion",
+     "patterns:tron-address",
+     "patterns:maps-link"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "NDPS: darknet / location"
+   }
+  },
+  {
+   "name": "Payment identifiers → tag 'Payments'",
+   "enabled": false,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "upi",
+     "bank_account",
+     "btc",
+     "eth"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Payments"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": ""
+ },
+ "report_sections": [
+  {
+   "name": "Seizure, devices & attribution",
+   "description": "Devices examined, owners / users, SIMs and accounts."
+  },
+  {
+   "name": "Supply chain: suppliers, buyers, couriers",
+   "description": "People and numbers, their roles and how they are linked."
+  },
+  {
+   "name": "Transactions & quantities discussed",
+   "description": "Orders, substances, weights, prices and dates."
+  },
+  {
+   "name": "Payments",
+   "description": "Cash, UPI, bank and crypto payments connected to deals."
+  },
+  {
+   "name": "Locations & handovers",
+   "description": "Meeting points, drop locations, GPS in photos, travel."
+  },
+  {
+   "name": "Photographs & videos",
+   "description": "Contraband, packing, scales, cash."
+  },
+  {
+   "name": "Code words",
+   "description": "Glossary of slang used in this case, with an example message for each."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": "Scope and anything not examined."
+  }
+ ],
+ "checklist": [
+  {
+   "id": "substance",
+   "question": "Which substances are discussed, and in which words (record a glossary with one example each)?",
+   "hint": ""
+  },
+  {
+   "id": "quantity",
+   "question": "Do messages indicate small, intermediate or commercial quantity?",
+   "hint": "Quote exact messages; the tool's quantity pattern is a lead only."
+  },
+  {
+   "id": "source",
+   "question": "Who is the source / supplier and how is contact made?",
+   "hint": ""
+  },
+  {
+   "id": "buyers",
+   "question": "Who are the buyers or sub-peddlers (repeat contacts, orders)?",
+   "hint": ""
+  },
+  {
+   "id": "payments",
+   "question": "Which payments are linked to deals (UPI, cash, crypto)?",
+   "hint": ""
+  },
+  {
+   "id": "handover",
+   "question": "Where and when did handovers happen (GPS, maps links, cab / travel records)?",
+   "hint": ""
+  },
+  {
+   "id": "photos",
+   "question": "Are there photos / videos of contraband, scales, packing or cash?",
+   "hint": ""
+  },
+  {
+   "id": "darknet",
+   "question": "Any darknet market, onion address, crypto wallet or encrypted messenger use?",
+   "hint": ""
+  },
+  {
+   "id": "forfeiture",
+   "question": "Is there financial evidence relevant to property tracing (Chapter V-A NDPS)?",
+   "hint": ""
+  },
+  {
+   "id": "deleted",
+   "question": "Were chats deleted or apps removed around the date of seizure?",
+   "hint": ""
+  }
+ ]
+}

@@ -1,0 +1,435 @@
+"""Exports bundle 2: Excel export of any list, fact chronology (+ report annex), dashboards / pivots,
+MBOX + EML e-mail export (no PST), term statistics."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import mailbox
+import os
+import shutil
+import sqlite3
+import time
+import zipfile
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from analyser.api.app import create_app
+from analyser.features import wordstats
+from tests.test_str_report import demo_case
+
+H = {"X-Examiner": "DC Test"}
+
+
+@pytest.fixture(scope="module")
+def env(tmp_path_factory):
+    ws, cid = demo_case(tmp_path_factory)
+    own = tmp_path_factory.mktemp("exports2_ws")
+    src = os.path.join(ws, f"{cid}.case")
+    shutil.copytree(src, os.path.join(own, f"{cid}.case"))
+    app = create_app(str(own))
+    path = os.path.join(str(own), f"{cid}.case")
+    with TestClient(app) as client:
+        con = _db(path)
+        em = con.execute("SELECT item_id FROM emails WHERE sent_at IS NOT NULL ORDER BY item_id LIMIT 1").fetchone()[0]
+        art = con.execute("SELECT id FROM artifacts WHERE type='chat.message' AND ts IS NOT NULL ORDER BY id LIMIT 1"
+                          ).fetchone()[0]
+        con.close()
+        for target, comment in (({"kind": "item", "item_id": em}, "Manifest sent before the examination. More."),
+                                ({"kind": "artifact", "artifact_id": art}, None)):
+            r = client.post(f"/api/cases/{cid}/findings", json={"target": target, "comment": comment,
+                                                               "significance": "key"}, headers=H)
+            assert r.status_code == 200, r.text
+        yield client, cid, path
+
+
+def _db(path):
+    con = sqlite3.connect(os.path.join(path, "case.db"))
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _job(client, cid, jid, timeout=120):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = client.get(f"/api/cases/{cid}/jobs/{jid}").json()
+        if j["status"] in ("done", "failed", "cancelled"):
+            assert j["status"] == "done", j
+            return j
+        time.sleep(0.1)
+    raise AssertionError("job timeout")
+
+
+def _xlsx(env, body):
+    from openpyxl import load_workbook
+    client, cid, path = env
+    r = client.post(f"/api/cases/{cid}/xlsx", json=body, headers=H)
+    assert r.status_code == 200, r.text
+    res = _job(client, cid, r.json()["job_id"])["result"]
+    fp = os.path.join(path, "exports", res["file"])
+    assert hashlib.sha256(open(fp, "rb").read()).hexdigest() == res["sha256"]
+    return res, load_workbook(fp), fp
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+# ============================================================================ Excel
+def test_xlsx_search_all_rows_and_formatting(env):
+    client, cid, path = env
+    con = _db(path)
+    n_all = con.execute("SELECT COUNT(*) FROM items WHERE is_dir=0").fetchone()[0]
+    assert n_all > 200                       # more than one page of results
+    res, wb, fp = _xlsx(env, {"kind": "search", "params": {"search": {"q": "", "filters": {}}},
+                              "columns": ["id", "name", "path", "custodian", "doc_time", "md5", "sha256", "tags",
+                                          "coding", "keyword_hits"]})
+    assert res["rows"] == n_all
+    assert wb.sheetnames[0] == "Source & integrity" and "Items" in wb.sheetnames
+    ws = wb["Items"]
+    head = [c.value for c in ws[1]]
+    assert head[:4] == ["Item ID", "Name", "Path (virtual)", "Custodian"]
+    assert head[4] == "Document date (UTC)"
+    assert ws["A1"].font.b and ws["A1"].fill.fgColor.rgb.endswith("EAF0F6")
+    assert ws.freeze_panes == "A2"
+    assert ws.auto_filter.ref == f"A1:J{n_all + 1}"
+    assert ws.column_dimensions["C"].width == 60 and ws.column_dimensions["G"].width == 40
+    assert ws["C2"].font.name == "Consolas"
+    ids = [r[0] for r in ws.iter_rows(min_row=2, values_only=True)]
+    assert ids == sorted(ids) and len(set(ids)) == n_all
+    # dates are real Excel dates (UTC wall clock) and hashes match the database
+    row = next(r for r in ws.iter_rows(min_row=2) if r[4].value is not None)
+    db = con.execute("SELECT doc_time, sha256, md5 FROM items WHERE id=?", (row[0].value,)).fetchone()
+    assert row[4].is_date
+    assert row[4].value == datetime.fromtimestamp(db["doc_time"], timezone.utc).replace(tzinfo=None, microsecond=0) \
+        or abs((row[4].value - datetime.fromtimestamp(db["doc_time"], timezone.utc).replace(tzinfo=None))
+               .total_seconds()) < 1
+    assert row[6].value == db["sha256"] and row[5].value == db["md5"]
+    src = {r[0]: r[1] for r in wb["Source & integrity"].iter_rows(min_row=2, values_only=True)}
+    assert src["Case"] and "Case Analyser" in src["Tool"]
+    assert src["Rows: Items"] == f"{n_all:,}"
+    assert json.loads(src["Query / filters used"]) == {"search": {"q": "", "filters": {}}}
+    assert src["Generated by"] == "DC Test"
+    head_row = con.execute("SELECT audit_id, row_hash FROM audit_chain ORDER BY audit_id DESC").fetchall()
+    assert any(src["Audit chain head at generation"].startswith(f"#{a} {h}") for a, h in head_row)
+    assert "UTC" in src["Time zone of date cells"]
+    a = con.execute("SELECT detail, actor FROM audit WHERE action='export.xlsx' ORDER BY id DESC").fetchone()
+    d = json.loads(a["detail"])
+    assert d["sha256"] == res["sha256"] == _sha(open(fp, "rb").read()) and d["rows"] == n_all and a["actor"] == "DC Test"
+
+
+def test_xlsx_tags_coding_keyword_hits(env):
+    client, cid, path = env
+    con = _db(path)
+    iid = con.execute("SELECT id FROM items WHERE is_dir=0 AND category='Email' ORDER BY id LIMIT 1").fetchone()[0]
+    tid = client.post(f"/api/cases/{cid}/tags", json={"name": "Exp2 tag"}, headers=H).json()["id"]
+    assert client.post(f"/api/cases/{cid}/tag-items", json={"item_ids": [iid], "tag_id": tid}, headers=H).status_code \
+        == 200
+    fields = client.get(f"/api/cases/{cid}/review/fields").json()
+    f = next(x for x in fields if x["kind"] == "single")
+    r = client.post(f"/api/cases/{cid}/review/code", json={"item_ids": [iid], "values": {f["key"]: f["choices"][0]}},
+                    headers=H)
+    assert r.status_code == 200, r.text
+    res, wb, _ = _xlsx(env, {"kind": "search", "params": {"tag_id": tid}, "timezone": "Asia/Kolkata",
+                             "columns": ["id", "tags", "coding", "sent_at", "from", "subject"]})
+    ws = wb["Items"]
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    assert len(rows) == 1 and rows[0][0] == iid
+    assert rows[0][1] == "Exp2 tag" and f"{f['key']}: {f['choices'][0]}" in rows[0][2]
+    assert ws.cell(1, 4).value == "E-mail sent (Asia/Kolkata)"
+    sent = con.execute("SELECT sent_at FROM emails WHERE item_id=?", (iid,)).fetchone()[0]
+    from zoneinfo import ZoneInfo
+    assert rows[0][3] == datetime.fromtimestamp(sent, ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+    src = {r[0]: r[1] for r in wb["Source & integrity"].iter_rows(min_row=2, values_only=True)}
+    assert src["Time zone of date cells"].startswith("Asia/Kolkata")
+
+
+def test_xlsx_formula_text_is_never_a_formula(tmp_path):
+    from openpyxl import load_workbook
+
+    from analyser.features.xlsx_export import Book, col
+    from datetime import timezone as tz
+    b = Book(tz.utc, "UTC")
+    s = b.sheet("T", [col("a", "A"), col("b", "B", "int")])
+    s.append(["=HYPERLINK(\"http://x\",\"y\")", 3])
+    s.append(["bad\x01char", None])
+    b.write_source([("k", "v")])
+    p = tmp_path / "t.xlsx"
+    b.save(str(p))
+    ws = load_workbook(p)["T"]
+    assert ws["A2"].data_type == "s" and ws["A2"].value.startswith("=HYPERLINK")
+    assert ws["A3"].value == "bad\ufffdchar" and ws["B2"].value == 3
+
+
+def test_xlsx_other_lists(env):
+    client, cid, path = env
+    con = _db(path)
+    # entities
+    res, wb, _ = _xlsx(env, {"kind": "entities", "params": {"type": ["email"]}})
+    n = con.execute("SELECT COUNT(*) FROM entities WHERE type='email'").fetchone()[0]
+    assert res["rows"] == n > 0 and wb["Entities"].cell(1, 2).value == "Type"
+    # artifacts: one sheet per type with source hashes
+    res, wb, _ = _xlsx(env, {"kind": "artifacts"})
+    types = [r[0] for r in con.execute("SELECT type FROM artifacts GROUP BY type ORDER BY type")]
+    assert [s for s in wb.sheetnames[1:]] == types
+    ws = wb["web.visit"]
+    hdr = [c.value for c in ws[1]]
+    assert hdr[0] == "Artifact ID" and hdr[-2] == "Source SHA-256"
+    assert ws.max_row - 1 == con.execute("SELECT COUNT(*) FROM artifacts WHERE type='web.visit'").fetchone()[0]
+    # conversations: index + one sheet per chat with every message
+    res, wb, _ = _xlsx(env, {"kind": "conversations"})
+    idx = list(wb["Conversations"].iter_rows(min_row=2, values_only=True))
+    assert len(idx) == len(wb.sheetnames) - 2 and len(idx) >= 2
+    for row in idx:
+        assert wb[row[1]].max_row - 1 == row[6]
+    assert sum(r[6] for r in idx) == con.execute("SELECT COUNT(*) FROM artifacts WHERE type='chat.message'").fetchone()[0]
+    # timeline
+    res, wb, _ = _xlsx(env, {"kind": "timeline", "params": {"date_from": "2024-03-01", "date_to": "2024-03-31"}})
+    times = [r[0] for r in wb["Timeline"].iter_rows(min_row=2, values_only=True)]
+    assert times and all(datetime(2024, 3, 1) <= t <= datetime(2024, 3, 31, 23, 59, 59) for t in times)
+    assert times == sorted(times)
+    # findings with provenance
+    res, wb, _ = _xlsx(env, {"kind": "findings"})
+    ws = wb["Findings"]
+    hdr = [c.value for c in ws[1]]
+    rows = list(ws.iter_rows(min_row=2, values_only=True))
+    assert len(rows) == con.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
+    for r in rows:
+        if r[hdr.index("Item ID")]:
+            pv = json.loads(con.execute("SELECT provenance FROM findings WHERE item_id=? LIMIT 1",
+                                        (r[hdr.index("Item ID")],)).fetchone()[0])
+            assert r[hdr.index("SHA-256")] == pv["sha256"] and r[hdr.index("Path (virtual)")] == pv["vpath"]
+    assert rows[0][0] == "F-001"
+    # search terms (ad hoc)
+    res, wb, _ = _xlsx(env, {"kind": "search_terms", "params": {"terms": ["container", "invoice"]}})
+    terms = list(wb["Search terms"].iter_rows(min_row=2, values_only=True))
+    assert [t[0] for t in terms] == ["container", "invoice", "Total (any term)"] and terms[0][1] > 0
+    # bad input
+    assert client.post(f"/api/cases/{cid}/xlsx", json={"kind": "nope"}).status_code == 400
+    assert client.post(f"/api/cases/{cid}/xlsx", json={"kind": "search", "params": {}}).status_code == 400
+    assert client.post(f"/api/cases/{cid}/xlsx", json={"kind": "entities", "timezone": "Mars/Base"}).status_code == 400
+
+
+# ============================================================================ chronology
+def test_chronology_crud_proposals_and_exports(env):
+    client, cid, path = env
+    con = _db(path)
+    base = f"/api/cases/{cid}/chronology"
+    props = client.get(f"{base}/proposals").json()["items"]
+    assert props and all("finding_id" in p for p in props)
+    with_ts = next(p for p in props if p["ts"])
+    made = client.post(f"{base}/from-findings", json={"finding_ids": [with_ts["finding_id"]]}, headers=H).json()["items"]
+    assert made[0]["source"] == "finding" and made[0]["ts"] == with_ts["ts"]
+    assert made[0]["finding_ids"] == [with_ts["finding_id"]] and made[0]["status"] == "under_review"
+    assert with_ts["finding_id"] not in {p["finding_id"] for p in client.get(f"{base}/proposals").json()["items"]}
+    iid = con.execute("SELECT id FROM items WHERE category='Email' ORDER BY id LIMIT 1").fetchone()[0]
+    r = client.post(f"{base}/facts", json={"date": "2024-03", "precision": "month", "description": "Month fact",
+                                          "people": ["Ravi Mehta", "Sam Okoro"], "issues": ["Concealment"],
+                                          "status": "disputed", "significance": "key", "item_ids": [iid]}, headers=H)
+    assert r.status_code == 200, r.text
+    f2 = r.json()
+    assert f2["display_date"] == "Mar 2024" and f2["ts"] == "2024-03-01T00:00:00Z"
+    r = client.post(f"{base}/facts", json={"date": "2024-03-14T07:15", "zone": "Asia/Kolkata", "precision": "approx",
+                                          "description": "गेट अधिकारी moves the exam", "people": ["G"]}, headers=H)
+    f3 = r.json()
+    assert f3["ts"] == "2024-03-14T01:45:00Z" and f3["display_date"] == "c. 14 Mar 2024, 07:15 (Asia/Kolkata)"
+    r = client.put(f"{base}/facts/{f2['id']}", json={"status": "agreed", "notes": "Agreed at PTPH"}, headers=H)
+    assert r.json()["status"] == "agreed" and r.json()["updated_by"] == "DC Test"
+    assert client.post(f"{base}/facts", json={"description": ""}).status_code == 400
+    assert client.post(f"{base}/facts", json={"description": "x", "date": "13/03/2024"}).status_code == 400
+    assert client.post(f"{base}/facts", json={"description": "x", "finding_ids": [999999]}).status_code == 404
+    lst = client.get(f"{base}/facts", params={"person": "Sam Okoro"}).json()
+    assert f2["id"] in [x["id"] for x in lst["items"]] and f3["id"] not in [x["id"] for x in lst["items"]]
+    assert {"name": "Concealment", "count": 1} in lst["issues"]
+    allf = client.get(f"{base}/facts").json()["items"]
+    keys = [x["ts"] or "~" for x in allf]
+    assert keys == sorted(keys)
+    acts = [r[0] for r in con.execute("SELECT action FROM audit WHERE action LIKE 'chronology.%'")]
+    assert acts.count("chronology.create") >= 3 and "chronology.update" in acts
+    # exports
+    from docx import Document
+    r = client.post(f"{base}/export", json={"format": "docx", "filters": {"status": ["agreed"]}}, headers=H).json()
+    fp = os.path.join(path, "exports", r["file"])
+    assert _sha(open(fp, "rb").read()) == r["sha256"] and r["facts"] == 1
+    t = Document(fp).tables[0]
+    assert [c.text for c in t.rows[0].cells][:2] == ["Date", "Fact"]
+    assert t.rows[1].cells[0].text == "Mar 2024" and t.rows[1].cells[1].text == "Month fact"
+    assert "Agreed" in t.rows[1].cells[3].text and "SHA-256" in t.rows[1].cells[5].text
+    r = client.post(f"{base}/export", json={"format": "pdf"}, headers=H).json()
+    data = open(os.path.join(path, "exports", r["file"]), "rb").read()
+    assert data.startswith(b"%PDF") and _sha(data) == r["sha256"] and r["facts"] == len(allf)
+    r = client.post(f"{base}/export", json={"format": "xlsx"}, headers=H).json()
+    from openpyxl import load_workbook
+    ws = load_workbook(os.path.join(path, "exports", r["file"]))["Chronology"]
+    assert ws.max_row - 1 == len(allf) and ws.cell(1, 5).value == "Fact"
+    ex = [json.loads(d[0]) for d in con.execute("SELECT detail FROM audit WHERE action='chronology.export'")]
+    assert {e["format"] for e in ex} >= {"docx", "pdf"}
+    # report annex
+    from analyser.features.chronology import report_section
+    blocks = report_section(con, {})
+    tbl = next(b for b in blocks if b["t"] == "table")
+    assert len(tbl["rows"]) == len(allf)
+    r = client.post(f"/api/cases/{cid}/reports", json={"title": "Chrono annex", "formats": ["html"],
+                                                       "include": {"chronology": True}}, headers=H)
+    res = _job(client, cid, r.json()["job_id"])["result"]
+    html = open(os.path.join(path, "exports", res["files"][0]["file"]), encoding="utf-8").read()
+    assert "Fact chronology" in html and "Month fact" in html
+    r = client.delete(f"{base}/facts/{f3['id']}", headers=H)
+    assert r.status_code == 200 and client.delete(f"{base}/facts/{f3['id']}").status_code == 404
+
+
+# ============================================================================ dashboards
+def _sql_pivot(con, sql):
+    return {(str(a), str(b)): v for a, b, v in con.execute(sql)}
+
+
+def test_pivot_matches_sql(env):
+    client, cid, path = env
+    con = _db(path)
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot",
+                    json={"measure": "items", "rows": "custodian", "cols": "category", "top": 200}).json()
+    want = _sql_pivot(con, "SELECT COALESCE(cu.name,'(no custodian)'), COALESCE(NULLIF(i.category,''),'(none)'), "
+                           "COUNT(*) FROM items i LEFT JOIN custodians cu ON cu.id=i.custodian_id WHERE i.is_dir=0 "
+                           "GROUP BY 1, 2")
+    got = {(r["key"], c["key"]): v for r, vals in zip(p["rows"], p["values"]) for c, v in zip(p["cols"], vals) if v}
+    assert got == want
+    assert p["grand_total"] == con.execute("SELECT COUNT(*) FROM items WHERE is_dir=0").fetchone()[0]
+    assert sum(r["total"] for r in p["rows"]) == p["grand_total"]
+    # bytes by month
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot", json={"measure": "bytes", "rows": "month"}).json()
+    want = dict(con.execute("SELECT COALESCE(strftime('%Y-%m', COALESCE(doc_time, mtime), 'unixepoch'),'(no date)'), "
+                            "SUM(COALESCE(size,0)) FROM items WHERE is_dir=0 GROUP BY 1"))
+    got = {r["key"]: r["total"] for r in p["rows"] if r["total"]}
+    assert got == {k: v for k, v in want.items() if v}
+    keys = [r["key"] for r in p["rows"] if r["key"] != "(no date)"]
+    assert keys == sorted(keys)                          # gap-filled, chronological
+    # e-mails by sender domain
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot", json={"measure": "emails", "rows": "sender_domain"}).json()
+    want = dict(con.execute("SELECT lower(substr(from_addr, instr(from_addr,'@')+1)), COUNT(*) FROM emails e JOIN items i "
+                            "ON i.id=e.item_id WHERE instr(from_addr,'@')>0 GROUP BY 1"))
+    got = {r["key"]: r["total"] for r in p["rows"] if not r["key"].startswith("(")}
+    assert got == want
+    # messages by week
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot", json={"measure": "messages", "rows": "week"}).json()
+    assert p["grand_total"] == con.execute("SELECT COUNT(*) FROM artifacts WHERE type='chat.message'").fetchone()[0]
+    assert all(datetime.fromisoformat(r["key"]).weekday() == 0 for r in p["rows"] if r["key"] != "(no date)")
+    # tags (multi-valued) + scope
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot", json={
+        "measure": "items", "rows": "tag", "scope": {"q": "container"}}).json()
+    from analyser.api.search import matching_ids
+    from analyser.core.case import Case
+    case = Case(path, readonly=True)
+    n_scope = len([i for i in matching_ids(case.db, {"q": "container"})])
+    case.close()
+    assert p["grand_total"] == n_scope
+    assert p["multi_valued"] is True
+
+
+def test_pivot_drill_and_saved_and_png(env):
+    client, cid, path = env
+    spec = {"measure": "items", "rows": "custodian", "cols": "month"}
+    p = client.post(f"/api/cases/{cid}/dashboards/pivot", json=spec).json()
+    ri, ci = next((i, j) for i, row in enumerate(p["values"]) for j, v in enumerate(row) if v)
+    r, c = p["rows"][ri]["key"], p["cols"][ci]["key"]
+    d = client.post(f"/api/cases/{cid}/dashboards/drill", json={"spec": spec, "row": r, "col": c}).json()
+    assert d["exact"] is True
+    s = client.post(f"/api/cases/{cid}/search", json={"q": d["q"], "filters": d["filters"], "page_size": 1}).json()
+    assert s["total"] == p["values"][ri][ci]
+    # non-filterable cell falls back to item ids
+    spec2 = {"measure": "emails", "rows": "sender_domain"}
+    p2 = client.post(f"/api/cases/{cid}/dashboards/pivot", json=spec2).json()
+    d2 = client.post(f"/api/cases/{cid}/dashboards/drill", json={"spec": spec2, "row": p2["rows"][0]["key"]}).json()
+    assert d2["exact"] is False and len(d2["filters"]["ids"]) == p2["rows"][0]["total"]
+    # saved dashboards
+    sv = client.post(f"/api/cases/{cid}/dashboards", json={"name": "By custodian", "spec": spec}, headers=H).json()
+    assert sv["spec"]["rows"] == "custodian"
+    assert client.put(f"/api/cases/{cid}/dashboards/{sv['id']}", json={"name": "Renamed"}).json()["name"] == "Renamed"
+    assert [x["name"] for x in client.get(f"/api/cases/{cid}/dashboards").json()["items"]] == ["Renamed"]
+    assert client.post(f"/api/cases/{cid}/dashboards", json={"name": "x", "spec": {"rows": "nope"}}).status_code == 400
+    assert client.delete(f"/api/cases/{cid}/dashboards/{sv['id']}").status_code == 200
+    # excel of the pivot
+    res, wb, _ = _xlsx(env, {"kind": "pivot", "params": {"spec": spec}})
+    ws = wb["Pivot"]
+    assert ws.cell(1, 1).value == "Custodian" and ws.cell(ws.max_row, 1).value == "Total"
+    assert ws.cell(ws.max_row, ws.max_column).value == p["grand_total"]
+    # PNG
+    import base64
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 32).decode()
+    r = client.post(f"/api/cases/{cid}/dashboards/png", json={"png_base64": png, "title": "t"}, headers=H).json()
+    assert r["sha256"] == _sha(open(os.path.join(path, "exports", r["file"]), "rb").read())
+    assert client.post(f"/api/cases/{cid}/dashboards/png", json={"png_base64": "aGVsbG8="}).status_code == 400
+
+
+# ============================================================================ mail export
+def test_mail_export_roundtrip(env):
+    client, cid, path = env
+    con = _db(path)
+    assert client.post(f"/api/cases/{cid}/mail-export", json={"format": "pst", "item_ids": [1]}).status_code == 400
+    ids = [r[0] for r in con.execute("SELECT item_id FROM emails ORDER BY item_id LIMIT 25")]
+    r = client.post(f"/api/cases/{cid}/mail-export", json={"item_ids": ids + [1]}, headers=H)
+    assert r.status_code == 200 and r.json()["messages"] == len(ids)
+    res = _job(client, cid, r.json()["job_id"])["result"]
+    fp = os.path.join(path, "exports", res["file"])
+    assert _sha(open(fp, "rb").read()) == res["sha256"]
+    z = zipfile.ZipFile(fp)
+    readme = z.read("README.txt").decode()
+    assert "NOT an Outlook PST" in readme
+    man = list(csv.DictReader(io.StringIO(z.read("manifest.csv").decode("utf-8-sig"))))
+    assert sorted(int(m["item_id"]) for m in man) == ids
+    by_box: dict[str, list] = {}
+    for m in man:
+        row = con.execute("SELECT i.sha256, e.message_id, e.subject FROM items i JOIN emails e ON e.item_id=i.id "
+                          "WHERE i.id=?", (int(m["item_id"]),)).fetchone()
+        eml = z.read(m["eml_file"])
+        assert _sha(eml) == m["eml_sha256"]
+        if m["mode"] == "native":
+            assert m["eml_sha256"] == row["sha256"] == m["original_sha256"]
+        by_box.setdefault(m["mbox_file"], []).append((int(m["mbox_offset"]), row))
+    import tempfile
+    for box, entries in by_box.items():
+        data = z.read(box)
+        assert any(x["sha256"] == _sha(data) for x in res["mboxes"] if x["file"] == box)
+        tmp = tempfile.mkdtemp()
+        mp = os.path.join(tmp, "x.mbox")
+        open(mp, "wb").write(data)
+        mb = mailbox.mbox(mp)
+        assert len(mb) == len(entries)
+        entries.sort(key=lambda e: e[0])
+        for msg, (off, row) in zip(mb, entries):
+            assert data[off:off + 5] == b"From "
+            if row["message_id"]:
+                assert row["message_id"].strip("<>") in (msg["Message-ID"] or "")
+    a = json.loads(con.execute("SELECT detail FROM audit WHERE action='export.mail' ORDER BY id DESC").fetchone()[0])
+    assert a["sha256"] == res["sha256"] and a["messages"] == len(ids)
+
+
+def test_mbox_from_quoting_and_reconstruct():
+    from analyser.features.pst_export import mbox_entry
+    raw = b"From: a@b.test\r\nSubject: x\r\n\r\nFrom here on\r\n>From quoted\r\nok\r\n"
+    e = mbox_entry(raw, "a@b.test", 1710000000)
+    assert e.startswith(b"From a@b.test ") and b"\n>From here on\n>>From quoted\n" in e and b"\r" not in e
+
+
+# ============================================================================ term statistics
+def test_wordstats_tokens_stopwords_ngrams(env):
+    res = wordstats.compute_texts(["The cash and the cash deposit. मुझे पैसे चाहिए और पैसे भेजो hai na",
+                                   "cash deposit tomorrow"], ngram=1, top=10)
+    t = {x["term"]: (x["count"], x["items"]) for x in res["terms"]}
+    assert t["cash"] == (3, 2) and t["पैसे"] == (2, 1) and t["deposit"] == (2, 2)
+    for s in ("the", "and", "और", "मुझे", "hai"):
+        assert s not in t
+    bi = {x["term"]: x["count"] for x in wordstats.compute_texts(["cash deposit. cash deposit and more"], ngram=2)["terms"]}
+    assert bi == {"cash deposit": 2}               # no n-gram across a sentence end or a stop-word
+    assert wordstats.compute_texts(["ab ab"], min_len=3)["terms"] == []
+    client, cid, path = env
+    r = client.post(f"/api/cases/{cid}/wordstats", json={"search": {"q": "container"}, "top": 20}).json()
+    assert r["items_analysed"] == r["items_selected"] > 0 and len(r["terms"]) == 20
+    assert all("@" not in x["term"] for x in r["terms"])
+    con = _db(path)
+    eid = con.execute("SELECT entity_id FROM entity_hits GROUP BY entity_id ORDER BY COUNT(*) DESC LIMIT 1").fetchone()[0]
+    r = client.post(f"/api/cases/{cid}/wordstats", json={"entity_id": eid, "ngram": 2}).json()
+    assert r["items_selected"] == con.execute("SELECT COUNT(*) FROM entity_hits WHERE entity_id=?", (eid,)).fetchone()[0]
+    assert client.post(f"/api/cases/{cid}/wordstats", json={"ngram": 5}).status_code == 400

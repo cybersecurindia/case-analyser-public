@@ -264,17 +264,23 @@ def test_full_carve_profile_end_to_end(tmp_path, planted):
         if p["kind"] == "intact":
             r = by_sha[p["sha256"]]
             vol = "Partition 1 (NTFS)" if p["volume"] == "p1" else None
-            assert r["name"] == f"carved_{p['offset']}.{r['ext']}" and "/[Carved]/carved_" in r["vpath"]
+            sec, inner = divmod(p["offset"], 512)
+            assert r["name"] == f"Carved_{sec}{'_' + str(inner) if inner else ''}.{r['ext']}"
+            assert "/[Carved files]/Carved_" in r["vpath"]
             if vol:
-                assert r["vpath"].startswith(f"ev{ev}:/{vol}/[Carved]/")
+                assert r["vpath"].startswith(f"ev{ev}:/{vol}/[Carved files]/")
             m = json.loads(r["meta"])["carved"]
             assert m["source_offset"] == p["offset"] and m["length"] == p["length"] and m["status"] == "ok"
             assert m["validation"] == "valid" and m["method"] and "unknown" in m["name_note"]
-    # duplicate of the allocated holiday photo: not added, counted
-    assert truth["duplicate_of_allocated"]["sha256"] not in by_sha
+    # duplicate of the allocated holiday photo: kept (X-Ways style) but marked as a duplicate of the file
+    dup = by_sha[truth["duplicate_of_allocated"]["sha256"]]
+    assert json.loads(dup["meta"])["carved"]["duplicate_of"].endswith("/Photos/holiday photo 2023.jpg")
+    assert dup["is_duplicate"] == 1 and "duplicate of" in dup["status_detail"]
     notes = json.loads(con.execute("SELECT notes FROM evidence_image").fetchone()[0])
-    assert notes["carve"]["status"] == "complete" and notes["carve"]["deduplicated"] == 1
-    assert notes["carve"]["dedup_examples"][0]["same_as"].endswith("/Photos/holiday photo 2023.jpg")
+    assert notes["carve"]["status"] == "complete" and notes["carve"]["duplicates_marked"] >= 1
+    assert any(x["same_as"].endswith("/Photos/holiday photo 2023.jpg") for x in notes["carve"]["dedup_examples"])
+    assert notes["carve"]["by_source"]["unallocated"]["found"] >= len(carved) - notes["carve"]["by_source"].get(
+        "slack", {}).get("found", 0)
     # partial items flagged
     partial = [r for r in carved.values() if json.loads(r["meta"])["carved"]["status"] == "partial"]
     assert len(partial) == 4 and all("partially recovered by carving" in (r["status_detail"] or "")
@@ -316,7 +322,7 @@ def test_on_demand_carve_job(tmp_path, planted):
     carved = _carved(con)
     types = {json.loads(r["meta"])["carved"]["type"] for r in carved.values()}
     assert types <= {"jpeg", "png", "pdf"} and {"jpeg", "png", "pdf"} <= types
-    n_folders = sum(1 for r in con.execute("SELECT name FROM items WHERE name='[Carved]'"))
+    n_folders = sum(1 for r in con.execute("SELECT name FROM items WHERE name IN ('[Carved files]', '[File slack]')"))
     assert con.execute("SELECT COUNT(*) FROM items").fetchone()[0] == n_before + len(carved) + n_folders
     assert all(r["sha256"] for r in carved.values())
     assert con.execute("SELECT status FROM jobs WHERE id=?", (job,)).fetchone()[0] == "done"

@@ -24,6 +24,13 @@ export interface ProcOptions {
   store_natives: boolean;
   // performance (null = one worker per CPU core)
   workers: number | null;
+  // mobile extractions: selective decoding (null = every app decoder; else only the listed decoder names)
+  mobile_apps: string[] | null;
+  // finalise-step features (offline models; slow)
+  transcribe: boolean;
+  translate: boolean;
+  // two-phase processing: first results fast, OCR / transcription / translation in phase 2 (analyser/ingest/speed.py)
+  two_phase: boolean;
 }
 
 export const GiB = 1024 ** 3;
@@ -45,6 +52,10 @@ export const DEFAULT_OPTIONS: ProcOptions = {
   thumbnails: true,
   store_natives: true,
   workers: null,
+  mobile_apps: null,
+  transcribe: false,
+  translate: false,
+  two_phase: false,
 };
 
 export interface Profile {
@@ -95,13 +106,15 @@ export function setLastProfileId(id: string) {
 }
 
 export function sameOptions(a: ProcOptions, b: ProcOptions): boolean {
-  return (Object.keys(DEFAULT_OPTIONS) as (keyof ProcOptions)[]).every((k) => a[k] === b[k]);
+  const norm = (v: unknown) => (Array.isArray(v) ? JSON.stringify([...v].sort()) : v);
+  return (Object.keys(DEFAULT_OPTIONS) as (keyof ProcOptions)[]).every((k) => norm(a[k]) === norm(b[k]));
 }
 
 /** Options sent with POST /cases/{c}/evidence (passwords and notes are per source/session, never in profiles). */
 export function toIngestOptions(o: ProcOptions, passwords: string[], notes?: string): Record<string, unknown> {
   const out: Record<string, unknown> = { ...o, passwords };
   if (o.workers === null) delete out.workers;
+  if (o.mobile_apps === null || o.mobile_apps === undefined) delete out.mobile_apps;
   if (notes && notes.trim()) out.notes = notes.trim();
   return out;
 }
@@ -119,6 +132,10 @@ export function optionsSummary(o: ProcOptions): string[] {
   else out.push('No OCR');
   if (o.extract_entities) out.push('Entities');
   if (o.thumbnails) out.push('Thumbnails');
+  if (o.mobile_apps) out.push(o.mobile_apps.length ? `Decoders limited to: ${o.mobile_apps.join(', ')}` : 'No mobile app decoders');
+  if (o.transcribe) out.push('Speech-to-text');
+  if (o.two_phase) out.push('First results fast (two-phase)');
+  if (o.translate) out.push('Machine translation');
   out.push(o.workers ? `${o.workers} workers` : 'All CPU cores');
   return out;
 }

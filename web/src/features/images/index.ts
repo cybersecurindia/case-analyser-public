@@ -11,4 +11,8 @@ export {
 } from './fsflags';
 export type { FsFlags, FsFilters } from './fsflags';
 export { imgApi, isImagePath, IMAGE_FILTER, volumeName } from './api';
+export {
+  DelBadge, RecoveryCounts, RecoverySection, RefineButton, RefineDialog, RefineRuns, RefineSelection, SigBadge, SigMarker, SignatureValue, recApi, useItemRecovery,
+} from './recovery';
+export type { ItemRecovery, RecoverySummary, RefineRun, SigStatus, DelStatus } from './recovery';
 export type { ImageProbe, EvidenceImage, FsInfo, ImageOptions, VerifyStatus } from './api';

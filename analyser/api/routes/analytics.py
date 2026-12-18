@@ -30,9 +30,12 @@ def _page(page: int, page_size: int, default: int = 100, mx: int = 1000) -> tupl
 @router.get("/cases/{c}/artifacts")
 def artifacts(c: str, request: Request, type: str | None = None, category: str | None = None, q: str | None = None,
               item_id: int | None = None, date_from: str | None = None, date_to: str | None = None, page: int = 1,
-              page_size: int = 100, sort: str = "ts", dir: str = "desc"):
+              page_size: int = 100, sort: str = "ts", dir: str = "desc", locator: str | None = None):
     page, page_size = _page(page, page_size)
     w, p = [], []
+    if locator:   # locator prefix, e.g. 'mobile:android:whatsapp:' (Devices & apps page -> artifacts of one app)
+        w.append("a.locator LIKE ? ESCAPE '\\'")
+        p.append(locator.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
     cats = _csv(category)
     if cats:
         w.append(f"a.category IN ({qmarks(len(cats))})")

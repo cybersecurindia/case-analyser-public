@@ -13,6 +13,7 @@ import {
   Badge, Button, Card, Dialog, EmptyState, IconButton, ProgressLine, Skeleton, SkeletonGroup, StatNumber, StripedProgress, cx,
 } from '../ui';
 import { Field, Page, PageHead, TextArea, TextInput } from './screenKit';
+import { XlsxButton } from '../features/exports';
 import './Keywords.css';
 
 function ListEditor({ initial, onClose, onSaved }: { initial?: KeywordList; onClose: () => void; onSaved: (jobId?: number) => void }) {
@@ -183,6 +184,8 @@ export default function Keywords() {
                 <Button size="sm" variant="secondary" onClick={() => nav(analyseHref(cid, { filters: { keyword_list: [cur.id] }, sort: { field: 'hits', dir: 'desc' } }))}>Open all hits</Button>
                 <Button size="sm" variant="secondary" leadingIcon={<FileBarChart2 />}
                   onClick={() => nav(`/cases/${encodeURIComponent(cid)}/search-terms?list_id=${cur.id}`)}>Search term report</Button>
+                <XlsxButton cid={cid} kind="search_terms" variant="secondary" label="Excel" params={{ list_id: cur.id }}
+                  title="Search term report for this list (items, hits, unique, family, by custodian and category) to Excel" />
                 <IconButton label={running ? 'Scan running…' : 'Run list again'} variant="soft" size="sm" disabled={running}
                   icon={running ? <LoaderCircle size={16} className="xs-spin" /> : <Play size={16} strokeWidth={1.75} />} onClick={() => run.mutate(cur.id)} />
                 <IconButton glyph="edit" label="Edit list" size="sm" onClick={() => setEditing(cur)} />

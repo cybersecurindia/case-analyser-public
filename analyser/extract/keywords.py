@@ -6,6 +6,8 @@ a leading '*' allows a suffix match ("*coin").
 """
 from __future__ import annotations
 
+import unicodedata
+
 import re
 from typing import Optional
 
@@ -15,6 +17,17 @@ except Exception:  # pragma: no cover
     ahocorasick = None
 
 REGEX_SCAN_CAP = 2_000_000      # chars scanned per regex keyword
+
+
+def _wordch(c: str) -> bool:
+    """Part of a word for literal-term boundaries: letters/digits, combining marks (Indic vowel signs, virama,
+    nukta: categories Mn/Mc) and ZWJ/ZWNJ - so 'माल' does not match inside 'मालिक' and terms ending in a vowel
+    sign keep their boundary."""
+    if c.isalnum():
+        return True
+    if c in "\u200c\u200d":
+        return True
+    return unicodedata.category(c) in ("Mn", "Mc")
 SNIPPET = 160
 
 
@@ -113,9 +126,9 @@ class Matcher:
             for end, entries in self._iter_literal(auto, pyw, hay):
                 for kid, prefix, suffix, ln in entries:
                     start = end - ln + 1
-                    if not suffix and start > 0 and text[start - 1].isalnum() and text[start].isalnum():
+                    if not suffix and start > 0 and _wordch(text[start - 1]) and _wordch(text[start]):
                         continue
-                    if not prefix and end + 1 < n and text[end + 1].isalnum() and text[end].isalnum():
+                    if not prefix and end + 1 < n and _wordch(text[end + 1]) and _wordch(text[end]):
                         continue
                     hit(kid, start, end + 1)
 

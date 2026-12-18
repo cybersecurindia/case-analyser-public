@@ -1,0 +1,47 @@
+/* Digital signatures, QA review and case diary pages. Tokens only. */
+.sg-stack { display: flex; flex-direction: column; gap: var(--grid-gap); margin-top: var(--sp-3); }
+.sg-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.sg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); }
+.sg-form, .sg-picker, .sg-verify { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sg-faint { color: var(--ink-2); }
+.sg-warn { margin: 0; color: var(--red-text, var(--ink)); font-weight: 550; }
+.sg-note { margin: 0; color: var(--ink-2); font-size: var(--fs-small); }
+.sg-break { overflow-wrap: anywhere; }
+.sg-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.sg-table th { text-align: left; font-weight: 600; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.sg-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.sg-acts { white-space: nowrap; text-align: right; }
+.sg-tokens { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sg-token { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--card-nested); display: flex; flex-direction: column; gap: 4px; }
+.sg-cert { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; padding: 4px 6px; border-radius: var(--r-sm); cursor: pointer; font-size: var(--fs-small); }
+.sg-cert.is-on { background: var(--fill); }
+.sg-dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; font-size: var(--fs-small); }
+.sg-dl dt { color: var(--ink-2); }
+.sg-dl dd { margin: 0; overflow-wrap: anywhere; }
+.sg-sig { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sg-sig p { margin: 0; }
+.sg-modules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-small); }
+.sg-modules li { display: flex; gap: var(--sp-2); align-items: center; }
+.sg-link { background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; }
+.sg-link:hover { text-decoration: underline; }
+
+/* QA review */
+.qa-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: var(--grid-gap); align-items: start; margin-top: var(--sp-3); }
+.qa-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.qa-rv { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; color: var(--ink); }
+.qa-rv.is-on { border-color: var(--ink); }
+.qa-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); align-items: start; }
+.qa-check p { margin: 0; }
+.qa-finding { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.qa-hist { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--card-nested); display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-small); }
+
+/* Case diary */
+.dy-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: var(--grid-gap); align-items: start; margin-top: var(--sp-3); }
+.dy-entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.dy-entry { display: flex; flex-direction: column; gap: 6px; }
+.dy-entry--correction { border-left: 4px solid var(--orange-strong, var(--line-strong)); }
+.dy-entry--corrected .dy-text { color: var(--ink-2); }
+.dy-text { margin: 0; white-space: pre-wrap; line-height: 1.45; }
+.dy-refs { list-style: none; margin: 0; padding: 0; font-size: var(--fs-small); display: flex; flex-direction: column; gap: 2px; color: var(--ink-2); }
+.dy-hash { font-size: var(--fs-micro); color: var(--ink-2); }
+.dy-side { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--grid-gap); }

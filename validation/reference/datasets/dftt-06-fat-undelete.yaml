@@ -1,0 +1,111 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test6/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-06-fat-undelete
+title: 'DFTT #6 FAT Undelete Test #1'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test6/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test6/index.html
+  retrieved: '2026-12-18'
+  sha256: 86dd0cbb532458be4910d484d548b37901aada4c5cc8a08c2db2a9a3cff63e51   # of the HTML page as retrieved
+description: '6 MB FAT file system with six deleted files and two deleted directories (single-cluster, multi-cluster and fragmented files), created and deleted in Windows XP.'
+limitations: 'FAT keeps only the first cluster of a deleted file; recovering FRAGMENTED deleted files needs the cluster chain, which FAT erases on deletion. The page publishes the ''incorrect'' MD5 a tool produces when it assumes contiguous clusters - a check that yields it is reported with that explanation. The first character of a deleted 8.3 name is lost on FAT; names are matched with any first character.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/6-undel-fat.zip?download
+    file: 6-undel-fat.zip
+    sha256: 75886edee473a9e4a6e9bc2386ec9ba3f3fa926b9b29d57ff78204e3d33709e5   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 6-fat-undel.dd
+    size: 6160384
+    published: {md5: 4aeb06ecd361777242ab78735d51ace6}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: e6f1f3bc53d426ae6f81b2d7b75598bc95f7447853e38b8f9ca1d1b65f7b3512
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: F01
+    type: fs_file
+    title: 'Deleted \sing.dat (single cluster file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\sing.dat'
+    md5: 59b20779f69ff9f0ac5fcd2c38835a79
+    size: 780
+    deleted: true
+    name_match: fat_deleted
+    source: 'dataset page, Files table row 1 (name, size, MD5)'
+  - id: F02
+    type: fs_file
+    title: 'Deleted \mult1.dat (multiple cluster, non-fragmented file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\mult1.dat'
+    md5: ffd27bd782bdce67750b6b9ee069d2ef
+    size: 3801
+    deleted: true
+    name_match: fat_deleted
+    source: 'dataset page, Files table row 2 (name, size, MD5)'
+  - id: F03
+    type: fs_file
+    title: 'Deleted \frag1.dat (fragmented file) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\frag1.dat'
+    md5: 7a3bc5b763bef201202108f4ba128149
+    size: 1584
+    deleted: true
+    name_match: fat_deleted
+    known_incorrect: {c4f3b9a0f17d464f4fc61b94ecf6cc21: 'the publisher lists this as the MD5 a tool produces when it ignores fragmentation (assumes contiguous clusters)'}
+    source: 'dataset page, Files table row 3 (name, size, MD5)'
+  - id: F04
+    type: fs_file
+    title: 'Deleted \frag2.dat (fragmented file with frag1.dat mixed in) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\frag2.dat'
+    md5: 0e80ab84ef0087e60dfc67b88a1cf13e
+    size: 3873
+    deleted: true
+    name_match: fat_deleted
+    known_incorrect: {965370acfa85aa7e26ab04bbd45cdcae: 'the publisher lists this as the MD5 a tool produces when it ignores fragmentation (assumes contiguous clusters)'}
+    source: 'dataset page, Files table row 4 (name, size, MD5)'
+  - id: F06
+    type: fs_file
+    title: 'Deleted \dir1\mult2.dat (multiple cluster, non-fragmented in deleted directory) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\dir1\mult2.dat'
+    md5: 59cf0e9cd107bc1e75afb7374f6e05bb
+    size: 1715
+    deleted: true
+    name_match: fat_deleted
+    source: 'dataset page, Files table row 6 (name, size, MD5)'
+  - id: F08
+    type: fs_file
+    title: 'Deleted \dir1\dir2\frag3.dat (fragmented file in deleted directories) recovered with the published MD5'
+    requirement: deleted file recovery
+    path: '\dir1\dir2\frag3.dat'
+    md5: 21121699487f3fbbdb9a4b3391b6d3e0
+    size: 2027
+    deleted: true
+    name_match: fat_deleted
+    known_incorrect: {a7a14ac62f79fdea4056ed5e8bcf97ef: 'the publisher lists this as the MD5 a tool produces when it ignores fragmentation (assumes contiguous clusters)'}
+    source: 'dataset page, Files table row 8 (name, size, MD5)'
+  - id: F05
+    type: fs_file
+    title: 'Deleted directory \dir1\ listed'
+    requirement: deleted file recovery
+    path: '\dir1\'
+    is_dir: true
+    deleted: true
+    name_match: fat_deleted
+    source: 'dataset page, Files table row 5 (directory)'
+  - id: F07
+    type: fs_file
+    title: 'Deleted directory \dir1\dir2\ listed'
+    requirement: deleted file recovery
+    path: '\dir1\dir2\'
+    is_dir: true
+    deleted: true
+    name_match: fat_deleted
+    source: 'dataset page, Files table row 7 (directory in deleted directory)'

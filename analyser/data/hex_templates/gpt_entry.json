@@ -1,0 +1,58 @@
+{
+ "id": "gpt_entry",
+ "name": "GPT partition entry",
+ "category": "Partitions",
+ "version": 1,
+ "description": "One 128-byte GPT partition entry.",
+ "endian": "little",
+ "max_size": 128,
+ "fields": [
+  {
+   "name": "Partition type GUID",
+   "type": "guid",
+   "enum": {
+    "c12a7328-f81f-11d2-ba4b-00a0c93ec93b": "EFI system",
+    "e3c9e316-0b5c-4db8-817d-f92df00215ae": "Microsoft reserved",
+    "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7": "Basic data (Windows)",
+    "de94bba4-06d1-4d40-a16a-bfd50179d6ac": "Windows recovery",
+    "0fc63daf-8483-4772-8e79-3d69d8477de4": "Linux filesystem",
+    "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f": "Linux swap",
+    "e6d6d379-f507-44c2-a23c-238f2a3df928": "Linux LVM",
+    "48465300-0000-11aa-aa11-00306543ecac": "Apple HFS+",
+    "7c3457ef-0000-11aa-aa11-00306543ecac": "Apple APFS",
+    "ca7d7ccb-63ed-4c53-861c-1742536059cc": "LUKS",
+    "00000000-0000-0000-0000-000000000000": "unused entry"
+   }
+  },
+  {
+   "name": "Unique partition GUID",
+   "type": "guid"
+  },
+  {
+   "name": "First LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Last LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Attributes",
+   "type": "u64",
+   "flags": {
+    "0x1": "required (platform)",
+    "0x2": "no block-IO protocol",
+    "0x4": "legacy BIOS bootable",
+    "0x1000000000000000": "read-only (MS)",
+    "0x2000000000000000": "shadow copy (MS)",
+    "0x4000000000000000": "hidden (MS)",
+    "0x8000000000000000": "no drive letter (MS)"
+   }
+  },
+  {
+   "name": "Partition name",
+   "type": "utf16le",
+   "size": 72
+  }
+ ]
+}

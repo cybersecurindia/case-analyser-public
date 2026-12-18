@@ -15,6 +15,7 @@ import {
   Badge, Button, Card, Chip, EmptyState, ListRow, PillTabs, RowList, Skeleton, SkeletonGroup, StatNumber, useMeasure,
 } from '../ui';
 import { Page, PageHead, Pager } from './screenKit';
+import { XlsxButton } from '../features/exports';
 import './Timeline.css';
 
 function bucketEnd(t: string, b: Bucket): string {
@@ -173,6 +174,7 @@ export default function Timeline() {
         subtitle={<>Item dates and artifact timestamps ({tzLabel()}). Drag across the chart to zoom into a period; click a column to open that {bucket}.</>}
         actions={<>
           {(from || to) && <Button variant="secondary" leadingIcon={<ZoomOut />} onClick={() => set({ from: undefined, to: undefined, bucket: undefined })}>Reset zoom</Button>}
+          <XlsxButton cid={cid} kind="timeline" variant="secondary" label="Excel" params={{ date_from: from || undefined, date_to: to || undefined, category: catParam }} title="Every event in the current range and categories to Excel (time, kind, title, path, SHA-256)" />
           <Button variant="primary" trailingIcon={<ArrowRight />} onClick={openRange}>Open range in Analyse</Button>
         </>} />
 

@@ -1,0 +1,87 @@
+{
+ "id": "zip_local_header",
+ "name": "ZIP local file header",
+ "category": "Archives",
+ "version": 1,
+ "description": "PK\\x03\\x04 local header (also DOCX/XLSX/PPTX/APK/JAR).",
+ "endian": "little",
+ "max_size": 70000,
+ "fields": [
+  {
+   "name": "Signature",
+   "type": "u32",
+   "hex": true,
+   "expect": 67324752
+  },
+  {
+   "name": "Version needed",
+   "type": "u16"
+  },
+  {
+   "name": "Flags",
+   "type": "u16",
+   "flags": {
+    "0x1": "encrypted",
+    "0x8": "sizes in data descriptor",
+    "0x40": "strong encryption",
+    "0x800": "UTF-8 names"
+   }
+  },
+  {
+   "name": "Compression method",
+   "type": "u16",
+   "enum": {
+    "0": "stored",
+    "8": "deflate",
+    "9": "deflate64",
+    "12": "bzip2",
+    "14": "LZMA",
+    "93": "Zstandard",
+    "95": "xz",
+    "98": "PPMd",
+    "99": "AES (WinZip)"
+   }
+  },
+  {
+   "name": "Modified time",
+   "type": "fattime"
+  },
+  {
+   "name": "Modified date",
+   "type": "fatdate"
+  },
+  {
+   "name": "CRC-32",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Compressed size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Uncompressed size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "File name length",
+   "type": "u16"
+  },
+  {
+   "name": "Extra field length",
+   "type": "u16"
+  },
+  {
+   "name": "File name",
+   "type": "ascii",
+   "size": "{File name length}"
+  },
+  {
+   "name": "Extra field",
+   "type": "bytes",
+   "size": "{Extra field length}"
+  }
+ ]
+}

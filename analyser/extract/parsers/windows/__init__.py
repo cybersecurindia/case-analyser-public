@@ -64,6 +64,14 @@ def detect(name: str, head: bytes, size: int = 0) -> Optional[str]:
         return "usn"
     if low in ("$logfile", "logfile.dat", "$logfile.bin") and head[:4] in (b"RSTR", b"CHKD"):
         return "logfile"
+    # objects recovered by carving (analyser/image/carve/carvers_misc.py) carry no original name
+    if head[:8] == b"ElfChnk\x00":
+        return "evtx_chunk"
+    if low.startswith("carved_") and low.endswith(".usn"):
+        return "usn"
+    if low.startswith("carved_") and low.endswith(".ri") and head[:1] in (b"\x01", b"\x02") \
+            and head[1:8] == b"\x00" * 7:
+        return "recycle_i"
     return None
 
 
@@ -124,5 +132,37 @@ def _dispatch(kind: str, opener, name: str, size: int, limit: int, max_text: int
     if kind == "usn":
         return fileart.usn(opener, name, size, limit, max_text)
     if kind == "logfile":
-        return fileart.logfile(opener, name, size)
+        from . import ntfs_history
+        try:
+            return ntfs_history.logfile(opener, name, size, limit)
+        except Exception:  # noqa: BLE001 - fall back to the page summary
+            return fileart.logfile(opener, name, size)
+    if kind == "evtx_chunk":
+        return _evtx_chunk(opener, name, opts)
     return None
+
+
+def _evtx_chunk(opener, name: str, opts) -> Optional[dict]:
+    """Orphan EVTX chunk (carved): libevtx needs a file header, so an in-memory 4 KiB header is placed in front of
+    the UNCHANGED chunk bytes for parsing only (the item's content is not modified)."""
+    import io
+    import struct
+    import zlib
+    from . import evtx
+    with opener() as f:
+        chunk = f.read(65536)
+    if len(chunk) < 65536:
+        return None
+    first, last = struct.unpack("<QQ", chunk[8:24])
+    h = bytearray(4096)
+    h[:8] = b"ElfFile\x00"
+    struct.pack_into("<QQQIHHHH", h, 8, 0, 0, last + 1, 128, 1, 3, 4096, 1)
+    struct.pack_into("<I", h, 124, zlib.crc32(bytes(h[:120])) & 0xFFFFFFFF)
+    blob = bytes(h) + chunk
+    r = evtx.parse(lambda: io.BytesIO(blob), name, opts)
+    if r is not None:
+        m = r.setdefault("meta", {})
+        m["windows_artifact"] = "evtx_chunk"
+        m["support_note"] = ("Orphan event-log chunk recovered by carving; parsed with a synthetic file header "
+                             "(in memory only). Record numbers " + f"{first}-{last}.")
+    return r

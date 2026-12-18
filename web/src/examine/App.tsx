@@ -20,7 +20,20 @@ import { TakeoutPage } from '../features/takeout';
 import { CourtPage } from '../features/court';
 import { WindowsArtifactsPage } from '../features/windows';
 import { PhonePage } from '../features/phone';
+import { SocialsPage } from '../features/socials';
+import { DevicesPage } from '../features/devices';
 import { CustomArtifactsPage } from '../features/custom';
+import { ChronologyPage } from '../features/chronology';
+import { DashboardsPage } from '../features/dashboards';
+import { TarPage } from '../features/tar';
+import { IntelPage, WatchlistsPage } from '../features/intel';
+import { SigningPage } from '../features/signing';
+import { QaReviewPage } from '../features/qareview';
+import { DiaryPage } from '../features/diary';
+import { ColocationPage, PersonProfilePage, PersonsPage } from '../features/persons';
+import { AssistantPage } from '../features/assistant';
+import { FacesPage } from '../features/faces';
+import { TemplatesPage } from '../features/templates';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
@@ -109,7 +122,23 @@ export default function App() {
           <Route path="court" element={<CourtPage />} />
           <Route path="windows" element={<WindowsArtifactsPage />} />
           <Route path="phone" element={<PhonePage />} />
+          <Route path="socials" element={<SocialsPage />} />
+          <Route path="devices" element={<DevicesPage />} />
           <Route path="custom-artifacts" element={<CustomArtifactsPage />} />
+          <Route path="chronology" element={<ChronologyPage />} />
+          <Route path="dashboards" element={<DashboardsPage />} />
+          <Route path="tar" element={<TarPage />} />
+          <Route path="intel" element={<IntelPage />} />
+          <Route path="watchlists" element={<WatchlistsPage />} />
+          <Route path="signing" element={<SigningPage />} />
+          <Route path="qa" element={<QaReviewPage />} />
+          <Route path="diary" element={<DiaryPage />} />
+          <Route path="faces" element={<FacesPage />} />
+          <Route path="assistant" element={<AssistantPage />} />
+          <Route path="persons" element={<PersonsPage />} />
+          <Route path="persons/:personId" element={<PersonProfilePage />} />
+          <Route path="colocation" element={<ColocationPage />} />
+          <Route path="templates" element={<TemplatesPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -170,7 +170,7 @@ def test_locations_api(synth):
         r = cl.get(f"/api/cases/{cid}/locations")
         assert r.status_code == 200, r.text
         res = r.json()
-        assert res["total"] == 4 and res["sources"] == {"exif": 2, "video": 1, "chat": 1, "takeout": 0, "other": 0}
+        assert res["total"] == 4 and res["sources"] == {"exif": 2, "video": 1, "chat": 1, "takeout": 0, "mobile": 0, "other": 0}
         ids = [x["artifact_id"] for x in res["items"]]
         assert ids == [10, 12, 11, 15]                       # by time, unknown time last
         a, chat, vid, notime = res["items"]

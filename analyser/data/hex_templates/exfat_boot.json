@@ -1,0 +1,120 @@
+{
+ "id": "exfat_boot",
+ "name": "exFAT boot sector",
+ "category": "File systems",
+ "version": 1,
+ "description": "exFAT main boot sector.",
+ "endian": "little",
+ "max_size": 512,
+ "fields": [
+  {
+   "name": "Jump instruction",
+   "type": "bytes",
+   "size": 3
+  },
+  {
+   "name": "File system name",
+   "type": "ascii",
+   "size": 8,
+   "expect": "EXFAT   "
+  },
+  {
+   "name": "Must be zero",
+   "type": "bytes",
+   "size": 53
+  },
+  {
+   "name": "Partition offset",
+   "type": "u64",
+   "unit": "sectors"
+  },
+  {
+   "name": "Volume length",
+   "type": "u64",
+   "unit": "sectors"
+  },
+  {
+   "name": "FAT offset",
+   "type": "u32",
+   "unit": "sectors"
+  },
+  {
+   "name": "FAT length",
+   "type": "u32",
+   "unit": "sectors"
+  },
+  {
+   "name": "Cluster heap offset",
+   "type": "u32",
+   "unit": "sectors"
+  },
+  {
+   "name": "Cluster count",
+   "type": "u32"
+  },
+  {
+   "name": "Root directory first cluster",
+   "type": "u32"
+  },
+  {
+   "name": "Volume serial number",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "File system revision",
+   "type": "u16",
+   "hex": true
+  },
+  {
+   "name": "Volume flags",
+   "type": "u16",
+   "flags": {
+    "0x1": "second FAT active",
+    "0x2": "volume dirty",
+    "0x4": "media failure",
+    "0x8": "clear to zero"
+   }
+  },
+  {
+   "name": "Bytes per sector shift",
+   "type": "u8",
+   "note": "bytes per sector = 2^n"
+  },
+  {
+   "name": "Sectors per cluster shift",
+   "type": "u8"
+  },
+  {
+   "name": "Number of FATs",
+   "type": "u8"
+  },
+  {
+   "name": "Drive select",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Percent in use",
+   "type": "u8",
+   "unit": "%"
+  },
+  {
+   "name": "Reserved",
+   "type": "bytes",
+   "size": 7
+  },
+  {
+   "name": "Boot code",
+   "type": "bytes",
+   "size": 390
+  },
+  {
+   "name": "Boot signature",
+   "type": "u16",
+   "expect": 43605,
+   "hex": true
+  }
+ ],
+ "applies_at": "sector 0 of an exFAT volume"
+}

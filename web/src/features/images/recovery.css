@@ -1,0 +1,15 @@
+/* Deleted-data recovery parity UI (recovery.tsx) */
+.rec-sig { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rec-sigmark { font: 500 10.5px/1 var(--font-ui); border-radius: 999px; padding: 3px 7px; border: 1px solid var(--line-strong); color: var(--ink-2); white-space: nowrap; }
+.rec-sigmark--mismatch { border-color: var(--alert, #c2410c); color: var(--alert, #c2410c); }
+.rec-sigmark--unknown_signature { border-style: dashed; }
+.rec-steps { display: flex; flex-direction: column; gap: 10px; }
+.rec-step { display: flex; flex-direction: column; gap: 2px; }
+.rec-step.is-off { opacity: .55; }
+.rec-step__help { margin-left: 26px; }
+.rec-step__opts { margin: 4px 0 0 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rec-runs { margin-top: 10px; }
+.rec-counts { display: flex; flex-wrap: wrap; gap: 18px; }
+.rec-counts__grp { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.rec-counts__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; color: inherit; font: inherit; }
+.rec-counts__row:hover b { text-decoration: underline; }

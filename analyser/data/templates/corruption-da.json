@@ -1,0 +1,306 @@
+{
+ "schema": "case-template/1",
+ "id": "corruption-da",
+ "name": "Corruption / disproportionate assets",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Bribe demands, kickbacks, benami holdings, assets and expenditure in the check period.",
+ "law": [
+  "Prevention of Corruption Act 1988 (s.7, s.13(1)(b), s.13(2))",
+  "Benami Transactions (Prohibition) Act 1988",
+  "PMLA 2002 where applicable"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "bribe",
+   "name": "Bribe / kickback talk",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "bribe",
+    "kickback",
+    "speed money",
+    "cut money",
+    "suvidha shulk",
+    "rishwat",
+    "file nikalwa",
+    "file pass karwa",
+    "kitna dena hoga",
+    "kitna lagega kaam",
+    "under the table",
+    "रिश्वत",
+    "सुविधा शुल्क"
+   ],
+   "note": ""
+  },
+  {
+   "id": "benami",
+   "name": "Benami holdings / hawala",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "benami",
+    "बेनामी",
+    "in my wife's name",
+    "in my brother's name",
+    "in his wife's name",
+    "biwi ke naam",
+    "hawala",
+    "angadia",
+    "हवाला",
+    "unaccounted cash",
+    "black money",
+    "kala dhan",
+    "काला धन"
+   ],
+   "note": ""
+  },
+  {
+   "id": "assets",
+   "name": "Assets & property (context)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "sale deed",
+    "registry karwa",
+    "power of attorney",
+    "bank locker",
+    "locker key",
+    "gold biscuit",
+    "cash in hand",
+    "farmhouse",
+    "uske naam pe",
+    "chai pani",
+    "chai-pani",
+    "चाय पानी",
+    "lifafa",
+    "लिफाफा",
+    "कमीशन"
+   ],
+   "note": "Ordinary property and family words: in a DA case they locate assets; they do not indicate wrongdoing."
+  },
+  {
+   "id": "procurement",
+   "name": "Tenders / approvals (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "tender",
+    "work order",
+    "contractor",
+    "approval",
+    "sanction",
+    "transfer posting",
+    "commission",
+    "percentage",
+    "bill pass"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "amount-lakh-crore",
+   "name": "Amount in lakh / crore",
+   "regex": "\\b\\d+(?:\\.\\d+)?\\s?(?:lakh|lakhs|lac|lacs|crore|crores|cr)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Amounts written in lakh / crore."
+  },
+  {
+   "id": "rupee-amount",
+   "name": "Rupee amount",
+   "regex": "(?:₹|\\bRs\\.?|\\bINR)\\s?\\d[\\d,]*(?:\\.\\d+)?",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Amounts in rupees."
+  }
+ ],
+ "entity_types": [
+  "pan",
+  "gstin",
+  "cin",
+  "bank_account",
+  "ifsc",
+  "vehicle",
+  "person",
+  "org"
+ ],
+ "artifact_categories": [
+  "Spreadsheet",
+  "PDF",
+  "Picture",
+  "Email",
+  "Chat",
+  "Financial",
+  "Word Processing"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Property papers, diaries and ledgers are often scanned: OCR of pictures is on.",
+  "Use Dashboards / Excel export to tabulate assets by date within the check period."
+ ],
+ "rules": [
+  {
+   "name": "Bribe talk → finding folder 'Bribe demands & communications'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "bribe"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Bribe demands & communications",
+    "significance": "review"
+   }
+  },
+  {
+   "name": "Benami / hawala terms → tag 'Benami / hawala: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "benami"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Benami / hawala: review"
+   }
+  },
+  {
+   "name": "Asset & property words → tag 'Assets'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "assets"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Assets"
+   }
+  },
+  {
+   "name": "Company / tax identifiers → tag 'Entities & companies'",
+   "enabled": false,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "pan",
+     "gstin",
+     "cin"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Entities & companies"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": ""
+ },
+ "report_sections": [
+  {
+   "name": "Check period & known income",
+   "description": "Check period from the FIR; known sources of income with evidence."
+  },
+  {
+   "name": "Assets acquired",
+   "description": "Immovable and movable assets with date, value and holder."
+  },
+  {
+   "name": "Expenditure",
+   "description": "Major expenditure in the check period."
+  },
+  {
+   "name": "Benami holdings & associates",
+   "description": "Assets held in others' names and the link to the public servant."
+  },
+  {
+   "name": "Bribe demands & communications",
+   "description": "Demands, negotiations, payments, intermediaries."
+  },
+  {
+   "name": "Ledgers, diaries & cash records",
+   "description": "Hand-written or digital records of receipts."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "period",
+   "question": "What is the check period, and are all dated records placed within or outside it?",
+   "hint": ""
+  },
+  {
+   "id": "income",
+   "question": "What records of known income (salary, returns, rent) are on the devices?",
+   "hint": ""
+  },
+  {
+   "id": "assets",
+   "question": "Which assets were acquired (deeds, registries, vehicles, jewellery, deposits) and when?",
+   "hint": ""
+  },
+  {
+   "id": "benami",
+   "question": "Are assets held in names of relatives or associates, with evidence of who paid?",
+   "hint": ""
+  },
+  {
+   "id": "demands",
+   "question": "Are there bribe demands or negotiations (amount, work, date, intermediary)?",
+   "hint": ""
+  },
+  {
+   "id": "ledgers",
+   "question": "Are there ledgers, diaries or spreadsheets of receipts / payments?",
+   "hint": ""
+  },
+  {
+   "id": "cash",
+   "question": "Is there evidence of cash movement (hawala / angadia, lockers, cash photos)?",
+   "hint": ""
+  },
+  {
+   "id": "foreign",
+   "question": "Any foreign assets, accounts or travel paid by others?",
+   "hint": ""
+  }
+ ]
+}

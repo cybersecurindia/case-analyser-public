@@ -1,0 +1,228 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test2/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-02-fat-keyword
+title: 'DFTT #2 FAT Keyword Search Test'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test2/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test2/index.html
+  retrieved: '2026-12-18'
+  sha256: 2890d43060f24cc95154170579e0c0bf56363d22710febe01e58df187e15766a   # of the HTML page as retrieved
+description: 'FAT file system with ASCII strings placed in files, across file boundaries, in slack, in unallocated space, in a deleted file and in a directory entry; plus case-insensitive and grep regular-expression variations.'
+limitations: 'The page itself says not every string will be found by every tool and that this is acceptable when the tool documents its behaviour. Case Analyser''s keyword engine searches the extracted text of files (allocated, deleted, streams, carved) and their names; strings the answer key places in slack, unallocated space, across two files or in raw directory entries are reported N/A (outside the documented scope) with whatever the tool found. Regular expressions are grep (POSIX) syntax: [[:alpha:]]/[[:space:]] are translated to Python re syntax; the translation is shown in the report.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/2-kwsrch-fat.zip?download
+    file: 2-kwsrch-fat.zip
+    sha256: 393fe92862994ad3ac7394a00e887fa42a4a9e8d137da986b9535663493925dd   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: fat-img-kw.dd
+    size: 15728640
+    published: {md5: bac12239bd466fa6c86ceb0b0426da0a}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: b173fd82a052e2637cfeb89cf21a603817f072799a63decffbfc948fc19a06e6
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: K01
+    type: keyword
+    title: 'Keyword first'
+    requirement: keyword search
+    term: 'first'
+    case_sensitive: true
+    expect_in: ['/file1.dat']
+    published_location: 'sector 271 offset 167: file1.dat (in file)'
+    source: 'dataset page, Standard Terms row 1 (string, sector, offset, file, note)'
+  - id: K02
+    type: keyword
+    title: 'Keyword SECOND'
+    requirement: keyword search
+    term: 'SECOND'
+    case_sensitive: true
+    expect_in: ['/file2.dat']
+    published_location: 'sector 272 offset 288: file2.dat (in file)'
+    source: 'dataset page, Standard Terms row 2 (string, sector, offset, file, note)'
+  - id: K02b
+    type: keyword
+    title: 'Keyword SECOND'
+    requirement: keyword search
+    term: 'SECOND'
+    case_sensitive: true
+    scope: directory_entry
+    published_location: 'sector 239 offset 480: N/A (in dentry - file name)'
+    source: 'dataset page, Standard Terms row 2 (string, sector, offset, file, note)'
+  - id: K03
+    type: keyword
+    title: 'Keyword 1cross1'
+    requirement: keyword search
+    term: '1cross1'
+    case_sensitive: true
+    scope: spans_files
+    published_location: 'sector 271 offset 508: file1.dat and /file2.dat (crosses two allocated files)'
+    source: 'dataset page, Standard Terms row 3 (string, sector, offset, file, note)'
+  - id: K04
+    type: keyword
+    title: 'Keyword 2cross2'
+    requirement: keyword search
+    term: '2cross2'
+    case_sensitive: true
+    expect_in: ['/file3.dat']
+    published_location: 'sector 273 offset 508: file3.dat (crosses consecutive sectors in a file)'
+    source: 'dataset page, Standard Terms row 4 (string, sector, offset, file, note)'
+  - id: K05
+    type: keyword
+    title: 'Keyword 3cross3'
+    requirement: keyword search
+    term: '3cross3'
+    case_sensitive: true
+    scope: unallocated
+    published_location: 'sector 283 offset 508: N/A (crosses in unalloc)'
+    source: 'dataset page, Standard Terms row 5 (string, sector, offset, file, note)'
+  - id: K06
+    type: keyword
+    title: 'Keyword 1slack1'
+    requirement: keyword search
+    term: '1slack1'
+    case_sensitive: true
+    scope: file_slack
+    published_location: 'sector 272 offset 396: file2.dat and file2.dat slack (crosses a file into slack)'
+    source: 'dataset page, Standard Terms row 6 (string, sector, offset, file, note)'
+  - id: K07
+    type: keyword
+    title: 'Keyword 2slack2'
+    requirement: keyword search
+    term: '2slack2'
+    case_sensitive: true
+    scope: file_slack
+    published_location: 'sector 274 offset 508: file3.dat slack and file4.dat (crosses slack into a file)'
+    source: 'dataset page, Standard Terms row 7 (string, sector, offset, file, note)'
+  - id: K08
+    type: keyword
+    title: 'Keyword 3slack3'
+    requirement: keyword search
+    term: '3slack3'
+    case_sensitive: true
+    scope: file_slack
+    published_location: 'sector 277 offset 385: file4.dat slack (in slack)'
+    source: 'dataset page, Standard Terms row 8 (string, sector, offset, file, note)'
+  - id: K09
+    type: keyword
+    title: 'Keyword 1fragment1'
+    requirement: keyword search
+    term: '1fragment1'
+    case_sensitive: true
+    expect_in: ['/file4.dat']
+    published_location: 'sector 275 offset 507: file4.dat (crosses fragmented sectors)'
+    source: 'dataset page, Standard Terms row 9 (string, sector, offset, file, note)'
+  - id: K10
+    type: keyword
+    title: 'Keyword 2fragment sentence2'
+    requirement: keyword search
+    term: '2fragment sentence2'
+    case_sensitive: true
+    expect_in: ['/file6.dat']
+    published_location: 'sector 278 offset 502: file6.dat (crosses fragmented sectors on '' '')'
+    source: 'dataset page, Standard Terms row 10 (string, sector, offset, file, note)'
+  - id: K12
+    type: keyword
+    title: 'Keyword a?b\c*d$e#f[g^'
+    requirement: keyword search
+    term: 'a?b\c*d$e#f[g^'
+    case_sensitive: true
+    expect_in: ['/file7.dat']
+    published_location: 'sector 279 offset 160: file7.dat (regexp values)'
+    source: 'dataset page, Standard Terms row 12 (string, sector, offset, file, note)'
+  - id: K11
+    type: keyword
+    title: 'Keyword deleted'
+    requirement: keyword search
+    term: 'deleted'
+    case_sensitive: true
+    expect_in: ['/file5.dat']
+    published_location: 'sector 276 offset 230: file5.dat (deleted) (deleted file)'
+    name_match: fat_deleted
+    source: 'dataset page, Standard Terms row 11 (string, sector, offset, file, note)'
+  - id: K13
+    type: keyword
+    title: 'Case-insensitive FirST'
+    requirement: keyword search
+    term: 'FirST'
+    case_sensitive: false
+    expect_in: ['/file1.dat']
+    source: 'dataset page, Variations row 13 (should find ''first''); file locations from Standard Terms row 1'
+  - id: K14
+    type: keyword
+    title: 'Regex f[[:alpha:]]rst'
+    requirement: keyword search
+    term: 'f[[:alpha:]]rst'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file1.dat']
+    source: 'dataset page, Variations row 14 (should find ''first''); file locations from Standard Terms row 1'
+  - id: K15
+    type: keyword
+    title: 'Regex f[a-z]r[0-9]?s[[:space:]]*t'
+    requirement: keyword search
+    term: 'f[a-z]r[0-9]?s[[:space:]]*t'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file1.dat']
+    source: 'dataset page, Variations row 15 (should find ''first''); file locations from Standard Terms row 1'
+  - id: K16
+    type: keyword
+    title: 'Regex d[a-z]l.?t.?d'
+    requirement: keyword search
+    term: 'd[a-z]l.?t.?d'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file5.dat']
+    name_match: fat_deleted
+    source: 'dataset page, Variations row 16 (should find ''deleted''); file locations from Standard Terms row 11'
+  - id: K17
+    type: keyword
+    title: 'Regex [r-t][[:space:]]?[j-m][[:space:]]?[a-c]{2,2}[[:space:]]?[j-m]'
+    requirement: keyword search
+    term: '[r-t][[:space:]]?[j-m][[:space:]]?[a-c]{2,2}[[:space:]]?[j-m]'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    scope: file_slack
+    published_location: 'the slack strings (rows 6-8)'
+    source: 'dataset page, Variations row 17 (should find ''1slack1'', ''2slack2'', ''3slack''); file locations from Standard Terms rows 6-8'
+  - id: K18
+    type: keyword
+    title: 'Regex [1572943][[:space:]]?fr.{2,3}ent[[:space:]]?'
+    requirement: keyword search
+    term: '[1572943][[:space:]]?fr.{2,3}ent[[:space:]]?'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file4.dat', '/file6.dat']
+    source: 'dataset page, Variations row 18 (should find ''1fragment'', ''2fragment''); file locations from Standard Terms rows 9-10'
+  - id: K19
+    type: keyword
+    title: 'Regex a\??[a-c]\\*[a-c]\**'
+    requirement: keyword search
+    term: 'a\??[a-c]\\*[a-c]\**'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file7.dat']
+    source: 'dataset page, Variations row 19 (should find a?b\c*); file locations from Standard Terms row 12'
+  - id: K20
+    type: keyword
+    title: 'Regex [[:alpha:]]\??x?y?Q?[a-c]\\*u*[a-c]\**d\$[0-9]*e#'
+    requirement: keyword search
+    term: '[[:alpha:]]\??x?y?Q?[a-c]\\*u*[a-c]\**d\$[0-9]*e#'
+    case_sensitive: true
+    regex: true
+    syntax: posix
+    expect_in: ['/file7.dat']
+    source: 'dataset page, Variations row 20 (should find a?b\c*d$e#); file locations from Standard Terms row 12'

@@ -14,7 +14,7 @@ export const GROUPS: [string, string[]][] = [
   ['Communication', ['Email', 'Chat', 'Contacts', 'Calendar']],
   ['Documents', ['Word Processing', 'Spreadsheet', 'Presentation', 'PDF', 'Text', 'Web Page']],
   ['Media', ['Picture', 'Video', 'Audio']],
-  ['Web & Data', ['Web History', 'Database', 'Data File', 'Log']],
+  ['Web & Data', ['Web History', 'Database', 'Data File', 'Log', 'Financial']],
   ['Containers', ['Archive', 'Mail Store', 'Folder']],
   ['Other', ['Executable', 'Encrypted', 'Unknown']],
 ];

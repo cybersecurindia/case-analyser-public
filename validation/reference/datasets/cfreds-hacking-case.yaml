@@ -1,0 +1,50 @@
+# NIST CFReDS "Hacking Case" - answer key NOT yet transcribed (the CFReDS hosts could not be reached from the
+# development environment). Follow docs/validation/reference-datasets.md "Transcribing an answer key" before using
+# this dataset as evidence of validation: every expected value must be copied from the published answer document
+# and cite its page / question number.
+id: cfreds-hacking-case
+title: 'NIST CFReDS Hacking Case (Dell CPi laptop "Greg Schardt / Mr. Evil")'
+family: NIST CFReDS (Computer Forensic Reference Data Sets)
+publisher: 'NIST, Computer Forensic Reference Data Sets (CFReDS) project'
+page: https://cfreds.nist.gov/   # search the portal for "Hacking Case"; older copy: https://cfreds-archive.nist.gov/Hacking_Case.html
+licence: 'NIST CFReDS data sets are published by NIST for tool testing and training; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'Questions and answers are published with the data set on the CFReDS page (verify the current location on the portal).'
+description: 'Windows XP laptop image (split raw/EWF) left with hacking tools; the published questions cover the image hash, OS and user accounts, installed programs, e-mail/newsgroup/IRC artefacts, recycle bin and deleted files.'
+limitations: 'Answer key not transcribed yet: all content checks are MANUAL until a reviewer fills in published values with citations. Download URL and file names must be confirmed on the portal.'
+downloads: []        # add {url, file, sha256} after downloading from the CFReDS portal on the laptop
+images:
+  main:
+    file: 'SCHARDT.001'            # first segment of the split raw image as distributed (confirm); an .E01 copy is also distributed
+    published: {}                  # fill in: MD5 printed in the answer key / acquisition log (cite it in published_source)
+checks:
+  - id: Q-HASH
+    type: manual
+    title: 'Image hash stated in the answer key equals the computed hash'
+    look_at: 'Compare the HASH-main row of this report with the MD5 the answer key gives for the image; then record it under images.main.published (with published_source) so later runs check it automatically.'
+    source: 'CFReDS Hacking Case answer key (question about the image hash)'
+  - id: Q-OS
+    type: manual
+    title: 'Operating system, registered owner, computer name, time zone'
+    look_at: 'Windows artefacts / registry views: compare OS version, registered owner, computer name, time zone and last shutdown with the answer key.'
+    source: 'CFReDS Hacking Case answer key (system questions)'
+  - id: Q-USERS
+    type: manual
+    title: 'User accounts and last logged-on user'
+    look_at: 'User accounts (SAM) view: number of accounts and the last user to log on, compared with the answer key.'
+    source: 'CFReDS Hacking Case answer key (account questions)'
+  - id: Q-PROGRAMS
+    type: manual
+    title: 'Hacking programs installed'
+    look_at: 'Installed programs / Program Files listing: compare with the programs named in the answer key.'
+    source: 'CFReDS Hacking Case answer key (installed software questions)'
+  - id: Q-MAIL
+    type: manual
+    title: 'E-mail / newsgroup / IRC artefacts'
+    look_at: 'E-mail, newsgroup and chat artefacts: e-mail address, NNTP server, newsgroups subscribed, IRC channels, compared with the answer key.'
+    source: 'CFReDS Hacking Case answer key (communication questions)'
+  - id: Q-DELETED
+    type: manual
+    title: 'Recycle bin / deleted executables'
+    look_at: 'Deleted files and Recycle Bin view: number and names of deleted executables compared with the answer key.'
+    source: 'CFReDS Hacking Case answer key (recycle bin question)'

@@ -1,0 +1,283 @@
+{
+ "schema": "case-template/1",
+ "id": "cheating-forgery",
+ "name": "Cheating, impersonation & forgery",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Identity theft and impersonation (IT Act 66C / 66D), forged documents, IDs, stamps and signatures.",
+ "law": [
+  "IT Act 2000 s.66C, s.66D",
+  "BNS 2023 s.318-319, s.336-340 (forgery; IPC 463-471)"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "forgery-en",
+   "name": "Forgery / fake documents",
+   "strength": "strong",
+   "languages": [
+    "en"
+   ],
+   "terms": [
+    "fake aadhaar",
+    "edited aadhaar",
+    "aadhaar editing",
+    "fake pan card",
+    "pan card editing",
+    "fake marksheet",
+    "fake degree",
+    "fake experience letter",
+    "fake salary slip",
+    "fake bank statement",
+    "forged signature",
+    "copy the signature",
+    "fake stamp",
+    "stamp png",
+    "letterhead psd",
+    "editable psd",
+    "fake voter id",
+    "fake driving licence",
+    "fake passport"
+   ],
+   "note": ""
+  },
+  {
+   "id": "forgery-hi",
+   "name": "Forgery - Hindi & Hinglish",
+   "strength": "strong",
+   "languages": [
+    "hi",
+    "hi-Latn"
+   ],
+   "terms": [
+    "farzi aadhaar",
+    "nakli aadhaar",
+    "farzi",
+    "nakli marksheet",
+    "fake banwa do",
+    "aadhaar bana do",
+    "certificate bana do",
+    "sign copy kar do",
+    "nakli mohar",
+    "फर्जी",
+    "जाली दस्तावेज़",
+    "नकली आधार",
+    "नकली मार्कशीट",
+    "नकली मोहर"
+   ],
+   "note": ""
+  },
+  {
+   "id": "impersonation",
+   "name": "Impersonation / account takeover",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "fake profile",
+    "clone profile",
+    "cloned account",
+    "impersonat*",
+    "using his photo",
+    "using her photo",
+    "sim swap",
+    "uske naam se id",
+    "uski id se"
+   ],
+   "note": ""
+  },
+  {
+   "id": "forgery-context",
+   "name": "Documents & identity context (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn",
+    "hi"
+   ],
+   "terms": [
+    "signature scan",
+    "rubber stamp",
+    "jaali",
+    "mohar",
+    "मोहर",
+    "जाली",
+    "duplicate sim",
+    "esim activation",
+    "account recovery code",
+    "recovery email changed",
+    "posing as"
+   ],
+   "note": "Everyday uses: HR asks for signature scans, 'jaali' is also a mesh / net, SIMs are re-issued."
+  }
+ ],
+ "patterns": [
+  {
+   "id": "id-design-file",
+   "name": "Design file of an ID / stamp / signature",
+   "regex": "\\b[\\w ()-]{0,30}(?:aadha+r|pan[ _-]?card|id[ _-]?card|voter|passport|licen[cs]e|marksheet|degree|certificate|stamp|seal|signature|sign)[\\w ()-]{0,30}\\.(?:psd|cdr|xcf|ai|indd|svg)\\b",
+   "case_sensitive": false,
+   "strength": "strong",
+   "description": "Editable design files named after IDs, stamps or signatures."
+  }
+ ],
+ "entity_types": [
+  "aadhaar",
+  "pan",
+  "voter_id",
+  "passport",
+  "driving_licence",
+  "gstin",
+  "email",
+  "phone"
+ ],
+ "artifact_categories": [
+  "Picture",
+  "PDF",
+  "Word Processing",
+  "Executable",
+  "Email",
+  "Chat",
+  "Web History"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "thumbnails": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "OCR of pictures is on: scanned IDs and certificates are images.",
+  "Windows artifacts (MRU, jump lists, LNK) show which files were opened in editing software."
+ ],
+ "rules": [
+  {
+   "name": "Forgery phrases → tag 'Forgery: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "forgery-en",
+     "forgery-hi",
+     "patterns:id-design-file"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Forgery: review"
+   }
+  },
+  {
+   "name": "Impersonation phrases → tag 'Impersonation: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "impersonation"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Impersonation: review"
+   }
+  },
+  {
+   "name": "Identity documents → tag 'Identity numbers'",
+   "enabled": false,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "aadhaar",
+     "pan",
+     "voter_id",
+     "passport",
+     "driving_licence"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Identity numbers"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": "Hash the questioned documents and add them as an 'alert' set to find every copy."
+ },
+ "report_sections": [
+  {
+   "name": "Questioned documents",
+   "description": "Each questioned document, where it was found, its hashes and metadata."
+  },
+  {
+   "name": "Creation & editing evidence",
+   "description": "Source design files, editing software, MRU / recent files, temp files."
+  },
+  {
+   "name": "Templates, stamps & signatures",
+   "description": "Reusable templates, stamp images and signature scans."
+  },
+  {
+   "name": "Use & transmission",
+   "description": "Where the documents were sent or uploaded and to whom."
+  },
+  {
+   "name": "Impersonated identities & accounts",
+   "description": "Victim identities, fake profiles, account takeovers."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "create",
+   "question": "Was the device used to create or edit the questioned document (source files, software, recent-files lists)?",
+   "hint": ""
+  },
+  {
+   "id": "metadata",
+   "question": "What do the document metadata say (author, software, created / modified) and are they consistent?",
+   "hint": ""
+  },
+  {
+   "id": "templates",
+   "question": "Are there templates of government IDs, stamps, seals or signatures?",
+   "hint": ""
+  },
+  {
+   "id": "victim",
+   "question": "Whose identity was used? Is the victim's PII (Aadhaar, PAN, photos) on the device and from where?",
+   "hint": ""
+  },
+  {
+   "id": "transmit",
+   "question": "Was the document sent, printed or uploaded, and to whom / where?",
+   "hint": ""
+  },
+  {
+   "id": "accounts",
+   "question": "Which accounts used the impersonated identity (logins, recovery numbers, IPs)?",
+   "hint": ""
+  },
+  {
+   "id": "payment",
+   "question": "Was money obtained using the false identity or document?",
+   "hint": ""
+  },
+  {
+   "id": "others",
+   "question": "Are there other forged documents for other people (a service being offered)?",
+   "hint": ""
+  }
+ ]
+}

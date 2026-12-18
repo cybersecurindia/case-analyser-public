@@ -1,0 +1,151 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test11/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-11-carve-fat
+title: 'DFTT #11 Basic Data Carving Test #1 (FAT32)'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier / Nick Mikus, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test11/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test11/index.html
+  retrieved: '2026-12-18'
+  sha256: d75582718f3ac554e726478b319486990446ca5724c9f26858440874dd432de3   # of the HTML page as retrieved
+description: 'FAT32 file system with a corrupted boot sector (cannot be mounted) - files must be carved: DOC, WAV, JPEG (one with a corrupted header byte), XLS, linearized and non-linearized PDF, GIF, MOV, WMV, PPT, ZIP.'
+limitations: 'haxor2.jpg has a deliberately corrupted header byte (published note); the page''s intent is to show the importance of ignoring corrupted files, so recovering it is informational. Sector numbers are converted to byte offsets (sector x 512) for the notes only; the pass criterion is the MD5.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/11-carve-fat.zip?download
+    file: 11-carve-fat.zip
+    sha256: 0c5e850a29f5811a4861a8d75404f7c45ab1b4526981414c7f86d223d5a71b67   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: 11-carve-fat.dd
+    size: 64979456
+    published: {md5: 0069813c892a462f88dc6d376624f7d9}
+    published_source: 'dataset page, Download section (MD5 of the image)'
+    sha256: 83585232e908529286f1ff04c43b4d858604875c733183a9e3b44a07ff818d26
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+processing: {image_profile: full_carve}
+checks:
+  - id: C01
+    type: carved_file
+    title: '2003_document.doc - A Valid DOC file'
+    requirement: file carving
+    md5: e72f388b36f9370f19696b164c308482
+    size: 19968
+    offset: 143872   # first data sector 281 x 512 (published Sectors column: (0-38) 281 -320)
+    source: 'dataset page, Files table row 1 (name, MD5, size, sectors)'
+  - id: C02
+    type: carved_file
+    title: 'enterprise.wav - A valid WAV file'
+    requirement: file carving
+    md5: 7629b89adade055f6783dc1773274215
+    size: 318895
+    offset: 8202752   # first data sector 16021 x 512 (published Sectors column: (0-622) 16021 -16644)
+    source: 'dataset page, Files table row 2 (name, MD5, size, sectors)'
+  - id: C03
+    type: carved_file
+    title: 'haxor2.jpg - An invalid JPEG with only 1 header byte corrupted. This byte is located at offset 19 within the file.'
+    requirement: file carving
+    md5: 84e1dceac2eb127fef5bfdcb0eae324b
+    size: 24367
+    offset: 8522240   # first data sector 16645 x 512 (published Sectors column: (0-47)16645 -16692)
+    expectation: informational
+    source: 'dataset page, Files table row 3 (name, MD5, size, sectors)'
+  - id: C04
+    type: carved_file
+    title: 'holly.xls - A valid XLS file'
+    requirement: file carving
+    md5: 7917baf0219645afef8b381570c41211
+    size: 23040
+    offset: 8546816   # first data sector 16693 x 512 (published Sectors column: (0-44) 16693-16738)
+    source: 'dataset page, Files table row 4 (name, MD5, size, sectors)'
+  - id: C05
+    type: carved_file
+    title: 'lin_1.2.pdf - A linearized PDF'
+    requirement: file carving
+    md5: e026ec863410725ba1f5765a1874800d
+    size: 1399508
+    offset: 8571392   # first data sector 16741 x 512 (published Sectors column: (0-2733) 16741 -19475)
+    source: 'dataset page, Files table row 5 (name, MD5, size, sectors)'
+  - id: C06
+    type: carved_file
+    title: 'nlin_14.pdf - A non-linearized PDF'
+    requirement: file carving
+    md5: 5b3e806e8c9c06a475cd45bf821af709
+    size: 122434
+    offset: 9972224   # first data sector 19477 x 512 (published Sectors column: (0-239) 19477 -19716)
+    source: 'dataset page, Files table row 6 (name, MD5, size, sectors)'
+  - id: C07
+    type: carved_file
+    title: 'paul.jpg - A valid jpeg'
+    requirement: file carving
+    md5: 37a49f97ed279832cd4f7bd002c826a2
+    size: 29885
+    offset: 10095104   # first data sector 19717 x 512 (published Sectors column: (0-58) 19717 -19776)
+    source: 'dataset page, Files table row 7 (name, MD5, size, sectors)'
+  - id: C08
+    type: carved_file
+    title: 'pumpkin.jpg - A valid EXIF jpeg'
+    requirement: file carving
+    md5: 6c9859e5121ff54d5d6298f65f0bf3b3
+    size: 444314
+    offset: 10125824   # first data sector 19777 x 512 (published Sectors column: (0-867) 19777-20644)
+    source: 'dataset page, Files table row 8 (name, MD5, size, sectors)'
+  - id: C09
+    type: carved_file
+    title: 'shark.jpg - A valid JPEG'
+    requirement: file carving
+    md5: d83428b8742a075b57b0dc424cd297c4
+    size: 99298
+    offset: 10570240   # first data sector 20645 x 512 (published Sectors column: (0-193) 20645-20839)
+    source: 'dataset page, Files table row 9 (name, MD5, size, sectors)'
+  - id: C10
+    type: carved_file
+    title: 'sm1.gif - A valid GIF'
+    requirement: file carving
+    md5: d25fb845e6a41395adaed8bd14db7bf2
+    size: 5498
+    offset: 10670592   # first data sector 20841 x 512 (published Sectors column: (0-10) 20841-20852)
+    source: 'dataset page, Files table row 10 (name, MD5, size, sectors)'
+  - id: C11
+    type: carved_file
+    title: 'surf.mov - A valid MOV'
+    requirement: file carving
+    md5: 5328d2b066f428ea95b2793849ab97fa
+    size: 550653
+    offset: 10676736   # first data sector 20853 x 512 (published Sectors column: (0-1075) 20853-21928)
+    source: 'dataset page, Files table row 11 (name, MD5, size, sectors)'
+  - id: C12
+    type: carved_file
+    title: 'surf.wmv - A valid WMV'
+    requirement: file carving
+    md5: ff085d0c4d0e0fdc8f3427db68e26266
+    size: 1036994
+    offset: 11227648   # first data sector 21929 x 512 (published Sectors column: (0-2025) 21929-23955)
+    source: 'dataset page, Files table row 12 (name, MD5, size, sectors)'
+  - id: C13
+    type: carved_file
+    title: 'test.ppt - A deleted PPT'
+    requirement: file carving
+    md5: 7b74c2c608d92f4bb76c1d3b6bd1decc
+    size: 11264
+    offset: 12265984   # first data sector 23957 x 512 (published Sectors column: (0-21) 23957 -23978)
+    source: 'dataset page, Files table row 13 (name, MD5, size, sectors)'
+  - id: C14
+    type: carved_file
+    title: 'wword60t.zip - A valid ZIP'
+    requirement: file carving
+    md5: c0be59d49b7ee0fdc492d2df32f2c6c6
+    size: 78899
+    offset: 12278272   # first data sector 23981 x 512 (published Sectors column: (0-154) 23981 -24135)
+    source: 'dataset page, Files table row 14 (name, MD5, size, sectors)'
+  - id: C15
+    type: carved_file
+    title: 'domopers.wmv - A deleted wmv'
+    requirement: file carving
+    md5: 63c0c6986cf0a446cb54b0ac65a921a5
+    size: 8037267
+    offset: 164352   # first data sector 321 x 512 (published Sectors column: (0-15697) 321-16018)
+    source: 'dataset page, Files table row 15 (name, MD5, size, sectors)'

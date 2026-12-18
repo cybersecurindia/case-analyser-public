@@ -1,0 +1,173 @@
+{
+ "id": "f2fs_superblock",
+ "name": "F2FS superblock",
+ "category": "File systems",
+ "version": 1,
+ "description": "F2FS superblock (apply at byte 1024 of the volume; Android userdata).",
+ "endian": "little",
+ "max_size": 3072,
+ "fields": [
+  {
+   "name": "Magic",
+   "type": "u32",
+   "hex": true,
+   "expect": 4076150800
+  },
+  {
+   "name": "Major version",
+   "type": "u16"
+  },
+  {
+   "name": "Minor version",
+   "type": "u16"
+  },
+  {
+   "name": "Log sector size",
+   "type": "u32"
+  },
+  {
+   "name": "Log sectors per block",
+   "type": "u32"
+  },
+  {
+   "name": "Log block size",
+   "type": "u32",
+   "expect": 12
+  },
+  {
+   "name": "Log blocks per segment",
+   "type": "u32"
+  },
+  {
+   "name": "Segments per section",
+   "type": "u32"
+  },
+  {
+   "name": "Sections per zone",
+   "type": "u32"
+  },
+  {
+   "name": "Checksum offset",
+   "type": "u32"
+  },
+  {
+   "name": "Block count",
+   "type": "u64"
+  },
+  {
+   "name": "Section count",
+   "type": "u32"
+  },
+  {
+   "name": "Segment count",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint segments",
+   "type": "u32"
+  },
+  {
+   "name": "SIT segments",
+   "type": "u32"
+  },
+  {
+   "name": "NAT segments",
+   "type": "u32"
+  },
+  {
+   "name": "SSA segments",
+   "type": "u32"
+  },
+  {
+   "name": "Main area segments",
+   "type": "u32"
+  },
+  {
+   "name": "Segment 0 block",
+   "type": "u32"
+  },
+  {
+   "name": "Checkpoint block",
+   "type": "u32"
+  },
+  {
+   "name": "SIT block",
+   "type": "u32"
+  },
+  {
+   "name": "NAT block",
+   "type": "u32"
+  },
+  {
+   "name": "SSA block",
+   "type": "u32"
+  },
+  {
+   "name": "Main area block",
+   "type": "u32"
+  },
+  {
+   "name": "Root inode",
+   "type": "u32"
+  },
+  {
+   "name": "Node inode",
+   "type": "u32"
+  },
+  {
+   "name": "Meta inode",
+   "type": "u32"
+  },
+  {
+   "name": "UUID",
+   "type": "uuid"
+  },
+  {
+   "name": "Volume name",
+   "type": "utf16le",
+   "size": 1024
+  },
+  {
+   "name": "Extension count",
+   "type": "u32"
+  },
+  {
+   "name": "Extension list",
+   "type": "bytes",
+   "size": 512
+  },
+  {
+   "name": "Checkpoint payload blocks",
+   "type": "u32"
+  },
+  {
+   "name": "Created by (kernel version)",
+   "type": "ascii",
+   "size": 256
+  },
+  {
+   "name": "Initial version",
+   "type": "ascii",
+   "size": 256
+  },
+  {
+   "name": "Features",
+   "type": "u32",
+   "flags": {
+    "0x1": "encrypt",
+    "0x8": "extra_attr",
+    "0x10": "project_quota",
+    "0x20": "inode_checksum",
+    "0x40": "flexible_inline_xattr",
+    "0x80": "quota_ino",
+    "0x100": "inode_crtime",
+    "0x200": "lost_found",
+    "0x400": "verity",
+    "0x800": "sb_checksum",
+    "0x1000": "casefold",
+    "0x2000": "compression"
+   }
+  }
+ ],
+ "applies_at": "byte 1024 of an F2FS volume"
+}

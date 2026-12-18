@@ -74,7 +74,7 @@ with random gaps:
 | Intact recall | intact plants carved at the planted offset, sha256 identical, validation `valid` / intact plants | ≥ 0.95 | 15/15 = 1.00 |
 | Partial detection | partial plants carved with validation `partial`, carved bytes start with the intact original prefix, ≥ 50 % of it recovered | all | 4/4 |
 | Precision | kept carved files (valid + partial) located at a planted offset / all kept | ≥ 0.90 and no decoy kept | 19/19 = 1.00, 0/8 decoys |
-| Processing (`full_carve`) | items under `[Carved]` named `carved_<offset>.<ext>`, carve metadata present, every intact plant in the case, no item identical to an allocated file, dedup counted | all | pass; 1 deduplicated |
+| Processing (`full_carve`) | items under `[Carved files]` named `Carved_<sector>[_<byte>].<ext>` (`[File slack]/Slack_…` for slack), carve metadata present, every intact plant in the case, a carved copy of an allocated file kept and marked `duplicate_of` | all | pass; 1 marked duplicate |
 | SQLite record recovery | text of deleted rows found in recovered records of the carved database | ≥ 50 % (best effort) | 37/69 rows |
 
 Throughput (in-process, sector-aligned scan, random data): about 1 GB/s signature scan; carving cost then depends
@@ -94,10 +94,11 @@ on the number of real hits. Worker processes split the free space into 64 MiB pi
   RFC 5322 header block + text extent, closing MIME boundary; optional plain-text runs (size-capped).
 * Result per file: offset (volume and media), length, method, validation `valid` / `partial` / `invalid`.
   `invalid` (signature without a parsable structure) is dropped unless `keep_invalid` is set. Carved data is
-  contiguous from the header: fragmented files are carved as `partial` at best (no fragment reassembly).
-* Carved files never get an original name or path (`carved_<volume offset>.<ext>` under `[Carved]`); a carved
-  file byte-identical to an allocated file of the same evidence is not added (counted as deduplicated in the
-  evidence notes, with examples). The image is only read.
+  contiguous from the header, except JPEGs reassembled by bifragment gap carving (see carving-engine.md).
+* Carved files never get an original name or path (`Carved_<sector>[_<byte>].<ext>` under `[Carved files]`,
+  `Slack_<sector>_<byte>.<ext>` under `[File slack]`); a carved file byte-identical to an allocated or deleted file
+  of the same evidence is kept and marked `duplicate_of` (option `duplicates='skip'`: not added, counted as
+  deduplicated). The image is only read.
 
 ### SQLite deleted-record recovery (best effort)
 Raw page parsing (no SQLite library): table-leaf pages on the freelist (complete rows with row id), freeblocks in

@@ -1,0 +1,76 @@
+{
+ "id": "gpt_header",
+ "name": "GPT header",
+ "category": "Partitions",
+ "version": 1,
+ "description": "GUID partition table header (LBA 1; backup at the last LBA).",
+ "endian": "little",
+ "max_size": 512,
+ "fields": [
+  {
+   "name": "Signature",
+   "type": "ascii",
+   "size": 8,
+   "expect": "EFI PART"
+  },
+  {
+   "name": "Revision",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Header size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Header CRC32",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Reserved",
+   "type": "u32"
+  },
+  {
+   "name": "Current LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Backup LBA",
+   "type": "u64"
+  },
+  {
+   "name": "First usable LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Last usable LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Disk GUID",
+   "type": "guid"
+  },
+  {
+   "name": "Partition entries LBA",
+   "type": "u64"
+  },
+  {
+   "name": "Number of entries",
+   "type": "u32"
+  },
+  {
+   "name": "Entry size",
+   "type": "u32",
+   "unit": "bytes",
+   "expect": 128
+  },
+  {
+   "name": "Entries CRC32",
+   "type": "u32",
+   "hex": true
+  }
+ ],
+ "applies_at": "LBA 1 (byte 512 on 512-byte-sector disks)"
+}

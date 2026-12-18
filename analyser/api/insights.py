@@ -53,6 +53,11 @@ def overview(con) -> dict:
         "GROUP BY entity_id ORDER BY n DESC LIMIT 15) x JOIN entities e ON e.id=x.entity_id ORDER BY x.n DESC")]
     ov = {"totals": totals, "by_category": by_category, "by_status": by_status, "by_custodian": by_custodian,
           "by_year": by_year, "top_ext": top_ext, "top_senders": top_senders, "top_entities": top_entities}
+    try:   # counts by signature status / deleted-file status (analyser/features/recovery.py)
+        from analyser.features.recovery import recovery_overview
+        ov["recovery"] = recovery_overview(con)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        ov["recovery"] = None
     ov["insights"] = insights(con, totals, by_cat)
     return ov
 
@@ -77,6 +82,16 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
     try:   # disk images: verification mismatch / not re-verified (analyser/features/images.py)
         from analyser.features.images import image_insights
         image_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
+    try:   # identifiers seen in other cases, watch-list hits (analyser/features/intel.py)
+        from analyser.features.intel import intel_insights
+        intel_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
+    try:   # signature analysis / deleted-file status / metadata carving (analyser/features/recovery.py)
+        from analyser.features.recovery import recovery_insights
+        recovery_insights(con, add)
     except Exception:  # noqa: BLE001 - an optional feature must not break the overview
         pass
 

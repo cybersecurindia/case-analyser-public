@@ -1,0 +1,275 @@
+{
+ "schema": "case-template/1",
+ "id": "gambling-betting",
+ "name": "Online gambling / betting apps",
+ "version": "1.0.0",
+ "status": "starter",
+ "summary": "Betting IDs and panels, satta / matka, payment collection and mule accounts, operators vs punters.",
+ "law": [
+  "Public Gambling Act 1867 / State gaming laws",
+  "IT Act 2000",
+  "BNS 2023 s.112 (petty organised crime) where applicable",
+  "PMLA 2002 where applicable"
+ ],
+ "sensitive": false,
+ "review_note": "Starter lists - review locally. Terms were chosen from public reporting on Indian cyber-crime and chat usage; slang shifts by region and over time. Test them on a sample case (Templates > Test on this case) and remove noisy terms before relying on them. Keyword hits are leads for review, never evidence on their own.",
+ "packs": [
+  {
+   "id": "betting-ops",
+   "name": "Betting operations",
+   "strength": "strong",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "betting id",
+    "master id",
+    "super master",
+    "panel id",
+    "khaiwal",
+    "khai lagai",
+    "lagai khai",
+    "bookie",
+    "satta king",
+    "matka result",
+    "satta result",
+    "kalyan matka",
+    "fancy rate",
+    "session rate",
+    "toss rate",
+    "colour prediction",
+    "color prediction",
+    "aviator game",
+    "teen patti real cash",
+    "online casino",
+    "cricket id"
+   ],
+   "note": ""
+  },
+  {
+   "id": "betting-hi",
+   "name": "Betting - Hindi",
+   "strength": "strong",
+   "languages": [
+    "hi"
+   ],
+   "terms": [
+    "सट्टा",
+    "मटका",
+    "खाईवाल",
+    "सट्टा किंग"
+   ],
+   "note": ""
+  },
+  {
+   "id": "betting-context",
+   "name": "Betting context (expect noise)",
+   "strength": "context",
+   "languages": [
+    "en",
+    "hi-Latn"
+   ],
+   "terms": [
+    "ipl",
+    "match",
+    "odds",
+    "bet",
+    "bonus",
+    "deposit",
+    "withdraw",
+    "refer and earn",
+    "rummy",
+    "casino",
+    "deposit karo",
+    "withdrawal pending",
+    "दांव"
+   ],
+   "note": ""
+  }
+ ],
+ "patterns": [
+  {
+   "id": "betting-domain",
+   "name": "Betting-style domain",
+   "regex": "\\b[a-z0-9-]*(?:bet|exch|satta|matka|casino|777|365)[a-z0-9-]*\\.(?:com|in|net|io|bet|club|live|win|vip|co)\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Domains with betting words; verify each (many legitimate sites match)."
+  },
+  {
+   "id": "apk-file",
+   "name": "APK file name",
+   "regex": "[\\w.-]{2,80}\\.apk\\b",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Android package names in chats / downloads (side-loaded apps)."
+  },
+  {
+   "id": "telegram-link",
+   "name": "Telegram link",
+   "regex": "\\bt\\.me/(?:joinchat/|\\+)?[A-Za-z0-9_]{4,}",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "Telegram user / channel / invite link."
+  },
+  {
+   "id": "whatsapp-link",
+   "name": "WhatsApp link",
+   "regex": "\\b(?:wa\\.me/\\+?\\d{8,15}|chat\\.whatsapp\\.com/[A-Za-z0-9]{10,})",
+   "case_sensitive": false,
+   "strength": "context",
+   "description": "WhatsApp click-to-chat or group-invite link."
+  },
+  {
+   "id": "tron-address",
+   "name": "TRON / USDT-TRC20 address",
+   "regex": "(?<![A-Za-z0-9])T[1-9A-HJ-NP-Za-km-z]{33}(?![A-Za-z0-9])",
+   "case_sensitive": true,
+   "strength": "strong",
+   "description": "Base58 TRON address (USDT TRC-20 is widely used for cash-out). Not checksum-validated: verify."
+  }
+ ],
+ "entity_types": [
+  "upi",
+  "bank_account",
+  "ifsc",
+  "phone",
+  "url",
+  "domain"
+ ],
+ "artifact_categories": [
+  "Chat",
+  "Web History",
+  "Spreadsheet",
+  "Executable",
+  "Picture",
+  "Financial"
+ ],
+ "processing": {
+  "ocr": true,
+  "ocr_images": true,
+  "ocr_langs": "eng+hin",
+  "extract_entities": true,
+  "expand_archives": true
+ },
+ "processing_notes": [
+  "Deposit / withdrawal screenshots are common: OCR of pictures is on."
+ ],
+ "rules": [
+  {
+   "name": "Betting operations → tag 'Betting: review'",
+   "enabled": true,
+   "condition": {
+    "type": "keyword_pack",
+    "packs": [
+     "betting-ops",
+     "betting-hi"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Betting: review"
+   }
+  },
+  {
+   "name": "UPI IDs → tag 'Collection UPI IDs'",
+   "enabled": true,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "upi"
+    ]
+   },
+   "action": {
+    "type": "tag",
+    "tag_name": "Collection UPI IDs"
+   }
+  },
+  {
+   "name": "Bank accounts → finding folder 'Payment collection & mule accounts'",
+   "enabled": false,
+   "condition": {
+    "type": "entity_type",
+    "entity_type": [
+     "bank_account"
+    ]
+   },
+   "action": {
+    "type": "finding_folder",
+    "folder_name": "Payment collection & mule accounts",
+    "significance": "review"
+   }
+  }
+ ],
+ "hash_sets": {
+  "categories": [
+   "known_bad",
+   "alert"
+  ],
+  "guidance": ""
+ },
+ "report_sections": [
+  {
+   "name": "Platforms, apps & websites",
+   "description": "Apps, domains, panels and IDs."
+  },
+  {
+   "name": "Role of the accused",
+   "description": "Operator, panel holder, agent / khaiwal or punter."
+  },
+  {
+   "name": "Payment collection & mule accounts",
+   "description": "UPI IDs, accounts, gateways used to collect and pay out."
+  },
+  {
+   "name": "Ledgers & turnover",
+   "description": "Books, spreadsheets, daily settlement."
+  },
+  {
+   "name": "Network",
+   "description": "Hierarchy, agents, customers."
+  },
+  {
+   "name": "Examiner notes & limitations",
+   "description": ""
+  }
+ ],
+ "checklist": [
+  {
+   "id": "platforms",
+   "question": "Which betting apps / websites / panels are used?",
+   "hint": ""
+  },
+  {
+   "id": "role",
+   "question": "Is the accused an operator, panel / master-ID holder, agent or punter?",
+   "hint": ""
+  },
+  {
+   "id": "collection",
+   "question": "Which UPI IDs / accounts / gateways collect deposits and pay out winnings?",
+   "hint": ""
+  },
+  {
+   "id": "ledger",
+   "question": "Are there ledgers or settlement sheets (turnover, commission)?",
+   "hint": ""
+  },
+  {
+   "id": "hierarchy",
+   "question": "Who sits above and below the accused (super-master, master, agents)?",
+   "hint": ""
+  },
+  {
+   "id": "promotion",
+   "question": "How are customers recruited (Telegram / WhatsApp groups, ads, influencers)?",
+   "hint": ""
+  },
+  {
+   "id": "crypto",
+   "question": "Is crypto used for settlement?",
+   "hint": ""
+  }
+ ]
+}

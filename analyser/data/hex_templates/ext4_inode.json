@@ -1,0 +1,220 @@
+{
+ "id": "ext4_inode",
+ "name": "ext2/3/4 inode",
+ "category": "File systems",
+ "version": 1,
+ "description": "On-disk inode (128 bytes + extra fields). i_block shows the extent header when the extents flag is set.",
+ "endian": "little",
+ "max_size": 256,
+ "fields": [
+  {
+   "name": "Mode",
+   "type": "u16",
+   "hex": true,
+   "flags": {
+    "0x4000": "directory (S_IFDIR bits)",
+    "0x8000": "regular file (S_IFREG bit)",
+    "0xa000": "symlink (S_IFLNK)"
+   },
+   "note": "type = mode & 0xF000; permissions = mode & 0xFFF"
+  },
+  {
+   "name": "Owner uid (low)",
+   "type": "u16"
+  },
+  {
+   "name": "Size (low)",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Access time",
+   "type": "unix32"
+  },
+  {
+   "name": "Change time",
+   "type": "unix32"
+  },
+  {
+   "name": "Modification time",
+   "type": "unix32"
+  },
+  {
+   "name": "Deletion time",
+   "type": "unix32",
+   "note": "set when the inode was deleted"
+  },
+  {
+   "name": "Group gid (low)",
+   "type": "u16"
+  },
+  {
+   "name": "Link count",
+   "type": "u16"
+  },
+  {
+   "name": "Blocks (low)",
+   "type": "u32",
+   "unit": "512-byte units"
+  },
+  {
+   "name": "Flags",
+   "type": "u32",
+   "flags": {
+    "0x10": "immutable",
+    "0x20": "append-only",
+    "0x40": "no dump",
+    "0x80": "no atime",
+    "0x800": "encrypted",
+    "0x1000": "hashed index dir",
+    "0x40000": "huge file",
+    "0x80000": "extents",
+    "0x200000": "EA inode",
+    "0x10000000": "inline data",
+    "0x20000000": "project inherit",
+    "0x40000000": "casefold"
+   }
+  },
+  {
+   "name": "OS-dependent 1 (version)",
+   "type": "u32"
+  },
+  {
+   "name": "Extent magic",
+   "type": "u16",
+   "offset": 40,
+   "hex": true,
+   "expect": 62218,
+   "note": "only when the extents flag is set; otherwise i_block is a block map"
+  },
+  {
+   "name": "Extent entries",
+   "type": "u16"
+  },
+  {
+   "name": "Extent max entries",
+   "type": "u16"
+  },
+  {
+   "name": "Extent tree depth",
+   "type": "u16"
+  },
+  {
+   "name": "Extent generation",
+   "type": "u32"
+  },
+  {
+   "name": "Extent",
+   "group": {
+    "count": "{Extent entries}",
+    "stride": 12,
+    "fields": [
+     {
+      "name": "First logical block",
+      "type": "u32"
+     },
+     {
+      "name": "Length",
+      "type": "u16",
+      "unit": "blocks",
+      "note": ">32768 = uninitialized"
+     },
+     {
+      "name": "Start block (high)",
+      "type": "u16"
+     },
+     {
+      "name": "Start block (low)",
+      "type": "u32"
+     }
+    ],
+    "max": 4
+   },
+   "offset": 52
+  },
+  {
+   "name": "Generation",
+   "type": "u32",
+   "offset": 100
+  },
+  {
+   "name": "File ACL block (low)",
+   "type": "u32"
+  },
+  {
+   "name": "Size (high)",
+   "type": "u32"
+  },
+  {
+   "name": "Obsolete fragment address",
+   "type": "u32"
+  },
+  {
+   "name": "Blocks (high)",
+   "type": "u16"
+  },
+  {
+   "name": "File ACL (high)",
+   "type": "u16"
+  },
+  {
+   "name": "Owner uid (high)",
+   "type": "u16"
+  },
+  {
+   "name": "Group gid (high)",
+   "type": "u16"
+  },
+  {
+   "name": "Checksum (low)",
+   "type": "u16",
+   "hex": true
+  },
+  {
+   "name": "Reserved",
+   "type": "u16"
+  },
+  {
+   "name": "Extra inode size",
+   "type": "u16",
+   "unit": "bytes"
+  },
+  {
+   "name": "Checksum (high)",
+   "type": "u16",
+   "hex": true
+  },
+  {
+   "name": "Change time extra",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Modification time extra",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Access time extra",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Creation time",
+   "type": "unix32"
+  },
+  {
+   "name": "Creation time extra",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Version (high)",
+   "type": "u32"
+  },
+  {
+   "name": "Project id",
+   "type": "u32"
+  }
+ ]
+}

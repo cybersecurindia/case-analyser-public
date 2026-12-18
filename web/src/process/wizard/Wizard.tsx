@@ -17,6 +17,7 @@ import OptionsStep from './OptionsStep';
 import ReviewStep from './ReviewStep';
 import WizardSteps from './WizardSteps';
 import { imageIngestOptions, type ImageDraft } from '../../features/images';
+import { TemplatePicker, tplApi, type TemplateSummary } from '../../features/templates';
 
 export interface SourceDraft {
   key: string;
@@ -48,6 +49,8 @@ export interface WizardState {
   profileId: string;
   passwords: string;
   keywordLists: KwDraft[];
+  /** case template (analyser/features/templates.py) applied right after the case is created; '' = none */
+  templateId?: string;
 }
 
 type StepId = 'case' | 'sources' | 'options' | 'review';
@@ -108,6 +111,12 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
     setSt((s) => ({ ...s, [k]: typeof v === 'function' ? (v as (p: WizardState[K]) => WizardState[K])(s[k]) : v }));
   }, []);
 
+  const pickTemplate = useCallback((id: string, t: TemplateSummary | null) => {
+    // the template's processing preset is merged into the options the examiner reviews in the next step
+    const known = t ? Object.fromEntries(Object.entries(t.processing).filter(([k]) => k in DEFAULT_OPTIONS)) : {};
+    setSt((s) => ({ ...s, templateId: id, options: { ...s.options, ...known } as ProcOptions }));
+  }, []);
+
   const step = steps[idx];
   const sourceProblems = useMemo(() => {
     const p: string[] = [];
@@ -157,6 +166,14 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
           await papi.setInfo(caseId, extra);
         }
         rememberRecent({ path: c.path, name: c.name, id: c.id });
+      }
+      if (mode === 'new' && st.templateId) {
+        setStarting('Applying case template…');
+        try {
+          await tplApi.apply(caseId, st.templateId, undefined, false);
+        } catch (e) {
+          toast('error', 'Case template not applied', `${(e as Error).message} — apply it later in Case Examiner › Templates.`);
+        }
       }
       const lists = st.keywordLists.filter((l) => l.name.trim() && l.terms.trim());
       for (const l of lists) {
@@ -229,7 +246,12 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
         reachable={(i) => i <= maxIdx || i === idx + 1} onPick={goto} />
 
       <div className="pp-wiz__body">
-        {step === 'case' && <CaseStep form={st.form} setForm={(f) => update('form', f)} onLocationChecked={setLocationOk} />}
+        {step === 'case' && (
+          <div className="pp-stack">
+            <CaseStep form={st.form} setForm={(f) => update('form', f)} onLocationChecked={setLocationOk} />
+            <TemplatePicker value={st.templateId || ''} onChange={pickTemplate} />
+          </div>
+        )}
         {step === 'sources' && <SourcesStep cid={cid} sources={st.sources} setSources={(f) => update('sources', f)}
           existing={caseStatus.data?.evidence || []} problems={sourceProblems} />}
         {step === 'options' && <OptionsStep st={st} update={update} existingLists={existingLists.data || []} />}

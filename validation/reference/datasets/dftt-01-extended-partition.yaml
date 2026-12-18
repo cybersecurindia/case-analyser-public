@@ -1,0 +1,45 @@
+# Generated from the DFTT answer-key page https://dftt.sourceforge.net/test1/index.html (retrieved 2026-12-18).
+# Expected values are copied from that page's tables by a parser, not retyped. Do not edit them by hand;
+# if the page changes, regenerate and re-review.
+id: dftt-01-extended-partition
+title: 'DFTT #1 Extended DOS Partition Test'
+family: DFTT (Digital Forensics Tool Testing images)
+publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
+page: https://dftt.sourceforge.net/test1/index.html
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+status: answer-key-transcribed
+answer_key:
+  url: https://dftt.sourceforge.net/test1/index.html
+  retrieved: '2026-12-18'
+  sha256: 48846ab0dd2e6ba714ef7fc383b5f5fee178d5349dac65e59f5a5b3ff94e1875   # of the HTML page as retrieved
+description: '150 MB raw disk image whose extended partition table has a hand-made third entry; a tool should show all six FAT16 partitions.'
+limitations: 'The page publishes no image hash; the SHA-256 recorded here was computed by the Case Analyser team on first download and only proves that later runs use the same file.'
+downloads:
+  - url: https://prdownloads.sourceforge.net/dftt/1-extend-part.zip?download
+    file: 1-extend-part.zip
+    sha256: 771cc763798ed23d85f6362de4adff503bf83c33c56c5ac8dea689a3996c8ce3   # of the zip as downloaded 2026-12-18 (not published by the author)
+images:
+  main:
+    file: ext-part-test-2.dd
+    size: 159989760
+    sha256: b075ed83211765dd14f24390389b77b20ef688d70aaf69385e026b5513bdd8d2
+    sha256_source: 'computed 2026-12-18 by the Case Analyser team (the page publishes no hash for this image)'
+processing: {image_profile: full_carve}
+checks:
+  - id: P01
+    type: volumes
+    title: 'All six FAT16 partitions are shown, at the published start sectors'
+    requirement: partition table interpretation
+    expected:
+      - {start_sector: 63, fs: fat}   # table entry 00: 0000000063-0000052415 DOS FAT16 (0x04)
+      - {start_sector: 52416, fs: fat}   # table entry 01: 0000052416-0000104831 DOS FAT16 (0x04)
+      - {start_sector: 104832, fs: fat}   # table entry 02: 0000104832-0000157247 DOS FAT16 (0x04)
+      - {start_sector: 157311, fs: fat}   # table entry 00: 0000157311-0000209663 DOS FAT16 (0x04)
+      - {start_sector: 209727, fs: fat}   # table entry 01: 0000209727-0000262079 DOS FAT16 (0x04)
+      - {start_sector: 262143, fs: fat}   # table entry 00: 0000262143-0000312479 DOS FAT16 (0x06)
+    source: 'dataset page, Layout table (Primary Table #1, Extended Tables #1 and #2: FAT16 entries) and "A tool should show all six FAT16 partitions"'
+  - id: M01
+    type: manual
+    title: 'Each partition has a zero-size file named after the partition'
+    look_at: 'Open each of the six volumes in the Examiner: each should contain one zero-byte file whose name corresponds to its partition (names are not published).'
+    source: 'dataset page, Layout section'

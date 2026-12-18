@@ -527,12 +527,29 @@ def compute(case) -> dict:
         "by_type": sorted(by_type.values(), key=lambda g: (-g["count"], g["category"], g["ext"])),
         "excluded_note": "This version applies no exclusion rules: every file found at scan was submitted for "
                          "processing.",
+        "decoder_limits": decoder_limits(evs),
     }
+    try:   # signature analysis, deleted-file status, refine runs (analyser/features/recovery.py)
+        from .recovery import exception_summary
+        summary["recovery"] = exception_summary(con)
+    except Exception:  # noqa: BLE001 - optional section
+        summary["recovery"] = None
     return {"summary": summary, "rows": rows_out}
 
 
 _CACHE: dict[str, tuple] = {}
 _CACHE_LOCK = threading.Lock()
+
+
+def decoder_limits(evs) -> list[dict]:
+    """Evidence processed with selective mobile decoding (ingest option mobile_apps; analyser/ingest/options.py)."""
+    from analyser.ingest.options import decoders_limited_text
+    out = []
+    for e in evs:
+        txt = decoders_limited_text(_jl(e.get("options"), {}) or {})
+        if txt:
+            out.append({"evidence_id": e["id"], "label": e.get("label"), "text": txt})
+    return out
 
 
 def _signature(con) -> tuple:
@@ -694,7 +711,12 @@ def _normalise_zip(data: bytes, dt) -> bytes:
                                                            dt.minute, dt.second))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = info.external_attr
-            z.writestr(zi, src.read(info.filename))
+            body = src.read(info.filename)
+            if info.filename == "docProps/core.xml":   # openpyxl always stamps dcterms:modified with "now"
+                stamp = dt.strftime("%Y-%m-%dT%H:%M:%SZ").encode()
+                body = re.sub(rb"(<dcterms:modified[^>]*>)[^<]*(</dcterms:modified>)",
+                              lambda m: m.group(1) + stamp + m.group(2), body)
+            z.writestr(zi, body)
     return out.getvalue()
 
 
@@ -773,6 +795,13 @@ def summary_blocks(data: dict, *, full_list: bool, list_cap: int, ref_note: str 
             f"{_n(tot['container_discrepancies'])} container(s) hold a different number of recorded members than "
             "their own index declares; they are listed below with the recorded container status.")})
     blocks.append({"t": "p", "text": s["excluded_note"], "style": "muted"})
+    for d in s.get("decoder_limits") or []:
+        blocks.append({"t": "note", "tone": "warn", "text": (
+            f"Evidence #{d['evidence_id']} ({d['label']}): {d['text']}. Files of other apps were indexed (text, "
+            "tables, metadata) but not decoded into app records.")})
+    if s.get("recovery"):
+        from .recovery import exception_blocks
+        blocks.extend(exception_blocks(s["recovery"]))
     blocks.append({"t": "subhead", "text": "Exceptions by reason"})
     blocks.append({"t": "table", "columns": [
         {"label": "Reason", "w": 34}, {"label": "Items", "w": 9, "align": "right"},

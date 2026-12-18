@@ -22,6 +22,7 @@ import { useShell } from '../examine/shell';
 import { useEntityMenu } from '../examine/itemMenu';
 import { useWorkbench } from '../examine/workbench';
 import './Overview.css';
+import { RecoveryCounts, type RecoverySummary } from '../features/images/recovery';
 
 const ENTITY_LABEL: Record<string, string> = { email: 'E-mail', phone: 'Phone', url: 'URL', domain: 'Domain', ip: 'IP', iban: 'IBAN', card: 'Card', btc: 'BTC', eth: 'ETH', person: 'Person' };
 const FINANCIAL = new Set(['iban', 'card', 'btc', 'eth']);
@@ -621,6 +622,16 @@ function TopEntitiesCard({ o, cid }: { o: OverviewData; cid: string }) {
   );
 }
 
+function RecoveryCard({ o, cid }: { o: OverviewData; cid: string }) {
+  const nav = useNavigate();
+  if (!o.recovery) return null;
+  return (
+    <Card title="Signatures & deleted files" subtitle="Signature analysis · deleted-file status · metadata carving — click to filter" gap={10}>
+      <RecoveryCounts data={o.recovery as RecoverySummary} onOpen={(filters) => nav(analyseHref(cid, { filters }))} />
+    </Card>
+  );
+}
+
 function FileTypesCard({ o, cid }: { o: OverviewData; cid: string }) {
   const nav = useNavigate();
   if (!o.top_ext.length) return null;
@@ -730,6 +741,7 @@ export default function Overview() {
         <div><SendersCard o={o} cid={cid} /></div>
         <div><TopEntitiesCard o={o} cid={cid} /></div>
         <div><FileTypesCard o={o} cid={cid} /></div>
+        {o.recovery ? <div><RecoveryCard o={o} cid={cid} /></div> : null}
         <div className="ov-c2"><YearsCard o={o} cid={cid} /></div>
       </div>
     </div>

@@ -86,6 +86,7 @@ def carve_jpeg(r, off, limit, opts):
     broken = None
     nseg = 0
     from_scan = -1          # position of the last marker found inside scan data (random hits after overwrites)
+    apps: list = []         # (marker, segment position, length) of APP1 / APP2 segments before the first scan
     while pos < limit:
         b = r.read(pos, 4)
         if len(b) < 2:
@@ -115,6 +116,8 @@ def carve_jpeg(r, off, limit, opts):
             broken = f"invalid segment length at +{pos - off}"
             break
         nseg += 1
+        if m in (0xE1, 0xE2) and len(apps) < 16:
+            apps.append((m, pos, seg))
         pos += 2 + seg
         if m != 0xDA:
             continue
@@ -147,13 +150,100 @@ def carve_jpeg(r, off, limit, opts):
             ("valid", "structure only (not decoded: large)")
         if v == "invalid":
             v = "partial"   # structure complete (SOI..EOI) but not decodable: damaged content
-        return _res("jpeg", "jpg", "image/jpeg", end - off, v, "jpeg: SOI..EOI segment walk + decode", d)
+        method = "jpeg: SOI..EOI segment walk + decode"
+        img_end = end
+        mpo = _mpo_end(r, apps, end, limit)
+        if mpo:
+            end, n = mpo
+            d += f"; MPO / multi-picture: {n} images (MPF index), first image ends at +{img_end - off}"
+            method += " + MPF index"
+        mv = _motion_video(r, off, apps, end, limit, opts)
+        if mv:
+            vs, ve, how = mv
+            d += f"; motion photo: embedded MP4 video at +{vs - off} ({ve - vs} bytes, {how}) included"
+            method += " + motion-photo video"
+            end = ve
+        return _res("jpeg", "jpg", "image/jpeg", end - off, v, method, d)
     length = max(2, min(pos, limit) - off)
     data = r.read(off, min(length, opts.get("validate_max", VALIDATE_MAX)))
     v, d = _pil_check(data, "jpeg")
     v = "invalid" if v == "invalid" else "partial"
     return _res("jpeg", "jpg", "image/jpeg", length, v, "jpeg: SOI..EOI segment walk + decode",
                 f"no EOI: {broken or 'reached the end of the unallocated range'}; {d}")
+
+
+def _mpo_end(r, apps, eoi_end: int, limit: int):
+    """(end, images) of a multi-picture JPEG (CIPA DC-007 MPF index in APP2), else None."""
+    for m, p, seg in apps:
+        if m != 0xE2:
+            continue
+        body = r.read(p + 4, seg - 2)
+        if not body.startswith(b"MPF\x00") or len(body) < 16:
+            continue
+        base = p + 8                                   # offsets are relative to the MPF TIFF header
+        t = body[4:]
+        e = "<" if t[:2] == b"II" else ">" if t[:2] == b"MM" else None
+        if e is None:
+            return None
+        try:
+            ifd = struct.unpack(e + "I", t[4:8])[0]
+            n = struct.unpack(e + "H", t[ifd:ifd + 2])[0]
+            ents = None
+            for i in range(min(n, 64)):
+                tag, _typ, cnt, val = struct.unpack(e + "HHII", t[ifd + 2 + 12 * i: ifd + 14 + 12 * i])
+                if tag == 0xB002:
+                    ents = t[val:val + cnt]
+            if not ents:
+                return None
+            end, k = eoi_end, 0
+            for i in range(len(ents) // 16):
+                _attr, size, ioff = struct.unpack(e + "III", ents[16 * i:16 * i + 12])
+                if i == 0 or not ioff:
+                    continue
+                st = base + ioff
+                if st < eoi_end or st + size > limit or r.read(st, 2) != b"\xff\xd8":
+                    return None
+                if r.read(st + size - 2, 2) != b"\xff\xd9":
+                    return None
+                end = max(end, st + size)
+                k += 1
+            return (end, k + 1) if k else None
+        except (struct.error, IndexError):
+            return None
+    return None
+
+
+def _motion_video(r, off: int, apps, end: int, limit: int, opts):
+    """(start, end, how) of the MP4 appended to a Samsung / Google motion photo, else None. Only when the XMP says
+    it is a motion photo and an ISO-BMFF 'ftyp' box follows the JPEG within 256 bytes."""
+    xmp = b"".join(r.read(p + 4, min(seg - 2, 65536)) for m, p, seg in apps if m == 0xE1)
+    if not any(k in xmp for k in (b"MotionPhoto", b"MicroVideo", b"MotionPhoto_Data")):
+        tail = r.read(end, 64)
+        if b"MotionPhoto_Data" not in tail:
+            return None
+    after = r.read(end, 256 + 8)
+    i = after.find(b"ftyp")
+    if i < 4:
+        return None
+    vs = end + i - 4
+    try:
+        from .carvers_media import carve_isobmff
+        res = carve_isobmff(r, vs, min(limit, vs + 4 * 1024 * MB), opts)
+    except Exception:  # noqa: BLE001
+        res = None
+    if res and res.get("validation") == "valid":
+        return vs, vs + res["length"], "ISO-BMFF structure valid"
+    p = vs                                             # fallback: top-level box chain
+    while p + 8 <= limit:
+        sz, bt = struct.unpack(">I4s", r.read(p, 8))
+        if sz == 1:
+            sz = struct.unpack(">Q", r.read(p + 8, 8))[0]
+        if sz < 8 or not bt.isalnum() and bt not in (b"free", b"skip"):
+            break
+        p += sz
+    if p - vs <= 8 or p > limit:
+        return None
+    return vs, p, "box chain"
 
 
 # ============================================================================ PNG
@@ -165,13 +255,16 @@ def carve_png(r, off, limit, opts):
         return None
     pos = off + 8
     first = True
+    cgbi = False
     n = 0
     while pos + 12 <= limit:
         h = r.read(pos, 8)
         if len(h) < 8:
             break
         ln, typ = struct.unpack(">I4s", h)
-        if first and typ != b"IHDR":
+        if first and typ == b"CgBI":
+            cgbi = True                   # Apple iOS-optimised PNG: CgBI chunk before IHDR
+        elif first and typ != b"IHDR":
             return None
         first = False
         if ln > limit - pos or not typ.isalpha():
@@ -189,6 +282,10 @@ def carve_png(r, off, limit, opts):
         if typ == b"IEND":
             length = pos - off
             v, d = ("valid", f"{n} chunks, all CRCs correct")
+            if cgbi:                      # standard decoders cannot read CgBI: validated by structure + CRCs
+                return _res("png", "png", "image/png", length, v, "png: chunk walk + CRC",
+                            d + "; Apple CgBI (iOS-optimised) PNG - not decodable by standard decoders, "
+                                "validated by chunk structure and CRCs")
             if length <= opts.get("validate_max", VALIDATE_MAX):
                 pv, pd = _pil_check(r.read(off, length), "png")
                 if pv != "valid":
@@ -264,9 +361,27 @@ _PDF_LENGTH = re.compile(rb"/Length\s+(\d+)(?!\s+\d+\s+R)")
 _STARTXREF = re.compile(rb"startxref\s+(\d+)\s*$")
 
 
+_PDF_LIN_L = re.compile(rb"/Linearized\s+[\d.]+.{0,200}?/L\s+(\d+)", re.S)
+
+
 def carve_pdf(r, off, limit, opts):
     if r.read(off, 5) != b"%PDF-":
         return None
+    # linearized PDF: the first object declares the exact file length (/L); the first %%EOF ends only the first
+    # page section, so it must not end the carve
+    m = _PDF_LIN_L.search(r.read(off, 2048))
+    if m:
+        n = int(m.group(1))
+        if 1024 < n and off + n <= limit and b"%%EOF" in r.read(off + n - 32, 32):
+            d = f"linearized: /L {n} bytes declared in the first object, %%EOF at the declared end"
+            try:
+                from .carvers_docs import pdf_structure
+                ok, note = pdf_structure(r.read(off, n)) if n <= opts.get("validate_max", VALIDATE_MAX) else \
+                    (True, "")
+            except Exception:  # noqa: BLE001 - optional extension
+                ok, note = True, ""
+            return _res("pdf", "pdf", "application/pdf", n, "valid" if ok else "partial",
+                        "pdf: linearization length (/L) + %%EOF", d + (f"; {note}" if note else ""))
     align = opts.get("alignment", 512) or 1
     lookahead = int(opts.get("pdf_eof_lookahead", 1 * MB))
     eofs: list[int] = []
@@ -337,6 +452,13 @@ _ZIP_NEXT = re.compile(rb"PK(\x03\x04|\x01\x02|\x07\x08)")
 
 
 def _zip_kind(names: list[str], mimetype: bytes | None) -> tuple[str, str, str]:
+    try:                                   # finer ZIP-family kinds (XPS, ODG, iWork, VSDX, XLSB, HWPX, IDML ...)
+        from .carvers_docs import zip_kind_ext
+        k = zip_kind_ext(names, mimetype)
+        if k:
+            return k
+    except Exception:  # noqa: BLE001 - optional extension
+        pass
     s = set(names)
     if "word/document.xml" in s:
         return "docx", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -692,5 +814,39 @@ SIGNATURES = [
     ("sqlite", SQLITE_SIG, carve_sqlite),
 ]
 EMAIL_SIGNATURES = [("eml", p, carve_email) for p in EMAIL_PREFIXES]
+#: signatures too weak to search at every byte: used only at sector starts (extension modules may add some)
+ALIGNED_SIGNATURES: list = []
 ALL_TYPES = ("jpeg", "png", "gif", "pdf", "zip", "ole", "sqlite", "eml", "text")
 DEFAULT_TYPES = ("jpeg", "png", "gif", "pdf", "zip", "ole", "sqlite", "eml")
+
+# ---------------------------------------------------------------------------- extension carver modules
+# Each module (own file per area) exports SIGNATURES [(type, magic, fn)], optionally EMAIL-style lists in
+# SIGNATURES too, ALL_TYPES and DEFAULT_TYPES tuples. Helpers above (_res, _zero_sector, _pil_check, ...) may be
+# imported from this module. Loaded last so a broken extension never disables the core carvers.
+import importlib as _importlib
+
+#: extension modules that failed to load: {module: "ExcType: message"} - reported in the carving report so a
+#: missing carver type is never silent
+LOAD_ERRORS: dict = {}
+for _mod in ("carvers_docs", "carvers_media", "carvers_misc"):
+    try:
+        _m = _importlib.import_module(f"{__package__}.{_mod}")
+    except ModuleNotFoundError as _e:
+        if _e.name != f"{__package__}.{_mod}":
+            LOAD_ERRORS[_mod] = f"{type(_e).__name__}: {_e}"
+        continue
+    except Exception as _e:  # noqa: BLE001 - a broken extension must not disable the core carvers
+        LOAD_ERRORS[_mod] = f"{type(_e).__name__}: {str(_e)[:300]}"
+        continue
+    SIGNATURES += list(getattr(_m, "SIGNATURES", []))
+    ALIGNED_SIGNATURES += list(getattr(_m, "ALIGNED_SIGNATURES", []))
+    ALL_TYPES = tuple(dict.fromkeys(ALL_TYPES + tuple(getattr(_m, "ALL_TYPES", ()))))
+    DEFAULT_TYPES = tuple(dict.fromkeys(DEFAULT_TYPES + tuple(getattr(_m, "DEFAULT_TYPES", ()))))
+
+# improved EML carver (exact end by Content-Length / closing boundary; consecutive deleted mails kept apart)
+if "carvers_docs" not in LOAD_ERRORS:
+    try:
+        from .carvers_docs import carve_eml as _carve_eml
+        EMAIL_SIGNATURES = [(t, p, _carve_eml if not p.startswith(b"From ") else fn) for t, p, fn in EMAIL_SIGNATURES]
+    except ImportError:
+        pass

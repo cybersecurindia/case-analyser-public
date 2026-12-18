@@ -1,0 +1,73 @@
+{
+ "id": "ntfs_file_name",
+ "name": "NTFS $FILE_NAME (content)",
+ "category": "File systems",
+ "version": 1,
+ "description": "Content of a $FILE_NAME attribute (also the key of directory index entries).",
+ "endian": "little",
+ "max_size": 600,
+ "fields": [
+  {
+   "name": "Parent reference",
+   "type": "u64",
+   "hex": true,
+   "note": "low 48 bits: parent MFT entry; high 16 bits: its sequence number"
+  },
+  {
+   "name": "Created",
+   "type": "filetime"
+  },
+  {
+   "name": "Modified",
+   "type": "filetime"
+  },
+  {
+   "name": "MFT entry modified",
+   "type": "filetime"
+  },
+  {
+   "name": "Accessed",
+   "type": "filetime"
+  },
+  {
+   "name": "Allocated size",
+   "type": "u64",
+   "unit": "bytes"
+  },
+  {
+   "name": "Real size",
+   "type": "u64",
+   "unit": "bytes"
+  },
+  {
+   "name": "Flags",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Reparse value",
+   "type": "u32",
+   "hex": true
+  },
+  {
+   "name": "Name length",
+   "type": "u8",
+   "unit": "UTF-16 chars"
+  },
+  {
+   "name": "Namespace",
+   "type": "u8",
+   "enum": {
+    "0": "POSIX",
+    "1": "Win32",
+    "2": "DOS (8.3)",
+    "3": "Win32 + DOS"
+   }
+  },
+  {
+   "name": "Name",
+   "type": "utf16le",
+   "size": "{Name length}*2"
+  }
+ ]
+}

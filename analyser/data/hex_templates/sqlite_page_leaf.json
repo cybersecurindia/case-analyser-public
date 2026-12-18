@@ -1,0 +1,53 @@
+{
+ "id": "sqlite_page_leaf",
+ "name": "SQLite b-tree page header (leaf)",
+ "category": "Databases",
+ "version": 1,
+ "description": "Leaf b-tree page header + cell pointer array (apply at the page start; on page 1 at byte 100).",
+ "endian": "big",
+ "max_size": 4096,
+ "fields": [
+  {
+   "name": "Page type",
+   "type": "u8",
+   "enum": {
+    "2": "interior index",
+    "5": "interior table",
+    "10": "leaf index",
+    "13": "leaf table"
+   }
+  },
+  {
+   "name": "First freeblock",
+   "type": "u16",
+   "note": "freeblocks can hold deleted record bytes"
+  },
+  {
+   "name": "Number of cells",
+   "type": "u16"
+  },
+  {
+   "name": "Cell content area start",
+   "type": "u16",
+   "note": "0 = 65536"
+  },
+  {
+   "name": "Fragmented free bytes",
+   "type": "u8"
+  },
+  {
+   "name": "Cell pointer",
+   "group": {
+    "count": "{Number of cells}",
+    "stride": 2,
+    "fields": [
+     {
+      "name": "Cell offset",
+      "type": "u16"
+     }
+    ],
+    "max": 512
+   }
+  }
+ ]
+}

@@ -8,6 +8,7 @@ import type { ItemSummary } from '../api/types';
 import { displayPath, fmtBytes, fmtDate, fmtNum } from '../lib/format';
 import { markOnly } from '../lib/html';
 import { FindingBadge, HashBadge } from '../features';
+import { SigMarker } from '../features/images/recovery';
 import { CategoryTile } from './CategoryIcon';
 import { api } from '../api/client';
 import './ResultsTable.css';
@@ -67,6 +68,7 @@ export function RowMarkers({ it }: { it: ItemRow }) {
     <span className="ax-markers">
       {!!it.finding_count && <FindingBadge count={it.finding_count} />}
       {!!it.hash_hits?.length && <HashBadge hits={it.hash_hits} />}
+      <SigMarker status={it.sig_status} />
       {it.is_duplicate && <span className="ax-marker" title="Exact duplicate (another copy with the same SHA-256 exists)"><Copy size={13} aria-label="Duplicate" /></span>}
       {att > 0 && <span className="ax-marker" title={`${att} attachment${att === 1 ? '' : 's'}`}><Paperclip size={13} aria-hidden />{att}</span>}
     </span>

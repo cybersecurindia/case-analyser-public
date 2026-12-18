@@ -7,6 +7,8 @@ import { Badge, EmptyState, Skeleton, SkeletonGroup, cx } from '../../ui';
 import { flag, fsLabel, imgApi, toIso, volumeName, type FsInfo } from './api';
 import { ImgNote, Kv } from './parts';
 import { MacbTimeline } from './MacbTimeline';
+import { RecoverySection } from './recovery';
+import { CarvedSection } from './carving';
 import './images.css';
 
 export const fsKey = (cid: string, itemId: number) => ['case', cid, 'itemfs', itemId] as const;
@@ -106,6 +108,9 @@ export function FileSystemTab({ cid, itemId, item, onSelect }: { cid: string; it
         ['State', bool(deleted, 'Deleted (recovered from file-system metadata)', 'Active')],
         ...(listed ? [['Processing', `Listed only${fs.listed_reason ? ` — ${fs.listed_reason}` : ''} (content not extracted)`] as [string, string]] : []),
       ]} />
+
+      <CarvedSection meta={item?.meta} />
+      <RecoverySection cid={cid} itemId={itemId} />
 
       <section className="img-sec" aria-label="Timestamps">
         <h4 className="img-sec__title">Timestamps</h4>

@@ -69,6 +69,10 @@ PARSERS_CHANGELOG = [
      "detail": "Perceptual fingerprints, picture classes and look-alike groups for pictures not yet fingerprinted."},
     {"version": 6, "parser": "fuzzy", "kind": "case", "title": "Fuzzy search index",
      "detail": "Spelling-variant / phonetic vocabulary used by fuzzy keyword search."},
+    {"version": 7, "parser": "socials", "kind": "content", "title": "Social and messaging account exports",
+     "detail": "Facebook / Instagram 'Download your information', WhatsApp account reports, X archive, Snapchat "
+               "My Data, Telegram account export, Apple Messages chat.db, Signal backups (with the passphrase in "
+               "the case password list) - recognised by content."},
 ]
 PARSERS_VERSION = max(e["version"] for e in PARSERS_CHANGELOG)
 PARSERS = {e["parser"]: e for e in PARSERS_CHANGELOG}
@@ -609,6 +613,17 @@ class ReprocessIngestor(RetryIngestor):
                 head = self._head(nat) if head is None else head
                 try:
                     if wn.detect(name, head[:wn.HEAD], r["size"] or 0):
+                        return True
+                except Exception:  # noqa: BLE001
+                    pass
+        if "socials" in self.parsers:
+            from analyser.extract.parsers import socials as so
+            ti = SimpleNamespace(ext=ext, category=cat)
+            if ext == "sqlite" or so.candidate(ti):
+                head = self._head(nat) if head is None else head
+                try:
+                    if (ext == "sqlite" and b"chat_message_join" in head) or \
+                            so.detect(name, head, ext, r["size"] or 0, cat):
                         return True
                 except Exception:  # noqa: BLE001
                     pass

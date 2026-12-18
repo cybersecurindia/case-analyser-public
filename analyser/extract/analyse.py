@@ -17,7 +17,7 @@ from .model import Analysis, AnalyseOptions, TypeInfo
 from .textutil import decode_bytes, iso, strings, tidy
 
 CONTAINER_KINDS = {"zip", "7z", "rar", "tar", "gz", "bz2", "xz", "cab", "iso", "mbox", "pst"}
-IMAGE_KINDS = {"jpg", "png", "gif", "webp", "bmp", "tif", "psd", "ico"}
+IMAGE_KINDS = {"jpg", "png", "gif", "webp", "bmp", "tif", "psd", "ico", "jp2"}   # cr3/heic: no permissive decoder
 BMFF_KINDS = {"mp4", "mov", "3gp", "m4a", "heic", "avif"}
 STRINGS_KINDS = {"exe", "elf", "macho", "evtx", "regf", "lnk", "ole", "swf", ""}
 SQLITE_MAX = 2 * 1024 * 1024 * 1024
@@ -40,7 +40,7 @@ def _jsonable(o):
 
 # ------------------------------------------------------------------ sqlite
 
-def _sqlite(opener, size: int, opts: AnalyseOptions, a: Analysis) -> None:
+def _sqlite(opener, size: int, opts: AnalyseOptions, a: Analysis, name: str = "") -> None:
     from .parsers import art
     from .parsers.browser import is_chromium, is_firefox, parse_chromium, parse_firefox
     from .parsers.chats import parse_phone_db
@@ -56,6 +56,10 @@ def _sqlite(opener, size: int, opts: AnalyseOptions, a: Analysis) -> None:
                 if not b:
                     break
                 out.write(b)
+        prep = None
+        if opts.sidecars:   # -wal / -journal siblings (analyser/extract/sqlite_sidecars.py): WAL applied to the copy
+            from .sqlite_sidecars import prepare
+            prep = prepare(tmp, opts.sidecars)
         uri = pathlib.Path(tmp).as_uri() + "?mode=ro&immutable=1"
         conn = sqlite3.connect(uri, uri=True)
         conn.text_factory = lambda b: b.decode("utf-8", "replace")
@@ -101,7 +105,8 @@ def _sqlite(opener, size: int, opts: AnalyseOptions, a: Analysis) -> None:
             extra = parse_firefox(conn, tset, opts.max_artifacts)
             a.meta["parser"] = "firefox-places"
         else:
-            r = parse_phone_db(conn, tset, opts.max_artifacts)
+            r = _mobile_sqlite(conn, tset, opts, name) or _socials_sqlite(conn, tset, opts.max_artifacts) or \
+                parse_phone_db(conn, tset, opts.max_artifacts)
             if r:
                 extra, comms, m = r
                 base = len(a.artifacts)
@@ -112,6 +117,9 @@ def _sqlite(opener, size: int, opts: AnalyseOptions, a: Analysis) -> None:
                 a.meta["parser"] = m.get("app")
                 a.meta["messages"] = m.get("messages")
         a.artifacts.extend(extra)
+        if prep is not None:   # recovered records: separate, marked artifacts (never merged into the live rows)
+            a.artifacts.extend(prep.mine(tmp, opts.max_artifacts))
+            a.meta["sqlite_sidecars"] = prep.info
     except sqlite3.DatabaseError as e:
         a.status, a.status_detail = "corrupt", f"sqlite: {e}"
     finally:
@@ -282,7 +290,7 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
     if cat in ("Video", "Audio"):
         return
     if k == "sqlite":
-        _sqlite(opener, size, opts, a)
+        _sqlite(opener, size, opts, a, name)
         return
     if k == "plist":
         import plistlib
@@ -297,6 +305,15 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
         if k == "exe":
             a.meta.update(media.extract_pe(data[:65536]))
             a.text = strings(data, limit=opts.max_text_chars)
+        elif cat == "Unknown" or not k:
+            # unidentified binary: every printable run (>= 4 chars, ASCII + UTF-16LE), not de-noised, so a literal
+            # keyword in the file is always searchable (like X-Ways / EnCase / FTK raw-string indexing)
+            from .formats.common import all_strings
+            a.text = all_strings(data, min_len=4, limit=opts.max_text_chars)
+            a.meta["extraction"] = "strings"
+            a.meta["support_level"] = "detected"
+            a.meta["support_note"] = ("Unrecognised binary format: every printable ASCII/UTF-16 string of 4+ "
+                                      "characters indexed (unfiltered) so the content stays searchable.")
         else:
             from .formats.common import robust_strings
             a.text = robust_strings(data, limit=opts.max_text_chars)
@@ -425,10 +442,17 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
     a = Analysis()
     extra_ents: list = []
     try:
-        if not _ufdr(opener, name, size or 0, ti, opts, a) and \
-                not _takeout(opener, name, size or 0, ti, opts, a) and \
-                not _windows(opener, name, size or 0, ti, opts, a, extra_ents):
-            _run(opener, name, size or 0, ti, opts, a, extra_ents)
+        if not _ufdr(opener, name, size or 0, ti, opts, a):
+            # mobile app files (plist / XML / protobuf / SEGB ...): additive to the generic extraction, and they take
+            # precedence over the socials / takeout / windows recognisers
+            mob = _mobile_file(opener, name, size or 0, ti, opts, a)
+            if mob is not None or not (_socials(opener, name, size or 0, ti, opts, a) or
+                                       _takeout(opener, name, size or 0, ti, opts, a) or
+                                       _tally(opener, name, size or 0, ti, opts, a) or
+                                       _windows(opener, name, size or 0, ti, opts, a, extra_ents)):
+                _run(opener, name, size or 0, ti, opts, a, extra_ents)
+            if mob:
+                a.text = (a.text + "\n\n" if a.text else "") + mob
         _custom(opener, name, size or 0, ti, opts, a, extra_ents)
         if a.status in ("corrupt", "error") and not (a.text or "").strip() and ti.category in DOC_CATEGORIES:
             _strings_fallback(opener, opts, a)
@@ -464,6 +488,87 @@ def _ufdr(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: A
     return True
 
 
+def _socials(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
+    """Social / messaging account data exports (analyser/extract/parsers/socials): recognised by content."""
+    try:
+        from .parsers.socials import run as socials_run
+        r = socials_run(opener, name, size, ti, opts)
+    except Exception as e:  # noqa: BLE001 - fall back to the generic extractor
+        a.meta["socials_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return False
+    if not r:
+        return False
+    base = len(a.artifacts)
+    for c in r.get("comms") or []:
+        if c.get("artifact_index") is not None:
+            c["artifact_index"] += base
+    a.comms.extend(r.get("comms") or [])
+    _apply_result(a, r)
+    return True
+
+
+def _mobile_ctx(opts: AnalyseOptions, name: str = ""):
+    """Ctx of the mobile decoders: item name, logical path in the evidence, sidecars, case passwords, selected apps."""
+    from .parsers.mobile import Ctx
+    from .sqlite_sidecars import ctx_sidecars
+    apps = getattr(opts, "mobile_apps", None)
+    return Ctx(name=name or "", path=getattr(opts, "logical_path", None),
+               sidecars=ctx_sidecars(getattr(opts, "sidecars", None)), passwords=list(opts.passwords or []),
+               apps=set(apps) if apps is not None else None)
+
+
+def _mobile_sqlite(conn, tset: set, opts: AnalyseOptions, name: str = ""):
+    """Mobile app decoders (analyser/extract/parsers/mobile): structure-matched app databases."""
+    try:
+        from .parsers.mobile import run_sqlite
+        return run_sqlite(conn, tset, opts.max_artifacts, _mobile_ctx(opts, name))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+MOBILE_HEAD = 64 * 1024
+
+
+def _mobile_file(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis):
+    """File-level mobile app decoders (parsers.mobile.run_file). Not for containers / SQLite (own hook) / media.
+    Returns None when no decoder handled the item, else the decoder's text ('' when none) - the caller still runs
+    the generic extraction so the item's own text stays indexed."""
+    if ti.container or (ti.ext or "") == "sqlite" or ti.category in ("Video", "Audio", "Folder"):
+        return None
+    try:
+        from .parsers import mobile
+        if not mobile.has_file_decoders(getattr(opts, "mobile_apps", None)):
+            return None
+        with opener() as f:
+            head = f.read(MOBILE_HEAD)
+        r = mobile.run_file(opener, head, size, opts.max_artifacts, _mobile_ctx(opts, name))
+    except Exception as e:  # noqa: BLE001 - never lose the generic extraction
+        a.meta["mobile_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return None
+    if not r:
+        return None
+    arts, comms, m = r
+    m = dict(m or {})
+    text = m.pop("text", None) or ""
+    base = len(a.artifacts)
+    for c in comms or []:
+        if c.get("artifact_index") is not None:
+            c["artifact_index"] += base
+    a.artifacts.extend(arts or [])
+    a.comms.extend(comms or [])
+    a.meta["parser"] = m.get("app")
+    a.meta["mobile"] = _jsonable(m)
+    return str(text)
+
+
+def _socials_sqlite(conn, tset: set, limit: int):
+    try:
+        from .parsers.socials import parse_sqlite
+        return parse_sqlite(conn, tset, limit)
+    except Exception:  # noqa: BLE001 - the generic phone-database parser still runs
+        return None
+
+
 def _takeout(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
     """Google Takeout files (analyser/extract/parsers/takeout): recognised by structure; True when handled."""
     if (ti.ext or "") not in ("json", "html", "csv", "tsv", "txt", "") or ti.category == "Chat":
@@ -484,6 +589,23 @@ def _takeout(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a
     _apply(a, r)
     return True
 
+
+
+def _tally(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
+    """Tally (ERP 9 / TallyPrime) XML exports (analyser/extract/parsers/tally.py): vouchers, ledgers, company."""
+    if (ti.ext or "") not in ("xml", "txt", ""):
+        return False
+    try:
+        from .parsers.tally import run as tally_run
+        r = tally_run(opener, name, size, ti, opts)
+    except Exception as e:  # noqa: BLE001 - fall back to the generic extractor
+        a.meta["tally_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return False
+    if not r:
+        return False
+    a.comms.extend(r.get("comms") or [])
+    _apply(a, r)
+    return True
 
 
 def _windows(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis, extra_ents: list) -> bool:

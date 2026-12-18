@@ -1,0 +1,51 @@
+{
+ "id": "zip_eocd",
+ "name": "ZIP end of central directory",
+ "category": "Archives",
+ "version": 1,
+ "description": "PK\\x05\\x06 end-of-central-directory record.",
+ "endian": "little",
+ "max_size": 70000,
+ "fields": [
+  {
+   "name": "Signature",
+   "type": "u32",
+   "hex": true,
+   "expect": 101010256
+  },
+  {
+   "name": "Disk number",
+   "type": "u16"
+  },
+  {
+   "name": "Central directory disk",
+   "type": "u16"
+  },
+  {
+   "name": "Entries on this disk",
+   "type": "u16"
+  },
+  {
+   "name": "Total entries",
+   "type": "u16"
+  },
+  {
+   "name": "Central directory size",
+   "type": "u32",
+   "unit": "bytes"
+  },
+  {
+   "name": "Central directory offset",
+   "type": "u32"
+  },
+  {
+   "name": "Comment length",
+   "type": "u16"
+  },
+  {
+   "name": "Comment",
+   "type": "ascii",
+   "size": "{Comment length}"
+  }
+ ]
+}

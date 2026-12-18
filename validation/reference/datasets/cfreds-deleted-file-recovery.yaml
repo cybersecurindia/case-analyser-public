@@ -1,0 +1,25 @@
+# NIST CFTT / CFReDS deleted file recovery (DFR) test images - answer key NOT yet transcribed.
+# These are the reference images NIST uses for its "Deleted File Recovery" tool test reports; each image ships with
+# a list of the deleted files and their hashes. Transcribe those as fs_file checks (deleted: true, md5/sha1, size,
+# path) citing the document and table row - see docs/validation/reference-datasets.md.
+id: cfreds-deleted-file-recovery
+title: 'NIST CFTT Deleted File Recovery (DFR) test images'
+family: NIST CFTT / CFReDS
+publisher: 'NIST, Computer Forensics Tool Testing (CFTT) program / CFReDS'
+page: https://cfreds.nist.gov/   # search the portal for "deleted file recovery"; the CFTT test reports cite the image names
+licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'File lists with hashes are published with each DFR image (verify the current location on the portal).'
+description: 'Small FAT / NTFS / ext images with deleted files in controlled states (contiguous, fragmented, overwritten, deleted directories). Pass one image at a time; copy this definition per image (e.g. cfreds-dfr-01.yaml) when transcribing.'
+limitations: 'Answer key not transcribed yet. FAT fragmented deleted files cannot be fully recovered from file-system metadata (see dftt-06-fat-undelete).'
+downloads: []
+images:
+  main:
+    file: 'dfr-*.dd'               # confirm the image names on the portal
+    published: {}
+checks:
+  - id: Q-LIST
+    type: manual
+    title: 'Every deleted file in the published list is recovered with the published hash'
+    look_at: 'Deleted files view filtered to this evidence: for each file in the published list compare name, path, size and hash. Replace this item with one fs_file check per published file.'
+    source: 'DFR image documentation (deleted file list)'

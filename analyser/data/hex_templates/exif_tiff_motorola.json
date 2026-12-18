@@ -1,0 +1,105 @@
+{
+ "id": "exif_tiff_motorola",
+ "name": "EXIF / TIFF header + IFD0 (MM, Motorola)",
+ "category": "Pictures",
+ "version": 1,
+ "description": "TIFF header and the first IFD. Apply at the 'MM' bytes (in a JPEG: 6 bytes after 'Exif\\0\\0' in APP1). Value offsets are relative to this header.",
+ "endian": "big",
+ "max_size": 65536,
+ "fields": [
+  {
+   "name": "Byte order",
+   "type": "ascii",
+   "size": 2,
+   "expect": "MM"
+  },
+  {
+   "name": "Magic",
+   "type": "u16",
+   "expect": 42
+  },
+  {
+   "name": "IFD0 offset",
+   "type": "u32"
+  },
+  {
+   "name": "IFD0 entry count",
+   "type": "u16",
+   "offset": "{IFD0 offset}"
+  },
+  {
+   "name": "IFD entry",
+   "group": {
+    "count": "{IFD0 entry count}",
+    "stride": 12,
+    "fields": [
+     {
+      "name": "Tag",
+      "type": "u16",
+      "hex": true,
+      "enum": {
+       "0x10f": "Make",
+       "0x110": "Model",
+       "0x112": "Orientation",
+       "0x11a": "XResolution",
+       "0x11b": "YResolution",
+       "0x128": "ResolutionUnit",
+       "0x131": "Software",
+       "0x132": "DateTime",
+       "0x13b": "Artist",
+       "0x213": "YCbCrPositioning",
+       "0x8298": "Copyright",
+       "0x8769": "Exif IFD pointer",
+       "0x8825": "GPS IFD pointer",
+       "0x9003": "DateTimeOriginal",
+       "0x9004": "DateTimeDigitized",
+       "0x927c": "MakerNote",
+       "0xa420": "ImageUniqueID",
+       "0x201": "JPEG thumbnail offset",
+       "0x202": "JPEG thumbnail length",
+       "0x1": "GPSLatitudeRef / InteropIndex",
+       "0x2": "GPSLatitude",
+       "0x3": "GPSLongitudeRef",
+       "0x4": "GPSLongitude",
+       "0x6": "GPSAltitude",
+       "0x7": "GPSTimeStamp",
+       "0x1d": "GPSDateStamp"
+      }
+     },
+     {
+      "name": "Type",
+      "type": "u16",
+      "enum": {
+       "1": "BYTE",
+       "2": "ASCII",
+       "3": "SHORT",
+       "4": "LONG",
+       "5": "RATIONAL",
+       "7": "UNDEFINED",
+       "9": "SLONG",
+       "10": "SRATIONAL"
+      }
+     },
+     {
+      "name": "Count",
+      "type": "u32"
+     },
+     {
+      "name": "Value or offset",
+      "type": "u32",
+      "hex": true,
+      "note": "the value itself when it fits in 4 bytes, else an offset from the TIFF header"
+     }
+    ],
+    "max": 128
+   },
+   "offset": "{IFD0 offset}+2"
+  },
+  {
+   "name": "Next IFD offset",
+   "type": "u32",
+   "offset": "{IFD0 offset}+2+{IFD0 entry count}*12",
+   "note": "IFD1 usually holds the thumbnail"
+  }
+ ]
+}

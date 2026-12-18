@@ -7,6 +7,7 @@ import type { KeywordList } from '../../api/types';
 import { IconTile, KV, Note, splitUnit } from '../bits';
 import { PRESETS, loadProfiles, optionsSummary, parsePasswords } from '../options';
 import { caseSlug } from './CaseStep';
+import { EstimateCard } from '../../features/speed';
 import type { WizardState } from './Wizard';
 
 export default function ReviewStep({ mode, st, caseName, casePath, existingLists, cpu, error, onEdit }: {
@@ -65,6 +66,8 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
               <Chip tone="lime" size="sm">MD5 · SHA-1 · SHA-256</Chip>
             </div>
             {st.options.workers === null && cpu ? <div className="ui-small ui-muted">{cpu} parallel workers.</div> : null}
+            <EstimateCard paths={st.sources.filter((s) => s.kind !== 'image').map((s) => s.path)} nImages={nImg}
+              options={{ ...st.options, workers: st.options.workers ?? undefined }} />
             <div className="pp-review__kw">
               <ListChecks size={15} aria-hidden="true" />
               {lists.length || existingLists.length

@@ -1,0 +1,78 @@
+{
+ "id": "fat_dirent",
+ "name": "FAT directory entry (8.3)",
+ "category": "File systems",
+ "version": 1,
+ "description": "32-byte FAT short-name directory entry. First name byte 0xE5 = deleted entry, 0x00 = end of directory.",
+ "endian": "little",
+ "max_size": 32,
+ "fields": [
+  {
+   "name": "Name",
+   "type": "ascii",
+   "size": 8,
+   "note": "first byte 0xE5 = deleted"
+  },
+  {
+   "name": "Extension",
+   "type": "ascii",
+   "size": 3
+  },
+  {
+   "name": "Attributes",
+   "type": "u8",
+   "flags": {
+    "0x1": "read-only",
+    "0x2": "hidden",
+    "0x4": "system",
+    "0x8": "volume label",
+    "0x10": "directory",
+    "0x20": "archive",
+    "0xf": "long-name entry (LFN)"
+   }
+  },
+  {
+   "name": "Case flags (NT)",
+   "type": "u8",
+   "hex": true
+  },
+  {
+   "name": "Created (10 ms units)",
+   "type": "u8"
+  },
+  {
+   "name": "Created time",
+   "type": "fattime"
+  },
+  {
+   "name": "Created date",
+   "type": "fatdate"
+  },
+  {
+   "name": "Accessed date",
+   "type": "fatdate"
+  },
+  {
+   "name": "First cluster (high)",
+   "type": "u16"
+  },
+  {
+   "name": "Modified time",
+   "type": "fattime"
+  },
+  {
+   "name": "Modified date",
+   "type": "fatdate"
+  },
+  {
+   "name": "First cluster (low)",
+   "type": "u16"
+  },
+  {
+   "name": "File size",
+   "type": "u32",
+   "unit": "bytes"
+  }
+ ],
+ "applies_at": "any 32-byte slot of a FAT directory"
+}

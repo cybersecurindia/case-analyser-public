@@ -1,0 +1,11 @@
+/* Account data exports page (SocialsPage.tsx). Tokens only; reuses the phone page layout classes (ph-*). */
+.so-accounts tbody tr { cursor: pointer; }
+.so-accounts tbody tr.is-selected td { background: var(--card-nested); }
+.so-accounts tbody tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--ink); }
+.so-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.so-linkbtn:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 2px; }
+.so-id { display: inline-block; margin-right: calc(10px * var(--dz-s1)); white-space: nowrap; }
+.so-break { word-break: break-all; }
+.so-enc { display: flex; align-items: flex-start; gap: var(--sp-3); padding: calc(6px * var(--dz-s1)) 0; border-bottom: 1px solid var(--line); }
+.so-enc:last-child { border-bottom: 0; }
+.so-page .so-accounts-wrap { max-height: calc(300px * var(--dz-s1)); overflow: auto; }

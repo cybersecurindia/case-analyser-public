@@ -9,6 +9,7 @@ import {
   type Acquisition, type ImageOptions, type ImageProbe, type ImageProfile, type ImageVolume, type StoreProfile,
 } from './api';
 import { HashRows, ImgNote, Kv } from './parts';
+import { CarveOptionsPanel, carveOptionsOut } from './carving';
 import './images.css';
 
 export interface ImageDraft {
@@ -31,6 +32,8 @@ export function imageIngestOptions(d: ImageDraft): Record<string, unknown> {
   const out: Record<string, unknown> = { ...d.options, bitlocker_keys: [...new Set(keys)] };
   if (d.probe && d.excluded.length) out.volumes = d.probe.volumes.map((v) => v.id).filter((id) => !d.excluded.includes(id));
   if (d.options.image_profile !== 'user_first') delete out.hash_system_files;
+  if (d.options.image_profile !== 'full_carve') delete out.carve_options;
+  else if (d.options.carve_options) out.carve_options = carveOptionsOut(d.options.carve_options);
   return out;
 }
 
@@ -42,7 +45,7 @@ export const PROFILES: { id: ImageProfile; name: string; short: string; text: st
   { id: 'full', name: 'Full', short: 'Everything',
     text: 'Processes every file, including operating-system and program files. Slowest. Use it when the system itself is in question, for example malware or tampering.' },
   { id: 'full_carve', name: 'Full + carving', short: 'Longest run',
-    text: 'Full processing plus recovery of files from unallocated space by their content (carving): pictures, PDFs, Office files, archives, SQLite databases and e-mails. Carved files are marked as carved and never given an invented name; partial files are flagged.' },
+    text: 'Full processing plus recovery of files by their content (carving) from unallocated space and file slack: documents, e-mail, pictures, video, audio, archives, system records and Tally data. Carved files are named by their sector, never given an invented name; partial and fragmented files are flagged.' },
 ];
 
 const STORE: { id: StoreProfile; name: string; text: string }[] = [
@@ -212,6 +215,12 @@ export function ImageEvidenceStep({ draft, onChange, probing, error, onReprobe }
             </button>
           ))}
         </div>
+        {o.image_profile === 'full_carve' && (
+          <div className="img-sec__sub" data-testid="carve-step">
+            <div className="ui-micro ui-muted">Carving</div>
+            <CarveOptionsPanel compact value={o.carve_options || {}} onChange={(c) => setOpt({ carve_options: c })} />
+          </div>
+        )}
         {o.image_profile === 'user_first' && (
           <Toggle size="sm" checked={!!o.hash_system_files} onChange={(v) => setOpt({ hash_system_files: v })} label="Also hash listed-only system files"
             description="Computes MD5/SHA-256 of operating-system and program files without extracting them (for hash-set matching). Adds reading time." />

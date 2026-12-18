@@ -85,3 +85,81 @@ separate parallel job; report states the result or "not re-verified by this tool
 (fast, no hashing) · `POST /api/cases/{c}/evidence` accepts `{kind: 'image', path, label, custodian, options}` ·
 `POST /api/cases/{c}/evidence/{id}/verify` → job · `GET /api/cases/{c}/evidence/{id}/image` → evidence_image row ·
 `GET /api/cases/{c}/items/{id}/fs` → fs_meta + volume info.
+
+## Deleted-data recovery: metadata carving, deleted-file status, signature analysis, Refine (volume-snapshot agent)
+* Options: `metadata_carving` (bool; on for profile `full_carve`), `metacarve_options` {scope: unallocated|all,
+  indx_slack, journal}, `deleted_status` (default true). Recovered entries go to
+  `ev{N}:/{volume}/[Recovered by metadata carving]/<original parent path or [Path unknown]>/name` with
+  `meta.metacarved` provenance (structure, volume/media offset, validation, confidence) and a `metacarved` locator.
+* Tables (`schema_recovery.sql`): `recovery_status` (deleted-file status per item), `sig_analysis` (signature status
+  per item; `items.ext_mismatch` unchanged), `refine_runs`.
+* Overwritten deleted entries are listed with metadata only (not hashed / extracted); partially overwritten ones carry
+  the byte ranges in `fs_meta.note` / `meta.support_note`.
+* API: `POST /api/cases/{c}/refine`, `GET /api/cases/{c}/refine/{steps,runs}`, `GET /api/cases/{c}/recovery/summary`,
+  `GET /api/cases/{c}/items/{id}/recovery`; search filters `sig_status`, `deleted_status`, `metacarved`.
+* Details and comparison with X-Ways / EnCase / FTK: docs/validation/recovery-parity.md.
+
+## Carving: pictures, video and audio (media carving agent)
+* `analyser/image/carve/carvers_media.py`: structure-based carvers for BMP, TIFF, camera raw (CR2/NEF/ARW/DNG,
+  CR3), WebP, HEIC/HEIF/AVIF, ICO/CUR, PSD/PSB, JPEG 2000; MP4/MOV/3GP/3G2/M4V, AVI (+ OpenDML), MKV/WebM,
+  FLV, WMV/WMA (ASF), MPEG-PS/TS (off by default); WAV/RF64, AIFF, MP3, AAC (ADTS), AMR/AMR-WB, Ogg
+  (Opus/Vorbis/FLAC/Speex/Theora), FLAC, M4A. End of file from the structure; validation by sample tables, CRCs,
+  frame chains, declared sizes and Pillow decode; partial with the reason otherwise.
+* Signatures may give the magic's position in the header (4th tuple element, e.g. `ftyp` at +4); the scanner's
+  pre-filters are exact and vectorised in both aligned and unaligned mode.
+* Coverage table, throughput and limits: docs/validation/carving-media.md.
+
+## Carving engine: slack, fragments, archives, system records, user signatures (carving-engine agent)
+* Presentation (X-Ways style): per volume `[Carved files]/Carved_<sector>[_<byte>].<ext>` and
+  `[File slack]/Slack_<sector>_<byte>.<ext>`; `meta.carved` holds offset / sector / media offset, method, validation,
+  complete vs partial, source (`unallocated` | `slack` | `volume`), owning file of slack, fragment runs and
+  `duplicate_of`. A read-only `[Unallocated clusters]` virtual item per volume (locator kind `unalloc`, status
+  `unsupported`, never hashed or stored) opens in the hex viewer.
+* Options (`carve_options` / POST …/carve): `scope` unallocated (default) | volume, `skip_allocated` (default on),
+  `carve_slack` / `slack_strings` (default on), `fragments` (bifragment JPEG, default on), `i30_slack` (default on),
+  `duplicates` mark (default: kept, marked "duplicate of <item>", `is_duplicate` set by finalise) | skip,
+  `min_sizes` / `max_sizes` per type, plus the existing `types`, `alignment`, `text`, `keep_invalid`.
+* File-system API: `FileSystem.slack_ranges()` (NTFS non-resident runs, FAT/exFAT cluster chains, ext extents),
+  `FileSystem.file_data_runs()` (logical data of allocated files, used to skip hits in whole-volume mode).
+* Multi-run results: a carver result may carry `runs` [(volume offset, length)…]; hashes, locators
+  (`runs`, `media_runs`) and `open_carved` follow the runs exactly.
+* `carvers_misc.py`: RAR4/RAR5, 7z, GZIP, BZIP2, XZ, CAB, EVTX files + orphan chunks, registry hives + orphan hive
+  bins, LNK, Prefetch (SCCA / MAM), $I records, SQLite WAL, orphan USN records. Carved EVTX chunks, USN runs and
+  $I records are parsed by the Windows parsers. `TYPE_INFO {type: {label, group}}` in an extension module feeds
+  `GET /api/carve/types` (UI type picker).
+* User signatures: `<data_dir>/carving_signatures.json` (global) + `<case>/carving_signatures.json`; API
+  `/api/carve/signatures`, `/api/cases/{c}/carve/signatures`, validate / export (CSV, JSON). Digest of the set used is
+  in the carving summary (`user_signatures.sha256`).
+* NTFS history: `analyser/extract/parsers/windows/ntfs_history.py` — `$LogFile` records → `fs.logfile`, `$I30`
+  index slack → `fs.i30_slack` (on the folder item; during carving). USN journal records stay `win.usn`.
+* Coverage table, end detection, validation and limits: docs/validation/carving-engine.md.
+
+## APFS snapshots / recovered objects, F2FS, hex templates (filesystems agent)
+* **APFS** (`filesystems/apfs.py` + built-in reader `filesystems/apfs_raw.py`, experimental). Live tree via
+  libfsapfs (FileVault volumes unlock with a case password; the unlocked libfsapfs handle is now kept, fixing
+  "locked again" reads); when libfsapfs is missing or fails, the built-in reader lists unencrypted volumes.
+  `walk(include_deleted=True)` adds: every snapshot as `/[APFS snapshots]/<name> (xid N)/…` (that snapshot's own
+  tree and content) and `/[Recovered APFS objects]/xid <N>/<original path>` — inodes found in older checkpoints'
+  trees (copy-on-write diff against the current tree) or in stale file-system leaf nodes in free space (bounded scan,
+  `CASE_ANALYSER_APFS_RECOVERY_SCAN_MB`, default 256) that are no longer in the current tree. Unallocated space from
+  the space-manager bitmaps (reported once per container, on its first volume); file slack from extents (not on
+  FileVault volumes). Limits and method: docs/validation/apfs-extended.md.
+* **F2FS** (`filesystems/f2fs.py`, pure Python, read-only, experimental): Android `userdata` / raw F2FS images are
+  detected (magic `0xF2F52010` at byte 1024) and listed — checkpoint + NAT/SIT journals, inline data/dentries,
+  direct/indirect addressing; deleted entries best effort (stale inode blocks in node segments, cleared dentry
+  slots validated with the f2fs dentry hash); unallocated space from the SIT valid maps; file slack. File-based
+  encryption (FBE) is not decrypted (hex names, ciphertext content). docs/validation/f2fs.md.
+* **Hex templates** (`core/hextemplates.py`, `features/hextemplates.py`, UI: Hex tab → Templates): X-Ways-style
+  data-structure templates defined as JSON (`analyser/data/hex_templates/*.json`; user templates in
+  `<data_dir>/hex_templates/`). docs/validation/hextemplates.md.
+
+## Carving: documents, mail and Tally data (documents carving agent)
+* `analyser/image/carve/carvers_docs.py`: RTF, HTML, XML (XHTML, SVG, plist, KML/GPX, Office 2003 XML, flat ODF,
+  FB2), PostScript/EPS (incl. DOS-EPS), WordPerfect (always partial: no length in the format), MS Write, OneNote,
+  DjVu, CHM, Lotus 1-2-3, vCard, iCalendar; PST/OST (ANSI, Unicode, 4k-page: `ROOT.ibFileEof`, header + page CRCs),
+  Outlook Express DBX, mbox runs, Apple EMLX; Tally XML exports; dBase/FoxPro tables.
+* `ALIGNED_SIGNATURES` (emlx, dbf): weak magics searched only at sector starts (`carvers.ALIGNED_SIGNATURES`,
+  `scanner._signatures`).
+* Tally: `analyser/extract/parsers/tally.py` turns Tally XML exports into `finance.voucher` / `finance.ledger`
+  artifacts (category Financial); binary company data / backups are recognised by name only (format not public).
+* Coverage table, end detection, validation, limits and core recommendations: docs/validation/carving-documents.md.

@@ -17,8 +17,10 @@ import QueryHelp from '../components/QueryHelp';
 import FuzzyExpansions, { hasFuzzySyntax, highlightQuery, withFuzzy } from '../components/FuzzyExpansions';
 import type { FuzzyResponse } from '../components/FuzzyExpansions';
 import { FS_FACETS, isFsFacet, fsFacetChecked, fsFacetToggle } from '../features/images/fsflags';
+import { DEL_LABEL, RefineSelection, SIG_LABEL, type DelStatus, type SigStatus } from '../features/images/recovery';
 import TagPicker from '../components/TagPicker';
 import ExportButton from '../components/ExportButton';
+import { AnalyseExportMenu, CheckedExportTools } from '../features/exports';
 import { useContextMenu, SEP } from '../components/Menu';
 import type { MenuItem } from '../components/Menu';
 import { toast } from '../components/ui';
@@ -120,6 +122,7 @@ const FACETS: { key: FacetKey; label: string }[] = [
   { key: 'custodian', label: 'Custodian' }, { key: 'ext', label: 'Extension' }, { key: 'status', label: 'Status' },
   { key: 'tag', label: 'Tags' }, { key: 'year', label: 'Year' }, { key: 'entity_type', label: 'Contains entity' }, { key: 'size_band', label: 'Size' },
   ...FS_FACETS,
+  { key: 'sig_status', label: 'Signature' }, { key: 'deleted_status', label: 'Deleted-file status' },
 ];
 function parseBand(v: string): [number | undefined, number | undefined] {
   const m = v.match(/^(\d*)\s*[-–]\s*(\d*)$/);
@@ -218,10 +221,13 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Filt
   if (f.parent_id !== undefined) chips.push({ key: 'parent', k: 'In', v: L.parent, remove: { ...f, parent_id: undefined } });
   if (f.family_id !== undefined) chips.push({ key: 'family', k: 'Family of', v: `#${f.family_id}`, remove: { ...f, family_id: undefined } });
   if (f.thread_id !== undefined) chips.push({ key: 'thread', k: 'Thread', v: `#${f.thread_id}`, remove: { ...f, thread_id: undefined } });
+  if (f.person?.length) chips.push({ key: 'person', k: 'Person', v: f.person.map((x) => `#${x}`).join(', '), remove: { ...f, person: undefined } });
   if (f.near_dup_group !== undefined) chips.push({ key: 'ndg', k: 'Near-dup group', v: `#${f.near_dup_group}`, remove: { ...f, near_dup_group: undefined } });
   if (f.in_archive !== undefined) chips.push({ key: 'arch', k: 'In archive', v: f.in_archive ? 'yes' : 'no', remove: { ...f, in_archive: undefined } });
   if (f.has_text !== undefined) chips.push({ key: 'txt', k: 'Has text', v: f.has_text ? 'yes' : 'no', remove: { ...f, has_text: undefined } });
   if (f.ext_mismatch) chips.push({ key: 'mm', k: 'Extension', v: 'mismatch', remove: { ...f, ext_mismatch: undefined } });
+  arr<string>('sig_status', 'Signature', (v) => SIG_LABEL[v as SigStatus] ?? v); arr<string>('deleted_status', 'Deleted', (v) => DEL_LABEL[v as DelStatus] ?? v);
+  if (f.metacarved !== undefined) chips.push({ key: 'mc', k: 'Metadata carving', v: f.metacarved ? 'recovered only' : 'hidden', remove: { ...f, metacarved: undefined } });
   if (f.deleted !== undefined) chips.push({ key: 'del', k: 'Deleted', v: f.deleted ? 'only deleted' : 'hidden', remove: { ...f, deleted: undefined } });
   if (f.listed_only !== undefined) chips.push({ key: 'listed', k: 'Listed only', v: f.listed_only ? 'only listed' : 'hidden', remove: { ...f, listed_only: undefined } });
   if (f.hide_duplicates) chips.push({ key: 'dup', k: 'Duplicates', v: 'hidden', remove: { ...f, hide_duplicates: undefined } });
@@ -458,6 +464,7 @@ export default function Analyse() {
               <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
                 items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
               {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: searchReq(1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
+              {total > 0 && <AnalyseExportMenu cid={cid} search={searchReq(1, 1000, false)} total={total} q={st.q} filters={cleanFilters(st.filters)} />}
             </span>
           </div>
         </header>
@@ -487,6 +494,8 @@ export default function Analyse() {
             <span className="ax-bulkbar__n ui-tnum"><b>{fmtNum(checked.size)}</b> selected</span>
             <TagPicker itemIds={checkedIds} label="Tag" />
             <ExportButton label="Export" request={() => ({ item_ids: [...checked], include_natives: true, include_family: false, format: 'zip' })} />
+            <CheckedExportTools cid={cid} ids={checkedIds} />
+            <RefineSelection cid={cid} rows={items} checked={checked} />
             <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear</Button>
           </div>
         )}

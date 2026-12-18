@@ -1,0 +1,23 @@
+# DFRWS 2006 Forensic (carving) Challenge - answer key NOT yet transcribed (dfrws.org not reachable from the
+# development environment).
+id: dfrws-2006-carving
+title: 'DFRWS 2006 Forensic Challenge (file carving)'
+family: DFRWS Forensic Challenges
+publisher: 'Digital Forensic Research Workshop (DFRWS)'
+page: https://dfrws.org/forensic-challenges/   # 2006 challenge page; confirm on the site
+licence: 'Published by DFRWS for research and tool testing; check the terms on the challenge page before use. Not redistributed with Case Analyser.'
+status: answer-key-pending
+answer_key: 'DFRWS published the challenge solution (list of embedded files with types, fragments and locations) after the challenge closed - verify on the page.'
+description: 'Raw image (no file system) with JPEG, ZIP, HTML, text and Office files, several fragmented, built to test carving of fragmented files.'
+limitations: 'Answer key not transcribed yet. Fragmented files are expected to be found only partially by header/footer carving.'
+downloads: []
+images:
+  main:
+    file: 'dfrws-2006-challenge*'
+    published: {}
+checks:
+  - id: Q-CARVE
+    type: manual
+    title: 'Files listed in the published solution are carved (complete or flagged partial)'
+    look_at: 'Replace with carved_file checks for every file in the published solution that has a published hash; for fragments without hashes record per file whether the carved item starts at the published offset and is flagged partial.'
+    source: 'DFRWS 2006 challenge solution'

@@ -8,7 +8,7 @@ GROUPS = [
     ("Communication", ["Email", "Chat", "Contacts", "Calendar"]),
     ("Documents", ["Word Processing", "Spreadsheet", "Presentation", "PDF", "Text", "Web Page"]),
     ("Media", ["Picture", "Video", "Audio"]),
-    ("Web & Data", ["Web History", "Database", "Data File", "Log"]),
+    ("Web & Data", ["Web History", "Database", "Data File", "Log", "Financial"]),
     ("Containers", ["Archive", "Mail Store", "Folder"]),
     ("Other", ["Executable", "Encrypted", "Unknown"]),
 ]
@@ -76,6 +76,46 @@ ARTIFACT_TYPES = {
     "win.usn": "Log",
     "win.event": "Log",
     "win.evtx.record": "Log",
+    # account data exports of social / messaging platforms (analyser/extract/parsers/socials)
+    "social.account": "Contacts",
+    "social.connection": "Contacts",
+    "social.group": "Chat",
+    "social.post": "Web History",
+    "social.comment": "Web History",
+    "social.search": "Web History",
+    "social.record": "Data File",
+    # --- mobile-ios --- (analyser/extract/parsers/mobile/ios; phone.* categories = the UFDR parser's, shared with
+    # the Android decoders)
+    "phone.call": "Log",
+    "phone.app": "Executable",
+    "phone.wifi": "Log",
+    "phone.account": "Contacts",
+    "phone.event": "Log",
+    "app.usage": "Log",
+    "app.notification": "Log",
+    "device.state": "Log",
+    # --- end mobile-ios ---
+    # --- ntfs-history --- (analyser/extract/parsers/windows/ntfs_history.py; USN records stay "win.usn")
+    "fs.logfile": "Log",
+    "fs.i30_slack": "Data File",
+    # --- end ntfs-history ---
+    # --- mobile-android --- (analyser/extract/parsers/mobile/android)
+    "finance.transaction": "Financial",
+    "finance.account": "Financial",
+    "device.bluetooth": "Log",
+    "phone.email": "Email",
+    "phone.record": "Data File",
+    # --- end mobile-android ---
+    # --- mobile-containers --- (analyser/ingest/logical: CLBX / UFD / iTunes backup / ADB backup / FFS dumps)
+    "device.info": "Data File",
+    # --- end mobile-containers ---
+    # --- mobile-plumbing --- (analyser/extract/sqlite_sidecars.py: records recovered from -wal / -journal / free pages)
+    "db.recovered_record": "Database",
+    # --- end mobile-plumbing ---
+    # --- tally --- (analyser/extract/parsers/tally.py: Tally ERP 9 / TallyPrime XML exports)
+    "finance.voucher": "Financial",
+    "finance.ledger": "Financial",
+    # --- end tally ---
 }
 
 ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person",
