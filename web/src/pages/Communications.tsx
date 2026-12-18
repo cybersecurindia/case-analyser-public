@@ -136,6 +136,9 @@ export default function Communications() {
   const nodeById = (id: string) => lay?.ns.find((n) => n.id === id);
   const selNode = nodeSel ? nodeById(nodeSel) : null;
   const partyQuery = (n: GraphNode) => (n.type === 'email' ? `from:${n.id} OR to:${n.id}` : `"${n.id.replace(/"/g, '')}"`);
+  /** The person's e-mail addresses (node id + aliases) as an Analyse participant filter (same person's addresses on). */
+  const emailAddrs = (n: GNode) => [...new Set([n.id, ...(n.aliases || [])].filter((a) => a.includes('@')).map((a) => a.toLowerCase().replace(/^<|>$/g, '')))];
+  const emailsHref = (n: GNode) => analyseHref(cid, { filters: { category: ['Email'], addr_mode: 'participant', participant: emailAddrs(n), merge_identities: true }, sort: { field: 'doc_time', dir: 'desc' } });
   const connectionsHref = (n: GraphNode) => `/cases/${encodeURIComponent(cid)}/connections?identity=${encodeURIComponent(n.id)}`;
   const nodeMenu = (e: React.MouseEvent, n: GraphNode) => {
     setNodeSel(n.id); setEdgeSel(null);
@@ -144,6 +147,7 @@ export default function Communications() {
       ...(focus ? [{ label: 'Clear focus', onClick: () => setParam('focus', '') }] : []),
       { label: 'Show connections', onClick: () => nav(connectionsHref(n)) },
       { label: n.type === 'email' ? 'Show messages from / to this address' : 'Search items for this party', onClick: () => nav(analyseHref(cid, { q: partyQuery(n) })) },
+      { label: 'Show their emails in Analyse', icon: <Mail size={14} />, disabled: !emailAddrs(n as GNode).length, onClick: () => nav(emailsHref(n as GNode)) },
       SEP,
       { label: 'Copy', submenu: [copyItem('Identifier', () => n.id), copyItem('Label', () => n.label)] },
     ]);
@@ -267,6 +271,10 @@ export default function Communications() {
                   <Button size="sm" variant="primary" leadingIcon={<Crosshair />} onClick={() => setParam('focus', selNode.id)}>Focus ego network</Button>
                   <Button size="sm" variant="secondary" leadingIcon={<Share2 />} onClick={() => nav(connectionsHref(selNode))}>Show connections</Button>
                   <Button size="sm" variant="secondary" leadingIcon={<Search />} onClick={() => nav(analyseHref(cid, { q: partyQuery(selNode) }))}>Items</Button>
+                  {emailAddrs(selNode).length > 0 && (
+                    <Button size="sm" variant="secondary" leadingIcon={<Mail />} onClick={() => nav(emailsHref(selNode))}
+                      title={`E-mails sent or received by ${emailAddrs(selNode).join(', ')} (and linked addresses)`}>Show their emails in Analyse</Button>
+                  )}
                 </div>
               </Card>
               <Card className="comms-panel" title="Contacts" subtitle={`${fmtNum(neighbours.get(selNode.id)?.size ?? 0)} parties, strongest first`}>

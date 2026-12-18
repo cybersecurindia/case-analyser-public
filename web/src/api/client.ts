@@ -1,6 +1,6 @@
 import type {
   ArtifactsResponse, AuditEntry, Bucket, CaseDetail, CaseInfo, FindingsSummary, HashHitsSummary, CaseSummary, CategoryGroup, EntitiesResponse, EntityDetail,
-  EvidenceOptions, ExportRequest, Graph, Health, SavedFile, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
+  EmailAddressList, EvidenceOptions, ExportRequest, Graph, Health, SavedFile, GraphMessage, HexPage, ItemDetail, ItemSummary, ItemText, Job,
   KeywordList, KeywordMatrix, Overview, Paged, SavedSearch, SearchRequest, SearchResponse, SystemInfo, Tag, TimelineEvent,
   TimelineResponse, TreeNode,
 } from './types';
@@ -91,6 +91,9 @@ export const api = {
 
   // search
   search: (cid: string, req: SearchRequest, signal?: AbortSignal) => request<SearchResponse>('POST', `${c(cid)}/search`, req, signal),
+  emailAddresses: (cid: string, p: { role: 'sender' | 'recipient'; q?: string; limit?: number; within?: SearchRequest; recipient_fields?: string[] }, signal?: AbortSignal) =>
+    get<EmailAddressList>(`${c(cid)}/email-addresses`, { role: p.role, q: p.q || undefined, limit: p.limit, within: p.within ? JSON.stringify(p.within) : undefined, recipient_fields: p.recipient_fields?.join(',') || undefined }, signal),
+  emailAliases: (cid: string, addrs: string[]) => get<Record<string, string[]>>(`${c(cid)}/email-addresses/aliases?${addrs.map((a) => `addr=${encodeURIComponent(a)}`).join('&')}`),
 
   // items
   item: (cid: string, id: number) => get<ItemDetail>(`${c(cid)}/items/${id}`),

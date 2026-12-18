@@ -220,7 +220,7 @@ def test_search_basic(env):
     r = search(client)
     assert r["total"] == 12  # dirs excluded
     assert set(r["facets"]) == {"category", "group", "ext", "custodian", "status", "tag", "year", "entity_type",
-                                "size_band"}
+                                "size_band", "sender", "recipient"}   # address facets: result contains e-mails
     r = search(client, include_dirs=True, facets=False)
     assert r["total"] == 14 and "facets" not in r
     r = search(client, q="cocaine shipment")

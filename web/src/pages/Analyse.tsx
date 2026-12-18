@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import {
-  Archive, Check, ChevronDown, FileText, FolderOpen, Globe, Image, LayoutGrid, Layers, List, MessagesSquare, SearchX, Shapes, TriangleAlert,
+  Archive, AtSign, Check, ChevronDown, FileText, FolderOpen, Globe, Image, LayoutGrid, Layers, List, MessagesSquare, SearchX, Shapes, TriangleAlert, Users,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Facet, FacetKey, ItemSummary, SearchFilters, SearchResponse, SortField } from '../api/types';
@@ -17,6 +17,9 @@ import QueryHelp from '../components/QueryHelp';
 import TagPicker from '../components/TagPicker';
 import ExportButton from '../components/ExportButton';
 import { useContextMenu, SEP } from '../components/Menu';
+import type { MenuItem } from '../components/Menu';
+import { toast } from '../components/ui';
+import { EmailPartyFacets, EmailSortHeader, addressLabel, hasPartyFilter, rememberAddressLabels } from './EmailParties';
 import { Splitter, usePaneSize } from '../components/Splitter';
 import { useItemMenu } from '../examine/itemMenu';
 import { usePublishSelection, usePublishStats } from '../examine/workbench';
@@ -197,7 +200,11 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Filt
   };
   arr<string>('group', 'Group'); arr<string>('category', 'Category'); arr<string>('ext', 'Ext'); arr<string>('custodian', 'Custodian');
   arr<string>('status', 'Status', (v) => STATUS_LABEL[v] ?? v); arr<number>('tag', 'Tag', L.tag); arr<number>('entity', 'Entity', L.entity); arr<string>('entity_type', 'Has entity');
-  arr<number>('keyword', 'Keyword', L.keyword); arr<number>('keyword_list', 'Keyword list', L.list); arr<string>('from', 'From'); arr<string>('to', 'To');
+  arr<number>('keyword', 'Keyword', L.keyword); arr<number>('keyword_list', 'Keyword list', L.list);
+  arr<string>('from', 'From', addressLabel); arr<string>('to', 'To', addressLabel); arr<string>('participant', 'Participant', addressLabel);
+  if (f.recipient_fields?.length && f.recipient_fields.length < 3) chips.push({ key: 'rf', k: 'Recipients in', v: f.recipient_fields.map((x) => x[0].toUpperCase() + x.slice(1)).join(', '), remove: { ...f, recipient_fields: undefined } });
+  if (f.to_mode === 'all') chips.push({ key: 'tomode', k: 'Recipients', v: 'all of them', remove: { ...f, to_mode: undefined } });
+  if (f.merge_identities) chips.push({ key: 'merge', k: 'Same person', v: 'other addresses included', remove: { ...f, merge_identities: undefined } });
   arr<number>('evidence', 'Evidence'); arr<string>('mime', 'MIME'); arr<string>('size_band', 'Size'); arr<string>('year', 'Year');
   if (f.ids?.length) chips.push({ key: 'ids', k: 'Items', v: `${f.ids.length} selected`, remove: { ...f, ids: undefined } });
   if (f.date_from || f.date_to) chips.push({ key: 'date', k: f.date_field && f.date_field !== 'doc_time' ? f.date_field : 'Date', v: `${f.date_from?.slice(0, 16) || '…'} → ${f.date_to?.slice(0, 16) || '…'}`, remove: { ...f, date_from: undefined, date_to: undefined, date_field: undefined } });
@@ -215,12 +222,14 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Filt
 
 // ---------------- sort ----------------
 const SORT_LABEL: Record<string, string> = {
+  'from:asc': 'Sender A–Z', 'from:desc': 'Sender Z–A', 'to:asc': 'Recipient A–Z', 'to:desc': 'Recipient Z–A',
   'score:desc': 'Relevance', 'doc_time:desc': 'Newest first', 'doc_time:asc': 'Oldest first', 'name:asc': 'Name A–Z', 'name:desc': 'Name Z–A',
   'size:desc': 'Largest first', 'size:asc': 'Smallest first', 'category:asc': 'Category', 'hits:desc': 'Most hits', 'mtime:desc': 'Recently modified',
   'ext:asc': 'Extension',
 };
-function sortOptions(hasQuery: boolean, hasHits: boolean, current: string) {
-  const keys = [...(hasQuery ? ['score:desc'] : []), ...(hasHits ? ['hits:desc'] : []), 'doc_time:desc', 'doc_time:asc', 'mtime:desc', 'name:asc', 'name:desc', 'size:desc', 'size:asc', 'category:asc'];
+function sortOptions(hasQuery: boolean, hasHits: boolean, current: string, email = false) {
+  const keys = [...(hasQuery ? ['score:desc'] : []), ...(hasHits ? ['hits:desc'] : []), 'doc_time:desc', 'doc_time:asc', 'mtime:desc', 'name:asc', 'name:desc', 'size:desc', 'size:asc', 'category:asc',
+    ...(email ? ['from:asc', 'from:desc', 'to:asc', 'to:desc'] : [])];
   if (!keys.includes(current)) keys.push(current);
   return keys.map((k) => ({ value: k, label: SORT_LABEL[k] ?? k.replace(':', ' ') }));
 }
@@ -274,7 +283,7 @@ export default function Analyse() {
   const singleCat = st.filters.category?.length === 1 ? st.filters.category[0] : null;
 
   const facetCounts = useMemo(() => {
-    const active = st.q || Object.keys(cleanFilters({ ...st.filters, category: undefined, group: undefined })).length;
+    const active = st.q || Object.keys(cleanFilters({ ...st.filters, category: undefined, group: undefined, addr_mode: undefined })).length;
     if (!active || !first?.facets?.category) return null;
     return new Map(first.facets.category.map((f) => [f.value, f.count]));
   }, [first, st.q, st.filters]);
@@ -282,7 +291,10 @@ export default function Analyse() {
   const setFilters = (f: SearchFilters) => update({ filters: cleanFilters(f) });
   const applyFilter = (f: SearchFilters, q?: string) => update({ filters: cleanFilters(f), q: q ?? '' });
   const L = useChipLabels(cid, st.filters);
+  rememberAddressLabels(first?.facets?.sender); rememberAddressLabels(first?.facets?.recipient);
   const chips = buildChips(st.filters, L);
+  const emailCtx = !!(first?.facets?.sender?.length || first?.facets?.recipient?.length || singleCat === 'Email' || hasPartyFilter(st.filters));
+  const withinReq = useMemo(() => toSearchRequest(st, 1, 1, false), [st]);
 
   const select = (id: number) => update({ item: id }, { replace: true });
   const openContainer = (id: number) => update({ filters: { parent_id: id }, q: '', item: null });
@@ -341,10 +353,35 @@ export default function Analyse() {
   const checkedIds = useMemo(() => [...checked], [checked]);
   usePublishSelection(checkedIds, st.item);
   usePublishStats({ results: first ? total : null, filters: chips.length + (st.q ? 1 : 0), search: toSearchRequest(st, 1, 1000, false), label: 'results' });
+  const emailMenu = (it: { id: number; email?: ItemSummary['email'] | { from?: string | null } | null }): MenuItem[] => {
+    const em = it.email as ItemSummary['email'] | null | undefined;
+    if (!em) return [];
+    const from = em.from?.toLowerCase();
+    const fromList = st.filters.from || [];
+    const recipients = async () => {
+      try {
+        const d = await api.item(cid, it.id);
+        const e = d.email;
+        return [...new Set([...(e?.to || em.to || []), ...(e?.cc || []), ...(e?.bcc || [])].map((a) => a.toLowerCase()))];
+      } catch { return (em.to || []).map((a) => a.toLowerCase()); }
+    };
+    return [
+      SEP,
+      { label: <>Filter by this sender{from ? <> <b>{em.from_name || from}</b></> : null}</>, icon: <AtSign size={14} />, disabled: !from,
+        onClick: () => setFilters({ ...st.filters, addr_mode: undefined, participant: undefined, from: [from!] }) },
+      { label: 'Filter by these recipients', icon: <Users size={14} />, disabled: !em.to?.length,
+        onClick: async () => { const r = await recipients(); if (!r.length) { toast('info', 'No recipients recorded'); return; } setFilters({ ...st.filters, addr_mode: undefined, participant: undefined, to: r }); } },
+      { label: fromList.includes(from || '') ? 'Sender already in filter' : 'Add sender to filter', icon: <AtSign size={14} />, disabled: !from || fromList.includes(from),
+        onClick: () => setFilters(st.filters.addr_mode === 'participant'
+          ? { ...st.filters, participant: [...new Set([...(st.filters.participant || []), from!])] }
+          : { ...st.filters, from: [...fromList, from!] }) },
+    ];
+  };
   const itemMenu = useItemMenu({
     onOpen: (id) => select(id),
     onBrowse: (c, s) => update({ filters: { parent_id: c }, q: '', item: s ?? null }),
     onFilter: (f) => setFilters({ ...st.filters, ...f }),
+    extra: emailMenu,
   });
 
   const loaded = items.filter(Boolean) as ItemSummary[];
@@ -359,6 +396,10 @@ export default function Analyse() {
         <div className="ax-side__scroll ui-scroll">
           <CategoryTree facetCounts={facetCounts} filters={st.filters}
             onPick={(f, add) => setFilters(add ? { ...st.filters, category: [...new Set([...(st.filters.category || []), ...(f.category || [])])], group: [...new Set([...(st.filters.group || []), ...(f.group || [])])] } : { ...st.filters, ...f })} />
+          {emailCtx && (
+            <EmailPartyFacets cid={cid} facets={{ sender: first?.facets?.sender, recipient: first?.facets?.recipient }} totals={first?.facet_totals}
+              filters={st.filters} within={withinReq} aliases={first?.address_aliases} onChange={setFilters} />
+          )}
           {first?.facets && <div className="ax-side__label ui-micro">Refine</div>}
           {FACETS.map((fc) => <FacetPanel key={fc.key} k={fc.key} label={fc.label} facets={first?.facets?.[fc.key] || []} filters={st.filters} onChange={setFilters} />)}
         </div>
@@ -393,7 +434,7 @@ export default function Analyse() {
             <span className="ax-resbar__tools">
               <Chip tone="outline" size="sm" selected={!!st.filters.hide_duplicates} onClick={() => setFilters({ ...st.filters, hide_duplicates: !st.filters.hide_duplicates })}
                 title="Hide exact duplicates (same SHA-256)" icon={st.filters.hide_duplicates ? <Check /> : undefined}>Dedup</Chip>
-              <PillSelect label="Sort" size="sm" value={sortValue} onChange={onSort} options={sortOptions(!!st.q, hasHits, sortValue)} />
+              <PillSelect label="Sort" size="sm" value={sortValue} onChange={onSort} options={sortOptions(!!st.q, hasHits, sortValue, emailCtx)} />
               <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
                 items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
               {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: toSearchRequest(st, 1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
@@ -415,8 +456,11 @@ export default function Analyse() {
           <ThumbGrid cid={cid} items={items} selected={st.item} onSelect={(id) => select(id)} onOpen={onOpen} onContextMenu={(e, it) => itemMenu(e, it)}
             checked={checked} onCheck={onCheck} onNeedMore={() => onNeedRange(0, Math.min(total - 1, pages.length * PAGE + 1))} />
         ) : (
+          <>
+          {emailCtx && <EmailSortHeader sort={st.sort ?? { field: st.q ? 'score' : 'doc_time', dir: 'desc' }} onSort={(field, dir) => update({ sort: { field, dir } }, { replace: true })} />}
           <ResultsTable items={items} total={total} selected={st.item} checked={checked} onSelect={(id) => select(id)} onOpen={onOpen} onCheck={onCheck}
             showSnippet={!!st.q} onNeedRange={onNeedRange} onContextMenu={(e, it) => itemMenu(e, it)} aria-label="Search results" />
+          </>
         )}
         {checked.size > 0 && (
           <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">

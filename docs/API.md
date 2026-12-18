@@ -86,11 +86,17 @@ SearchRequest = {
     in_archive?: boolean, has_text?: boolean, ext_mismatch?: boolean,
     hide_duplicates?: boolean,        // default false
     family_id?: number, parent_id?: number, thread_id?: number, near_dup_group?: number,
-    from?: string[], to?: string[],   // email addresses
+    from?: string[], to?: string[],   // email addresses; several values = OR within the list, from AND to AND participant
+    participant?: string[],           // address is the sender OR any recipient
+    recipient_fields?: ('to'|'cc'|'bcc')[],   // recipient fields used by to[] / participant[] / recipient facet (default all)
+    to_mode?: 'any'|'all',            // 'all' = every listed to[] address must be a recipient (default any)
+    merge_identities?: boolean,       // expand each from/to/participant address to the same person's addresses
     ids?: number[]
   },
   include_dirs?: boolean,             // default false
-  sort?: {field: 'score'|'name'|'size'|'mtime'|'doc_time'|'category'|'ext'|'hits', dir: 'asc'|'desc'},
+  sort?: {field: 'score'|'name'|'size'|'mtime'|'doc_time'|'category'|'ext'|'hits'|'from'|'to', dir: 'asc'|'desc'},
+                                      // from = sender address then display name; to = first To recipient; non-e-mails last
+  facet_limit?: number,               // sender / recipient facet size (default 50, max 1000)
   page?: number, page_size?: number,  // default 1 / 100, max 1000
   facets?: boolean                    // default true
 }
@@ -98,7 +104,11 @@ SearchResponse = {
   total: number, took_ms: number, page: number, page_size: number,
   items: ItemSummary[],
   facets?: { category: Facet[], group: Facet[], ext: Facet[], custodian: Facet[], status: Facet[],
-             tag: Facet[], year: Facet[], entity_type: Facet[], size_band: Facet[] },
+             tag: Facet[], year: Facet[], entity_type: Facet[], size_band: Facet[],
+             sender?: Facet[], recipient?: Facet[] },  // only when the result has e-mails; {value: address, label: name, count}
+                                      // each ignores its own filter (from[] / to[]) so more addresses can be added
+  facet_totals?: {sender: number, recipient: number},   // distinct addresses behind the top-N facets
+  address_aliases?: {[addr: string]: string[]},          // with merge_identities: the linked addresses used
   query_error?: string                // if q was invalid; items empty
 }
 ```
@@ -107,10 +117,17 @@ SearchResponse = {
 * Words: `cocaine shipment` (implicit AND). `OR`, `AND`, `NOT`, parentheses.
 * Phrase: `"bank transfer"`. Prefix: `transf*`. Proximity: `NEAR(cash deposit, 5)`.
 * Field scopes: `name:invoice`, `content:...`, `meta:...`.
-* Shortcuts turned into filters: `ext:pdf`, `cat:Email` / `category:"Web History"`, `from:alice@x.test`, `to:...`,
+* Shortcuts turned into filters: `ext:pdf`, `cat:Email` / `category:"Web History"`, `from:alice@x.test`, `to:...`
+  (To, Cc and Bcc), `participant:...` (either side); comma lists are OR (`from:alice,bob`); substring match,
   `custodian:Bob`, `tag:Relevant`, `size>10mb`, `after:2024-01-01`, `before:2024-06-30`, `status:encrypted`, `dup:no`.
 * Invalid FTS syntax → `query_error`, never 500.
 * Bare searches also match file names.
+
+### E-mail address picker
+`GET /cases/{c}/email-addresses?role=sender|recipient&q=&limit=50&within=<SearchRequest JSON>&recipient_fields=to,cc`
+→ `{role, total, items: Facet[]}` — addresses (display name, e-mail count) of all e-mails or of those matching `within`
+(its own from[] / to[] is ignored); `q` matches address or display name.
+`GET /cases/{c}/email-addresses/aliases?addr=a&addr=b` → `{addr: [same person's addresses]}` (identity resolution).
 
 ## Item detail & content
 

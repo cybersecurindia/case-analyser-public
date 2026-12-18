@@ -169,12 +169,21 @@ export interface SearchFilters {
   hide_duplicates?: boolean;
   family_id?: number; parent_id?: number; thread_id?: number; near_dup_group?: number;
   from?: string[]; to?: string[];
+  /** Address appears as sender OR any recipient (OR within the list). */
+  participant?: string[];
+  /** Recipient fields searched by to[] / participant[] and the recipient facet (default all three). */
+  recipient_fields?: ('to' | 'cc' | 'bcc')[];
+  to_mode?: 'any' | 'all';
+  /** Expand each selected address to all addresses of the same person (identity resolution). */
+  merge_identities?: boolean;
+  /** UI-only: sender/recipient facet checkboxes write participant[] instead of from[] / to[]. */
+  addr_mode?: 'participant';
   ids?: number[];
   // UI-only (not part of contract, used by mock/backends that support it):
   year?: string[]; entity_type?: string[]; size_band?: string[];
 }
 
-export type SortField = 'score' | 'name' | 'size' | 'mtime' | 'doc_time' | 'category' | 'ext' | 'hits';
+export type SortField = 'score' | 'name' | 'size' | 'mtime' | 'doc_time' | 'category' | 'ext' | 'hits' | 'from' | 'to';
 export interface SearchRequest {
   q?: string;
   filters?: SearchFilters;
@@ -185,7 +194,7 @@ export interface SearchRequest {
   facets?: boolean;
 }
 
-export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band';
+export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band' | 'sender' | 'recipient';
 export interface SearchResponse {
   total: number;
   took_ms: number;
@@ -193,8 +202,14 @@ export interface SearchResponse {
   page_size: number;
   items: ItemSummary[];
   facets?: Partial<Record<FacetKey, Facet[]>>;
+  /** Distinct addresses behind the (top-N) sender / recipient facets. */
+  facet_totals?: { sender?: number; recipient?: number };
+  /** merge_identities: selected address -> the same person's other addresses. */
+  address_aliases?: Record<string, string[]>;
   query_error?: string;
 }
+
+export interface EmailAddressList { role: 'sender' | 'recipient'; total: number; items: Facet[] }
 
 export interface EmailDetail extends EmailSummary {
   cc: string[]; bcc: string[];

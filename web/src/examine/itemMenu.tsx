@@ -58,7 +58,8 @@ export interface ItemMenuOptions {
   onOpen?: (id: number) => void;                    // default: show in Analyse
   onBrowse?: (containerId: number, selectId?: number) => void;
   onFilter?: (f: SearchFilters) => void;            // default: Analyse with that filter
-  extra?: MenuItem[];
+  /** Extra entries at the end (a function gets the right-clicked item). */
+  extra?: MenuItem[] | ((it: ItemLike) => MenuItem[]);
 }
 
 export function useItemMenu(opts: ItemMenuOptions = {}) {
@@ -126,7 +127,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       } }] : []),
       SEP,
       { label: 'Filter to this', icon: <Filter size={14} />, submenu: filters, disabled: !filters.length },
-      ...(extra || []),
+      ...((typeof extra === 'function' ? extra(it) : extra) || []),
     ];
     open(e, items);
   }, [cid, nav, qc, wb, open, tagItems, tags, onOpen, onBrowse, onFilter, extra]);

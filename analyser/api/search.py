@@ -3,7 +3,7 @@
 Query language (docs/API.md):
   words (implicit AND), AND / OR / NOT, parentheses, "phrases", prefix*, NEAR(a b, 5),
   column scopes name: content: meta: (aliases filename:, body:, text:), -term (exclude),
-  shortcuts turned into SQL filters: ext: cat:/category: from: to: custodian: tag: status:
+  shortcuts turned into SQL filters: ext: cat:/category: from: to: participant: custodian: tag: status:
   size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment
   has:ocr (OCR'd) is:scanned is:needs_ocr (scanned, no OCR engine)
   hash:known_bad|known_good|alert|custom|any|none (hash-set hits, docs/FEATURES_B1.md §3).
@@ -33,7 +33,7 @@ from .util import int_list, parse_size, parse_time, qmarks, str_list, time_param
 BM25 = "bm25(fts_items, 10.0, 1.0, 2.0)"
 COLUMN_SCOPES = {"name": "name", "filename": "name", "file": "name", "content": "content", "body": "content",
                  "text": "content", "meta": "meta", "metadata": "meta"}
-SHORTCUTS = {"ext", "cat", "category", "from", "to", "custodian", "tag", "status", "dup", "after", "before",
+SHORTCUTS = {"ext", "cat", "category", "from", "to", "participant", "custodian", "tag", "status", "dup", "after", "before",
              "lang", "in", "has", "is", "hash"}
 HASH_CATEGORIES = ("known_bad", "known_good", "alert", "custom")
 HASH_CATEGORY_LABEL = {"known_bad": "Known bad", "known_good": "Known good", "alert": "Alert", "custom": "Custom"}
@@ -53,7 +53,13 @@ SIZE_BANDS = [  # (value, label, min, max)
     ("1073741824-", "> 1 GB", 1073741824, None),
 ]
 SORT_FIELDS = {"name": "name COLLATE NOCASE", "size": "size", "mtime": "mtime", "doc_time": "doc_time",
-               "category": "category", "ext": "ext", "hits": "hits", "score": "score"}
+               "category": "category", "ext": "ext", "hits": "hits", "score": "score",
+               # e-mail sorts: sender address then display name / first To recipient (non-e-mail items last)
+               "from": "(SELECT from_addr FROM emails em WHERE em.item_id = temp._m.id)",
+               "to": "(SELECT json_extract(em.to_addrs, '$[0]') FROM emails em WHERE em.item_id = temp._m.id)"}
+SORT_TIEBREAK = {"from": "(SELECT from_name FROM emails em WHERE em.item_id = temp._m.id) COLLATE NOCASE"}
+RECIPIENT_FIELDS = {"to": "to_addrs", "cc": "cc_addrs", "bcc": "bcc_addrs"}
+ADDRESS_FACET_LIMIT = 50
 
 
 class QueryError(Exception):
@@ -467,15 +473,7 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if f.get("thread_id") is not None:
         w.append("i.id IN (SELECT item_id FROM emails WHERE thread_id = ?)")
         p.append(int(f["thread_id"]))
-    froms = [x.lower() for x in str_list(f.get("from"))]
-    if froms:
-        w.append(f"i.id IN (SELECT item_id FROM emails WHERE from_addr IN ({qmarks(len(froms))}))")
-        p.extend(froms)
-    tos = [x.lower() for x in str_list(f.get("to"))]
-    if tos:
-        w.append("i.id IN (SELECT em.item_id FROM emails em, json_each(COALESCE(em.to_addrs,'[]')) j "
-                 f"WHERE j.value IN ({qmarks(len(tos))}))")
-        p.extend(tos)
+    _address_where(con, f, w, p)
     ids = int_list(f.get("ids"))
     if f.get("ids") is not None:
         if ids:
@@ -487,6 +485,77 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if pq is not None:
         _shortcut_where(con, pq, w, p)
     return w, p, kw_ids
+
+
+# ------------------------------------------------------- e-mail address filters
+def recipient_cols(f: dict) -> list[str]:
+    """emails columns searched for recipients: filters.recipient_fields (subset of to/cc/bcc), default all three."""
+    raw = [x.lower() for x in str_list(f.get("recipient_fields"))]
+    bad = [x for x in raw if x not in RECIPIENT_FIELDS]
+    if bad:
+        raise HTTPException(400, f"Invalid recipient_fields: {', '.join(bad)} (expected to, cc, bcc)")
+    return [RECIPIENT_FIELDS[k] for k in RECIPIENT_FIELDS if not raw or k in raw]
+
+
+def _recipient_sql(cols: list[str], cond: str) -> str:
+    """item ids of e-mails with a recipient (in one of cols) satisfying cond on j.value."""
+    if not cols:
+        return "SELECT NULL WHERE 0"
+    return " UNION ".join(f"SELECT em.item_id FROM emails em, json_each(COALESCE(em.{c},'[]')) j WHERE {cond}"
+                          for c in cols)
+
+
+def expand_addresses(con: sqlite3.Connection, addrs: list[str]) -> dict[str, list[str]]:
+    """Each address -> all e-mail addresses of the same person (identity resolution, analyser.api.identity)."""
+    from .identity import identities
+    idt = identities(con)
+    out: dict[str, list[str]] = {}
+    for a in addrs:
+        cid = idt.resolve(a)
+        pool = set(idt.members.get(cid, ())) | set(idt.aliases.get(cid, ())) | {cid}
+        same = sorted({x.lower().strip("<>") for x in pool if "@" in x} | {a})
+        out[a] = same
+    return out
+
+
+def _addr_values(con, f: dict, key: str) -> list[str]:
+    vals = list(dict.fromkeys(x.strip().lower().strip("<>") for x in str_list(f.get(key)) if x.strip()))
+    if vals and f.get("merge_identities"):
+        exp = expand_addresses(con, vals)
+        vals = list(dict.fromkeys(a for v in vals for a in exp[v]))
+    return vals
+
+
+def _address_where(con, f: dict, w: list, p: list):
+    """from[] / to[] / participant[]: several values = OR within the list; the lists combine with AND.
+    to[] / participant[] look at the recipient_fields (default to + cc + bcc). to_mode 'all' = every listed
+    recipient must be on the message. merge_identities expands each address to the person's other addresses."""
+    cols = recipient_cols(f) if (f.get("to") or f.get("participant") or f.get("recipient_fields")) else []
+    froms = _addr_values(con, f, "from")
+    if froms:
+        w.append(f"i.id IN (SELECT item_id FROM emails WHERE from_addr IN ({qmarks(len(froms))}))")
+        p.extend(froms)
+    tos = _addr_values(con, f, "to")
+    if tos:
+        if str(f.get("to_mode") or "any").lower() == "all":
+            groups = [[v] for v in dict.fromkeys(x.strip().lower() for x in str_list(f.get("to")))]
+            if f.get("merge_identities"):
+                exp = expand_addresses(con, [g[0] for g in groups])
+                groups = [exp[g[0]] for g in groups]
+            for g in groups:
+                w.append(f"i.id IN ({_recipient_sql(cols, f'j.value IN ({qmarks(len(g))})')})")
+                p.extend(g * len(cols))
+        else:
+            w.append(f"i.id IN ({_recipient_sql(cols, f'j.value IN ({qmarks(len(tos))})')})")
+            p.extend(tos * len(cols))
+    parts = _addr_values(con, f, "participant")
+    if parts:
+        q = qmarks(len(parts))
+        sub = f"SELECT item_id FROM emails WHERE from_addr IN ({q})"
+        if cols:
+            sub += " UNION " + _recipient_sql(cols, f"j.value IN ({q})")
+        w.append(f"i.id IN ({sub})")
+        p.extend(parts * (1 + len(cols)))
 
 
 def _shortcut_where(con, pq: ParsedQuery, w: list, p: list):
@@ -543,20 +612,28 @@ def _shortcut_clauses(con, sc: dict, size_ops: list, w: list, p: list):
             p.extend(wanted)
         else:
             w.append("0")
-    for key in ("from", "to"):
-        if key in sc:
+    rcols = list(RECIPIENT_FIELDS.values())
+    for key in ("from", "to", "participant"):
+        if key in sc:   # from:a,b (comma list) = OR; substring match on address (and sender display name)
             ors = []
             for v in sc[key]:
-                v = v.lower()
+                v = v.strip().lower()
+                if not v:
+                    continue
+                like = f"%{v}%"
+                frm = "SELECT item_id FROM emails WHERE from_addr LIKE ? OR lower(from_name) LIKE ?"
+                rcp = _recipient_sql(rcols, "j.value LIKE ?")
                 if key == "from":
-                    ors.append("i.id IN (SELECT item_id FROM emails WHERE from_addr LIKE ? OR lower(from_name) LIKE ?)")
-                    p += [f"%{v}%", f"%{v}%"]
+                    ors.append(f"i.id IN ({frm})")
+                    p += [like, like]
+                elif key == "to":
+                    ors.append(f"i.id IN ({rcp})")
+                    p += [like] * len(rcols)
                 else:
-                    ors.append("i.id IN (SELECT em.item_id FROM emails em, json_each(COALESCE(em.to_addrs,'[]')) j "
-                               "WHERE j.value LIKE ? UNION SELECT em.item_id FROM emails em, "
-                               "json_each(COALESCE(em.cc_addrs,'[]')) j WHERE j.value LIKE ?)")
-                    p += [f"%{v}%", f"%{v}%"]
-            w.append("(" + " OR ".join(ors) + ")")
+                    ors.append(f"i.id IN ({frm} UNION {rcp})")
+                    p += [like, like] + [like] * len(rcols)
+            if ors:
+                w.append("(" + " OR ".join(ors) + ")")
     if "custodian" in sc:
         ors = []
         for v in sc["custodian"]:
@@ -687,6 +764,88 @@ def _facets(con: sqlite3.Connection) -> dict:
     return fac
 
 
+# ------------------------------------------------------ e-mail address facets
+def address_labels(con: sqlite3.Connection, addrs: list[str]) -> dict[str, str]:
+    """Display name per address: most frequent From display name, else the identity-resolved person label."""
+    out: dict[str, str] = {}
+    counts: dict[str, dict[str, int]] = {}
+    for i in range(0, len(addrs), 500):
+        chunk = addrs[i:i + 500]
+        for a, nm, n in con.execute(
+                f"SELECT from_addr, from_name, COUNT(*) FROM emails WHERE from_addr IN ({qmarks(len(chunk))}) "
+                "AND from_name IS NOT NULL AND from_name <> '' GROUP BY 1, 2", chunk):
+            if "@" not in nm:
+                counts.setdefault(a, {})[nm.strip()] = counts.get(a, {}).get(nm.strip(), 0) + n
+    for a, d in counts.items():
+        out[a] = sorted(d, key=lambda k: (-d[k], k))[0]
+    missing = [a for a in addrs if a not in out]
+    if missing:
+        try:
+            from .identity import identities
+            idt = identities(con)
+            for a in missing:
+                lab = idt.labels.get(idt.resolve(a))
+                if lab and "@" not in lab and lab != a:
+                    out[a] = lab
+        except sqlite3.Error:
+            pass
+    return out
+
+
+def address_facet(con: sqlite3.Connection, source: str, role: str, cols: list[str], limit: int = ADDRESS_FACET_LIMIT,
+                  q: str | None = None, params: list | None = None) -> tuple[list[dict], int]:
+    """Sender (from_addr) or recipient (cols of to/cc/bcc) addresses of the e-mails among `source` (SQL yielding
+    an `id` column). Returns (top entries {value, label, count} by count desc then address, distinct total)."""
+    params = list(params or [])
+    if role == "sender":
+        sql = (f"SELECT e.from_addr, COUNT(*) FROM ({source}) m JOIN emails e ON e.item_id = m.id "
+               "WHERE e.from_addr IS NOT NULL AND e.from_addr <> '' GROUP BY 1")
+        args = params
+    elif role == "recipient":
+        if not cols:
+            return [], 0
+        union = " UNION ALL ".join(f"SELECT m.id AS id, j.value AS a FROM ({source}) m JOIN emails e ON e.item_id = m.id, "
+                                   f"json_each(COALESCE(e.{c},'[]')) j" for c in cols)
+        sql = f"SELECT a, COUNT(DISTINCT id) FROM ({union}) WHERE a IS NOT NULL AND a <> '' GROUP BY a"
+        args = params * len(cols)
+    else:
+        raise HTTPException(400, "role must be sender or recipient")
+    rows = sorted(((str(a), n) for a, n in con.execute(sql, args)), key=lambda r: (-r[1], r[0]))
+    total = len(rows)
+    if q:
+        ql = q.strip().lower()
+        labels = address_labels(con, [a for a, _ in rows])
+        rows = [r for r in rows if ql in r[0].lower() or ql in labels.get(r[0], "").lower()]
+        total = len(rows)
+        rows = rows[:limit]
+    else:
+        rows = rows[:limit]
+        labels = address_labels(con, [a for a, _ in rows])
+    return [dict({"value": a, "count": n}, **({"label": labels[a]} if a in labels else {})) for a, n in rows], total
+
+
+def _address_facets(con: sqlite3.Connection, req: dict) -> tuple[dict, dict]:
+    """sender / recipient facets for the current result; each ignores its own filter (multi-select facets)."""
+    if not con.execute("SELECT 1 FROM temp._m m JOIN emails e ON e.item_id = m.id LIMIT 1").fetchone():
+        return {}, {}
+    f = req.get("filters") or {}
+    limit = max(1, min(1000, int(req.get("facet_limit") or ADDRESS_FACET_LIMIT)))
+    cols = recipient_cols(f)
+    fac, totals = {}, {}
+    for role, key in (("sender", "from"), ("recipient", "to")):
+        table = "_m"
+        if f.get(key):
+            sub = dict(req, filters={k: v for k, v in f.items() if k != key})
+            _materialise(con, sub, "_mf")
+            table = "_mf"
+        try:
+            fac[role], totals[role] = address_facet(con, f"SELECT id FROM temp.{table}", role, cols, limit)
+        finally:
+            if table == "_mf":
+                con.execute("DROP TABLE IF EXISTS temp._mf")
+    return fac, totals
+
+
 # Facet/total cache: paging, re-sorting and repeated identical searches skip the facet scan.
 _FACET_CACHE: "OrderedDict[tuple, tuple]" = OrderedDict()
 _FACET_LOCK = threading.Lock()
@@ -713,7 +872,7 @@ def _cache_key(con, req: dict) -> tuple | None:
         return None
     if not db_file:
         return None
-    k = {key: req.get(key) for key in ("q", "filters", "include_dirs")}
+    k = {key: req.get(key) for key in ("q", "filters", "include_dirs", "facet_limit")}
     return db_file, _db_version(db_file), json.dumps(k, sort_keys=True, default=str)
 
 
@@ -728,7 +887,7 @@ def matching_ids(con: sqlite3.Connection, req: dict, limit: int | None = None) -
     return ids
 
 
-def _materialise(con: sqlite3.Connection, req: dict) -> tuple[ParsedQuery, list[int]]:
+def _materialise(con: sqlite3.Connection, req: dict, table: str = "_m") -> tuple[ParsedQuery, list[int]]:
     q = (req.get("q") or "").strip()
     pq = parse_query(q)
     filters = req.get("filters") or {}
@@ -745,14 +904,14 @@ def _materialise(con: sqlite3.Connection, req: dict) -> tuple[ParsedQuery, list[
     cols = ("i.id AS id, {score} AS score, i.name AS name, i.category AS category, i.ext AS ext, "
             "i.custodian_id AS custodian_id, i.status AS status, i.size AS size, i.mtime AS mtime, "
             "i.doc_time AS doc_time, COALESCE(i.doc_time, i.mtime) AS dt, " + hits + " AS hits")
-    con.execute("DROP TABLE IF EXISTS temp._m")
+    con.execute(f"DROP TABLE IF EXISTS temp.{table}")
     if pq.match:
-        sql = (f"CREATE TEMP TABLE _m AS SELECT {cols.format(score='-' + BM25)} FROM fts_items "
+        sql = (f"CREATE TEMP TABLE {table} AS SELECT {cols.format(score='-' + BM25)} FROM fts_items "
                f"JOIN items i ON i.id = fts_items.rowid WHERE fts_items MATCH ?"
                + "".join(f" AND {c}" for c in w))
         params = hp + [pq.match] + p
     else:
-        sql = (f"CREATE TEMP TABLE _m AS SELECT {cols.format(score='0.0')} FROM items i"
+        sql = (f"CREATE TEMP TABLE {table} AS SELECT {cols.format(score='0.0')} FROM items i"
                + (" WHERE " + " AND ".join(w) if w else ""))
         params = hp + p
     try:
@@ -791,8 +950,10 @@ def run_search(con: sqlite3.Connection, req: dict) -> dict:
             col = SORT_FIELDS.get(sfield)
             if col is None:
                 raise HTTPException(400, f"Invalid sort field: {sfield}")
-            nulls = "" if sfield in ("name", "category", "ext", "score") else f"{col.split()[0]} IS NULL, "
-            order = f"{nulls}{col} {sdir}, id ASC"
+            nulls = "" if sfield in ("name", "category", "ext", "score") else \
+                f"{col} IS NULL, " if sfield in ("from", "to") else f"{col.split()[0]} IS NULL, "
+            tie = f"{SORT_TIEBREAK[sfield]} {sdir}, " if sfield in SORT_TIEBREAK else ""
+            order = f"{nulls}{col} {sdir}, {tie}id ASC"
         rows = con.execute(f"SELECT id, score, hits FROM temp._m ORDER BY {order} LIMIT ? OFFSET ?",
                            (page_size, (page - 1) * page_size)).fetchall()
         ids = [r[0] for r in rows]
@@ -819,16 +980,27 @@ def run_search(con: sqlite3.Connection, req: dict) -> dict:
                 if hit:
                     _FACET_CACHE.move_to_end(key)
             if hit and hit[0] == total:
-                res["facets"] = hit[1]
+                res["facets"], ftot = hit[1], hit[2]
             else:
                 res["facets"] = _facets(con)
+                afac, ftot = _address_facets(con, req)
+                res["facets"].update(afac)
                 if key:
                     with _FACET_LOCK:
-                        _FACET_CACHE[key] = (total, res["facets"])
+                        _FACET_CACHE[key] = (total, res["facets"], ftot)
                         while len(_FACET_CACHE) > _FACET_MAX:
                             _FACET_CACHE.popitem(last=False)
+            if ftot:
+                res["facet_totals"] = ftot
+        f = req.get("filters") or {}
+        if f.get("merge_identities"):
+            sel = list(dict.fromkeys(x.strip().lower() for k in ("from", "to", "participant") for x in str_list(f.get(k))))
+            if sel:
+                exp = expand_addresses(con, sel)
+                res["address_aliases"] = {a: [x for x in v if x != a] for a, v in exp.items()}
     finally:
         con.execute("DROP TABLE IF EXISTS temp._m")
+        con.execute("DROP TABLE IF EXISTS temp._mf")
     res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return res
 
