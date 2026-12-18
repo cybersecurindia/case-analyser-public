@@ -26,6 +26,7 @@ import { useDesktop } from '../lib/desktop';
 import { saveNativeAs } from '../lib/files';
 import { copyItem, openItemWindow, useEntityMenu, useItemMenu } from '../examine/itemMenu';
 import { useContextMenu } from './Menu';
+import { NativeViewer } from '../features/viewer';
 import './DetailPane.css';
 
 type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation';
@@ -42,8 +43,6 @@ export interface DetailPaneProps {
 }
 
 const isImage = (d: ItemDetail) => d.category === 'Picture' || (d.mime || '').startsWith('image/');
-const isPdf = (d: ItemDetail) => d.category === 'PDF' || d.mime === 'application/pdf';
-const isHtml = (d: ItemDetail) => d.category === 'Web Page' || d.mime === 'text/html' || ['html', 'htm'].includes(d.ext);
 
 function ErrorNote({ error }: { error: unknown }) {
   return <EmptyState size="sm" icon={<X />} title="Could not load" description={(error as Error)?.message || String(error)} />;
@@ -218,62 +217,14 @@ function HexView({ cid, id }: { cid: string; id: number }) {
   );
 }
 
-// ---------------- preview ----------------
-function HtmlPreview({ cid, d }: { cid: string; d: ItemDetail }) {
-  const { data, error } = useQuery({
-    queryKey: qk.sub(cid, 'item', d.id, 'html'),
-    queryFn: async () => { const r = await fetch(api.contentUrl(cid, d.id)); if (!r.ok) throw new Error(`${r.status}`); return r.text(); },
-    retry: false,
-  });
-  const text = useQuery({ queryKey: qk.sub(cid, 'item', d.id, 'text', ''), queryFn: () => api.text(cid, d.id), enabled: !!error });
-  if (error) return text.data ? <pre className="ax-textview">{text.data.text}</pre> : <Loading />;
-  if (data === undefined) return <Loading />;
-  return <iframe className="ax-frame" title="HTML preview (scripts disabled)" sandbox="" srcDoc={data} />;
-}
-
-function EmailHeader({ d, onSelect }: { d: ItemDetail; onSelect: (id: number) => void }) {
-  const e = d.email!;
-  const atts = d.family.filter((f) => f.parent_id === d.id);
-  return (
-    <div className="ax-email">
-      <div className="ax-email__subject">{e.subject || '(no subject)'}</div>
-      <dl className="ax-email__grid">
-        <dt>From</dt><dd>{e.from_name ? <><b>{e.from_name}</b> <span className="ax-muted">&lt;{e.from}&gt;</span></> : e.from || '—'}</dd>
-        <dt>To</dt><dd>{e.to.join(', ') || '—'}</dd>
-        {e.cc?.length > 0 && <><dt>Cc</dt><dd>{e.cc.join(', ')}</dd></>}
-        {e.bcc?.length > 0 && <><dt>Bcc</dt><dd>{e.bcc.join(', ')}</dd></>}
-        <dt>Sent</dt><dd className="ui-tnum">{fmtDate(e.sent_at)}</dd>
-      </dl>
-      {atts.length > 0 && (
-        <div className="ax-email__atts">
-          {atts.map((a) => (
-            <Chip key={a.id} tone="outline" size="sm" icon={<Paperclip />} onClick={() => onSelect(a.id)} title={`Open attachment ${a.name}`}>
-              {a.name} <span className="ax-muted">{fmtBytes(a.size)}</span>
-            </Chip>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
+// ---------------- preview (native viewer: src/features/viewer) ----------------
 function Preview({ cid, d, q, onSelect }: { cid: string; d: ItemDetail; q?: string; onSelect: (id: number) => void }) {
-  const [imgErr, setImgErr] = useState(false);
-  useEffect(() => setImgErr(false), [d.id]);
   if (d.is_dir) return <EmptyState size="sm" icon={<Folder />} title="Folder" description={`${fmtNum(d.child_count)} children. Use “Open” to browse its contents.`} />;
-  if (d.status === 'encrypted') {
+  if (d.status === 'encrypted' && !d.is_container) {
     return <EmptyState variant="card" size="sm" icon={<Lock />} title="Encrypted — preview unavailable"
       description={`${d.status_detail || 'This item is encrypted and could not be opened.'} Add the password to the evidence options in Case Processor and re-ingest to expand it.`} />;
   }
-  if (d.email) return <div className="ax-preview-email"><EmailHeader d={d} onSelect={onSelect} /><HighlightedText cid={cid} id={d.id} q={q} /></div>;
-  if (isImage(d) && !imgErr) return <div className="ax-preview-img"><img src={api.contentUrl(cid, d.id)} alt={d.name} onError={() => setImgErr(true)} /></div>;
-  if (isPdf(d) && d.status !== 'corrupt') return <iframe className="ax-frame" title="PDF preview" src={api.contentUrl(cid, d.id)} />;
-  if (isHtml(d)) return <HtmlPreview cid={cid} d={d} />;
-  if (d.category === 'Video') return <div className="ax-preview-img"><video src={api.contentUrl(cid, d.id)} controls /></div>;
-  if (d.category === 'Audio') return <div className="ax-pad"><audio src={api.contentUrl(cid, d.id)} controls style={{ width: '100%' }} /></div>;
-  if (d.text_len > 0) return <HighlightedText cid={cid} id={d.id} q={q} />;
-  return <EmptyState variant="card" size="sm" icon={<FileSearch />} title="No preview available"
-    description={d.is_container ? 'This is a container — open it to browse the extracted members.' : 'Use the Hex tab to inspect the raw bytes.'} />;
+  return <NativeViewer key={d.id} caseId={cid} item={d} q={q} onOpenItem={onSelect} />;
 }
 
 // ---------------- metadata ----------------

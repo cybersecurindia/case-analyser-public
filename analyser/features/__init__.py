@@ -7,7 +7,7 @@ import importlib
 import pkgutil
 
 # Explicit list keeps PyInstaller/frozen builds deterministic; discovery adds anything new in source mode.
-KNOWN = ["findings", "connections", "hashsets", "automation", "conversations", "str_report", "locations", "reports", "portable", "pictures", "pii", "review", "production"]
+KNOWN = ["findings", "connections", "hashsets", "automation", "conversations", "str_report", "locations", "reports", "portable", "pictures", "pii", "review", "production", "viewer"]
 
 
 def modules():

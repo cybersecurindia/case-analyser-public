@@ -68,7 +68,7 @@ hiddenimports += collect_submodules("demo")
 
 # packages with data files / lazily imported submodules
 for pkg in ("pypdfium2", "pypdfium2_raw", "extract_msg", "RTFDE", "fpdf", "py7zr", "compressed_rtf", "msoffcrypto",
-            "olefile", "tzlocal", "ebcdic", "reportlab", "docx", "uharfbuzz"):
+            "olefile", "tzlocal", "ebcdic", "reportlab", "docx", "uharfbuzz", "mammoth", "cobble"):
     try:
         d, b, h = collect_all(pkg)
     except Exception as e:  # noqa: BLE001 - optional package missing in this environment
