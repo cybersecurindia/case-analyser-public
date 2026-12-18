@@ -1,23 +1,25 @@
 // The review screen: batch queue (left) · document viewer (centre) · coding panel (right). Keyboard-first:
 // 1/2/3… first single-choice field, P cycles the second single-choice field (Privilege), H hot flag,
 // N / Shift+N next / previous, Ctrl+Enter save & next, Ctrl+S save, R redact mode, T text, V native.
+// Prioritised queue mode (queueId): a snapshot of the next 25 documents of a prioritisation project (highest score
+// first, with periodic uncertainty samples); reaching the end loads the next set from the latest model.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Flame, Highlighter, History, Scissors } from 'lucide-react';
+import { ArrowLeft, Check, Flame, Highlighter, History, Scissors, Shuffle, Sparkles } from 'lucide-react';
 import { Badge, Button, Checkbox, Chip, EmptyState, IconButton, PillTabs, Popover, ProgressLine, Skeleton, useToast } from '../../ui';
 import { api } from '../../api/client';
 import type { KeywordList } from '../../api/types';
 import { qk, useLocalStorage } from '../../lib/hooks';
 import { fmtBytes, fmtDate } from '../../lib/format';
-import { codingLabel, errText, pct, rapi } from './api';
-import type { Coding, CodingField, CodingValue, ReviewItem } from './api';
+import { REASON_LABEL, codingLabel, errText, papi, pct, rapi } from './api';
+import type { Coding, CodingField, CodingValue, PrioExplain, PrioProject, Priority, ReviewItem } from './api';
 import { Redactor } from './Redactor';
 
 type Mode = 'text' | 'native' | 'redact';
 const same = (a: Coding, b: Coding, fields: CodingField[]) => fields.every((f) => JSON.stringify(a[f.key] ?? null) === JSON.stringify(b[f.key] ?? null));
 const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 
-export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: string; batchId: number | null; itemId: number | null; onItem: (id: number) => void; onExit: () => void }) {
+export function ReviewScreen({ cid, batchId, itemId, queueId = null, onItem, onExit }: { cid: string; batchId: number | null; itemId: number | null; queueId?: number | null; onItem: (id: number) => void; onExit: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const fieldsQ = useQuery({ queryKey: qk.sub(cid, 'review', 'fields'), queryFn: () => rapi.fields(cid) });
@@ -25,16 +27,44 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
   const soloQ = useQuery({ queryKey: qk.sub(cid, 'review', 'solo', itemId), queryFn: () => rapi.query(cid, { filters: { ids: [itemId as number] }, include_dirs: false }), enabled: !batchId && !!itemId });
   const kwQ = useQuery({ queryKey: qk.sub(cid, 'keyword-lists'), queryFn: () => api.keywordLists(cid) });
   const fields = useMemo(() => (fieldsQ.data || []).filter((f) => f.active), [fieldsQ.data]);
-  const items: ReviewItem[] = useMemo(() => (batchId ? batchQ.data?.items || [] : soloQ.data?.items || []), [batchId, batchQ.data, soloQ.data]);
+  // ---- prioritised review: project (queue mode: the queue's project; otherwise the first active trained one)
+  const prjQ = useQuery({ queryKey: qk.sub(cid, 'review', 'prio', 'projects'), queryFn: () => papi.projects(cid) });
+  const proj: PrioProject | undefined = queueId ? prjQ.data?.find((p) => p.id === queueId) : prjQ.data?.find((p) => p.active && !!p.model);
+  const [qGen, setQGen] = useState(0);
+  const [snap, setSnap] = useState<{ gen: number; ids: number[]; why: Record<number, Priority>; version: number | null } | null>(null);
+  const queueQ = useQuery({ queryKey: ['prio-queue', cid, queueId, qGen], queryFn: () => papi.queue(cid, queueId as number, 25), enabled: !!queueId, staleTime: Infinity });
+  useEffect(() => {
+    const d = queueQ.data;
+    if (d && (!snap || snap.gen !== qGen)) setSnap({ gen: qGen, ids: d.items.map((x) => x.id), why: Object.fromEntries(d.items.map((x) => [x.id, x.priority || { score: null }])), version: d.model_version });
+  }, [queueQ.data, qGen, snap]);
+  const qItemsQ = useQuery({ queryKey: qk.sub(cid, 'review', 'qitems', snap?.ids), queryFn: () => rapi.query(cid, { filters: { ids: snap?.ids || [] }, include_dirs: false, page_size: Math.max(1, snap?.ids.length || 1) }), enabled: !!queueId && !!snap?.ids.length });
+  const items: ReviewItem[] = useMemo(() => {
+    if (batchId) return batchQ.data?.items || [];
+    if (queueId) {
+      const by = new Map((qItemsQ.data?.items || []).map((x) => [x.id, x]));
+      return (snap?.ids || []).flatMap((id) => { const x = by.get(id); return x ? [{ ...x, reviewed: proj ? x.coding[proj.field_key] != null : false, priority: snap?.why[id] }] : []; });
+    }
+    return soloQ.data?.items || [];
+  }, [batchId, batchQ.data, queueId, qItemsQ.data, snap, proj, soloQ.data]);
+  const listed = !!batchId || !!queueId;
+  const listReady = batchId ? !!batchQ.data : queueId ? !!qItemsQ.data || (!!snap && !snap.ids.length) : false;
   const inQueue = items.find((x) => x.id === itemId);
   // a family / thread member outside the batch can be opened from the context strip ("peek")
-  const peekQ = useQuery({ queryKey: qk.sub(cid, 'review', 'solo', itemId), queryFn: () => rapi.query(cid, { filters: { ids: [itemId as number] } }), enabled: !!batchId && !!itemId && !!batchQ.data && !inQueue });
-  const current: ReviewItem | undefined = inQueue || (batchId && itemId ? peekQ.data?.items[0] : undefined);
+  const peekQ = useQuery({ queryKey: qk.sub(cid, 'review', 'solo', itemId), queryFn: () => rapi.query(cid, { filters: { ids: [itemId as number] } }), enabled: listed && !!itemId && listReady && !inQueue });
+  const current: ReviewItem | undefined = inQueue || (listed && itemId ? peekQ.data?.items[0] : undefined);
   const index = current ? items.findIndex((x) => x.id === current.id) : -1;
+  const scoresQ = useQuery({ queryKey: qk.sub(cid, 'review', 'prio', 'scores', proj?.id, batchId, items.length), queryFn: () => papi.scores(cid, proj?.id as number, items.map((x) => x.id)), enabled: !!batchId && !!proj?.model && items.length > 0 });
+  const explQ = useQuery({ queryKey: qk.sub(cid, 'review', 'prio', 'item', current?.id, proj?.id, proj?.model?.id), queryFn: () => papi.item(cid, current?.id as number, proj?.id), enabled: !!current && !!proj?.model });
+  const expl = explQ.data?.projects[0];
+  const [aiHl, setAiHl] = useLocalStorage<boolean>('ca.review.aihl', true);
+  const aiTerms = useMemo(() => (aiHl && expl ? expl.for.filter((t) => t.highlight).map((t) => t.term) : []), [aiHl, expl]);
+  const jumpFirst = useRef(false);
+  const nextSet = useCallback(() => { jumpFirst.current = true; setQGen((g) => g + 1); }, []);
 
-  useEffect(() => {   // open the first unreviewed document of the batch
-    if (batchId && !itemId && items.length) onItem((items.find((x) => !x.reviewed) || items[0]).id);
-  }, [batchId, itemId, items, onItem]);
+  useEffect(() => {   // open the first unreviewed document of the batch / queue set
+    const fresh = queueId && jumpFirst.current && snap?.gen === qGen && items.length && items[0].id === snap.ids[0];
+    if ((listed && !itemId && items.length) || fresh) { jumpFirst.current = false; onItem((items.find((x) => !x.reviewed) || items[0]).id); }
+  }, [listed, queueId, itemId, items, onItem, snap, qGen]);
 
   const [mode, setMode] = useLocalStorage<Mode>('ca.review.mode', 'text');
   const [kwSel, setKwSel] = useLocalStorage<number[]>(`ca.review.kw.${cid}`, []);
@@ -58,8 +88,9 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
     }
     const at = index < 0 ? (delta > 0 ? -1 : items.length) : index;
     const next = items[Math.max(0, Math.min(items.length - 1, at + delta))];
+    if (queueId && delta > 0 && index === items.length - 1) { toast.show({ title: 'Loading the next most likely relevant documents', description: 'Ranked by the latest model.', tone: 'info', duration: 2000 }); nextSet(); return; }
     if (next && next.id !== current?.id) onItem(next.id); else if (delta > 0 && index === items.length - 1) toast.show({ title: 'End of the batch', tone: 'info', duration: 2000 });
-  }, [items, index, dirty, current?.id, onItem, toast]);
+  }, [items, index, dirty, current?.id, onItem, toast, queueId, nextSet]);
 
   const save = useCallback(async (andNext: boolean) => {
     if (!current || saving) return;
@@ -94,8 +125,8 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
   }, [save, move, set, singles, flag, draft, setMode]);
 
   const batch = batchQ.data;
-  const loading = fieldsQ.isLoading || (batchId ? batchQ.isLoading : soloQ.isLoading);
-  const err = batchQ.error || soloQ.error || fieldsQ.error;
+  const loading = fieldsQ.isLoading || (batchId ? batchQ.isLoading : queueId ? (queueQ.isLoading || !snap || (snap.ids.length > 0 && qItemsQ.isLoading)) : soloQ.isLoading);
+  const err = batchQ.error || soloQ.error || fieldsQ.error || queueQ.error || qItemsQ.error;
   const done = items.filter((x) => x.reviewed).length;
   const terms = useMemo(() => (kwQ.data || []).filter((l) => kwSel.includes(l.id)).flatMap((l) => l.terms), [kwQ.data, kwSel]);
 
@@ -104,10 +135,12 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
       <header className="rv-bar">
         <IconButton label="Back to batches" icon={<ArrowLeft size={16} aria-hidden="true" />} variant="ghost" size="sm" onClick={onExit} />
         <div className="rv-bar__title">
-          <strong>{batch ? batch.name : 'Single document'}</strong>
+          <strong>{batch ? batch.name : queueId ? `Prioritised queue · ${proj?.name || ''}` : 'Single document'}</strong>
           {batch && <span className="rv-muted rv-small">{batch.reviewer || 'Unassigned'}{batch.checked_out_by ? ` · checked out by ${batch.checked_out_by}` : ''}</span>}
+          {queueId && <span className="rv-muted rv-small">{snap?.version ? `Model v${snap.version}` : 'No model yet — random training sample'} · AI-suggested priority, not a determination</span>}
         </div>
-        {batch && <div className="rv-bar__progress"><ProgressLine value={done} max={Math.max(1, items.length)} valueText={`${done} / ${items.length} reviewed · ${pct(done, items.length)}%`} tone="lime" thickness={6} aria-label="Batch progress" /></div>}
+        {(batch || queueId) && <div className="rv-bar__progress"><ProgressLine value={done} max={Math.max(1, items.length)} valueText={queueId ? `${done} / ${items.length} coded in this set` : `${done} / ${items.length} reviewed · ${pct(done, items.length)}%`} tone="lime" thickness={6} aria-label={queueId ? 'Queue set progress' : 'Batch progress'} /></div>}
+        {queueId && <Button size="sm" variant={done === items.length && items.length ? 'accent' : 'ghost'} onClick={nextSet}>Next set</Button>}
         <span style={{ flex: 1 }} />
         <KeywordPicker lists={kwQ.data || []} value={kwSel} onChange={setKwSel} />
         <PillTabs aria-label="Viewer" size="sm" value={mode} onChange={(m) => setMode(m as Mode)} items={[{ id: 'text', label: 'Text' }, { id: 'native', label: 'Native' }, { id: 'redact', label: 'Redact', icon: <Scissors size={13} aria-hidden="true" /> }]} />
@@ -117,10 +150,13 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
       </header>
       {err ? <EmptyState variant="card" title="Could not load the review set" description={errText(err)} actions={<Button onClick={onExit}>Back</Button>} />
         : loading ? <div className="rv-body"><Skeleton variant="card" height={500} /></div> : (
-          <div className={`rv-body${batchId ? '' : ' rv-body--solo'}`}>
-            {batchId && (
-              <nav className="rv-queue ui-scroll" aria-label="Documents in this batch">
-                {items.map((it, i) => <QueueRow key={it.id} it={it} n={i + 1} active={it.id === current?.id} primary={singles[0]?.key} onClick={() => { if (it.id !== current?.id) { if (dirty && !window.confirm('Leave this document without saving its coding?')) return; onItem(it.id); } }} />)}
+          <div className={`rv-body${listed ? '' : ' rv-body--solo'}`}>
+            {listed && (
+              <nav className="rv-queue ui-scroll" aria-label={queueId ? 'Prioritised documents' : 'Documents in this batch'}>
+                {items.map((it, i) => <QueueRow key={it.id} it={it} n={i + 1} active={it.id === current?.id} primary={proj && queueId ? proj.field_key : singles[0]?.key}
+                  prio={queueId ? it.priority : scoresQ.data?.scores[String(it.id)]}
+                  onClick={() => { if (it.id !== current?.id) { if (dirty && !window.confirm('Leave this document without saving its coding?')) return; onItem(it.id); } }} />)}
+                {queueId && snap && !snap.ids.length && <EmptyState size="sm" title="Nothing left to prioritise" description="Every document has been coded for this field." />}
               </nav>
             )}
             <main className="rv-view">
@@ -143,14 +179,15 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
                   <div className="rv-doc">
                     {mode === 'redact' ? <Redactor cid={cid} item={current} onChanged={refresh} />
                       : mode === 'native' ? <NativeView cid={cid} item={current} />
-                      : <TextView cid={cid} item={current} terms={terms} />}
+                      : <TextView cid={cid} item={current} terms={terms} aiTerms={aiTerms} />}
                   </div>
                 </>
-              ) : <EmptyState title={items.length || peekQ.isLoading ? 'Loading document…' : 'This batch has no documents'} />}
+              ) : <EmptyState title={items.length || peekQ.isLoading ? 'Loading document…' : queueId ? 'The queue is empty' : 'This batch has no documents'} />}
             </main>
             <aside className="rv-code ui-scroll" aria-label="Coding">
               {current && (
                 <>
+                  {proj && <PriorityPanel project={proj} expl={expl} loading={explQ.isLoading} reason={queueId ? current.priority?.reason : undefined} hl={aiHl} onHl={setAiHl} />}
                   {fields.map((f, fi) => <FieldInput key={f.id} field={f} value={draft[f.key] ?? null} onChange={(v) => set(f.key, v)}
                     hint={f === singles[0] ? 'num' : f === singles[1] ? 'P' : f === flag ? 'H' : undefined} first={fi === 0} />)}
                   <div className="rv-code__opts">
@@ -181,7 +218,7 @@ export function ReviewScreen({ cid, batchId, itemId, onItem, onExit }: { cid: st
   );
 }
 
-function QueueRow({ it, n, active, primary, onClick }: { it: ReviewItem; n: number; active: boolean; primary?: string; onClick: () => void }) {
+function QueueRow({ it, n, active, primary, prio, onClick }: { it: ReviewItem; n: number; active: boolean; primary?: string; prio?: Priority | null; onClick: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const attach = it.family_id != null && it.family_id !== it.id;
@@ -195,6 +232,8 @@ function QueueRow({ it, n, active, primary, onClick }: { it: ReviewItem; n: numb
       </span>
       {it.coding.hot === true && <Flame size={13} className="rv-hot" aria-label="Hot document" />}
       {it.has_redactions && <Scissors size={12} className="rv-muted" aria-label="Has redactions" />}
+      {prio?.reason && prio.reason !== 'high_score' && <Shuffle size={12} className="rv-muted" aria-label={REASON_LABEL[prio.reason]} />}
+      {prio && prio.score != null && <ScoreBadge score={prio.score} />}
     </button>
   );
 }
@@ -289,30 +328,44 @@ function buildRegex(terms: KeywordList['terms']): RegExp | null {
   try { return new RegExp(parts.join('|'), 'gi'); } catch { return null; }
 }
 
-function TextView({ cid, item, terms }: { cid: string; item: ReviewItem; terms: KeywordList['terms'] }) {
+function aiRegex(terms: string[]): RegExp | null {
+  if (!terms.length) return null;
+  try { return new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${terms.map(esc).join('|')})(?![\\p{L}\\p{M}\\p{N}])`, 'giu'); } catch { return null; }
+}
+
+type Seg = string | { m: string; ai?: boolean };
+function TextView({ cid, item, terms, aiTerms = [] }: { cid: string; item: ReviewItem; terms: KeywordList['terms']; aiTerms?: string[] }) {
   const q = useQuery({ queryKey: qk.sub(cid, 'text', item.id), queryFn: () => api.text(cid, item.id) });
   const re = useMemo(() => buildRegex(terms), [terms]);
+  const are = useMemo(() => aiRegex(aiTerms), [aiTerms]);
   const parts = useMemo(() => {
     const text = (q.data?.text || '').slice(0, 600000);
-    if (!re || !text) return { nodes: [text] as (string | { m: string })[], hits: 0 };
-    const nodes: (string | { m: string })[] = [];
-    let last = 0, hits = 0, m: RegExpExecArray | null;
-    re.lastIndex = 0;
-    while ((m = re.exec(text)) && hits < 5000) {
-      if (!m[0]) { re.lastIndex++; continue; }
-      if (m.index > last) nodes.push(text.slice(last, m.index));
-      nodes.push({ m: m[0] }); last = m.index + m[0].length; hits++;
-    }
-    nodes.push(text.slice(last));
-    return { nodes, hits };
-  }, [q.data, re]);
+    let hits = 0, aiHits = 0;
+    const split = (str: string, rx: RegExp | null, ai: boolean, out: Seg[]) => {
+      if (!rx || !str) { out.push(str); return; }
+      let last = 0, m: RegExpExecArray | null;
+      rx.lastIndex = 0;
+      while ((m = rx.exec(str)) && hits + aiHits < 5000) {
+        if (!m[0]) { rx.lastIndex++; continue; }
+        if (m.index > last) out.push(str.slice(last, m.index));
+        out.push({ m: m[0], ai }); last = m.index + m[0].length;
+        if (ai) aiHits++; else hits++;
+      }
+      out.push(str.slice(last));
+    };
+    const first: Seg[] = [];
+    split(text, re, false, first);
+    const nodes: Seg[] = [];
+    for (const p of first) { if (typeof p === 'string') split(p, are, true, nodes); else nodes.push(p); }
+    return { nodes, hits, aiHits };
+  }, [q.data, re, are]);
   if (q.isLoading) return <div className="rv-pad"><Skeleton lines={12} /></div>;
   if (q.isError) return <EmptyState title="Text unavailable" description={errText(q.error)} />;
   if (!q.data?.text) return <EmptyState size="sm" title="No extracted text" description="Use the Native view (V) to look at the document itself." />;
   return (
     <div className="rv-textwrap ui-scroll">
-      {(re || q.data.truncated) && <div className="rv-note rv-small">{re ? `${parts.hits} keyword hit${parts.hits === 1 ? '' : 's'} highlighted` : ''}{q.data.truncated ? ' · long text, first part shown' : ''}</div>}
-      <pre className="rv-text">{parts.nodes.map((p, i) => (typeof p === 'string' ? p : <mark key={i}>{p.m}</mark>))}</pre>
+      {(re || are || q.data.truncated) && <div className="rv-note rv-small">{[re ? `${parts.hits} keyword hit${parts.hits === 1 ? '' : 's'} highlighted` : '', are ? `${parts.aiHits} term${parts.aiHits === 1 ? '' : 's'} behind the AI-suggested priority underlined` : ''].filter(Boolean).join(' · ')}{q.data.truncated ? ' · long text, first part shown' : ''}</div>}
+      <pre className="rv-text">{parts.nodes.map((p, i) => (typeof p === 'string' ? p : <mark key={i} className={p.ai ? 'rv-mark-ai' : undefined} title={p.ai ? 'Raises the AI-suggested priority' : undefined}>{p.m}</mark>))}</pre>
     </div>
   );
 }
@@ -333,5 +386,36 @@ function RenditionPages({ cid, item }: { cid: string; item: ReviewItem }) {
       <div className="rv-note rv-small">Page view typeset from the extracted text — a derived rendition, not the original layout. <a className="rv-link" href={api.contentUrl(cid, item.id, true)}>Download the original file</a></div>
       {q.data.pages.map((p, i) => <img key={i} className="rv-pageimg" loading="lazy" src={rapi.pageUrl(cid, item.id, i + 1, 1100)} alt={`Page ${i + 1}`} style={{ aspectRatio: `${p.w} / ${p.h}` }} />)}
     </div>
+  );
+}
+
+function band(score: number) { return score >= 70 ? 'hi' : score >= 40 ? 'mid' : 'lo'; }
+function ScoreBadge({ score, size = 'sm' }: { score: number; size?: 'sm' | 'lg' }) {
+  return <span className={`pr-score pr-score--${size}`} data-band={band(score)} title={`AI-suggested priority ${score.toFixed(1)} / 100 (not a determination)`}>{Math.round(score)}</span>;
+}
+
+function PriorityPanel({ project, expl, loading, reason, hl, onHl }: { project: PrioProject; expl?: PrioExplain; loading: boolean; reason?: Priority['reason']; hl: boolean; onHl: (v: boolean) => void }) {
+  const max = Math.max(1e-9, ...(expl?.for || []).map((t) => Math.abs(t.weight)), ...(expl?.against || []).map((t) => Math.abs(t.weight)));
+  return (
+    <section className="pr-panel" aria-label="AI-suggested priority">
+      <div className="pr-panel__head">
+        <Sparkles size={14} aria-hidden="true" />
+        <span className="ui-micro">AI-suggested priority</span>
+        <span style={{ flex: 1 }} />
+        {expl && <ScoreBadge score={expl.score} size="lg" />}
+      </div>
+      {!project.model ? <div className="rv-muted rv-small">No model yet for “{project.name}”: {Math.max(0, project.settings.min_each - project.positives)} more positive and {Math.max(0, project.settings.min_each - project.negatives_coded)} more negative decisions needed.</div>
+        : loading ? <Skeleton lines={2} /> : !expl ? <div className="rv-muted rv-small">No score for this document.</div> : (
+          <>
+            <div className="rv-muted rv-small">{project.name} · model v{expl.model_version}{expl.rank ? ` · rank ${expl.rank}` : ''}{reason && reason !== 'high_score' ? ` · ${REASON_LABEL[reason]}` : ''}</div>
+            {expl.for.length > 0 && <div className="pr-terms" aria-label="Terms raising the score">{expl.for.map((t) => <span key={`${t.kind}:${t.term}`} className="pr-term is-for" title={`${t.kind} · +${t.weight.toFixed(3)} log-odds`}><i style={{ width: `${Math.max(8, (Math.abs(t.weight) / max) * 100)}%` }} />{t.term}{t.kind !== 'text' && <small>{t.kind}</small>}</span>)}</div>}
+            {expl.against.length > 0 && <div className="pr-terms" aria-label="Terms lowering the score">{expl.against.map((t) => <span key={`${t.kind}:${t.term}`} className="pr-term is-against" title={`${t.kind} · ${t.weight.toFixed(3)} log-odds`}><i style={{ width: `${Math.max(8, (Math.abs(t.weight) / max) * 100)}%` }} />{t.term}{t.kind !== 'text' && <small>{t.kind}</small>}</span>)}</div>}
+            <div className="pr-panel__foot">
+              <Checkbox checked={hl} onChange={onHl} label="Underline terms" />
+              <span className="rv-muted rv-small" title={expl.note}>Not a determination</span>
+            </div>
+          </>
+        )}
+    </section>
   );
 }

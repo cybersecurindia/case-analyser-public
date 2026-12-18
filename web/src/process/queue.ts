@@ -11,6 +11,8 @@ export interface QueueItem {
   custodian: string;
   notes: string;
   options: Record<string, unknown>;
+  /** 'image' for disk images (POST /evidence {kind:'image'}); absent = folder */
+  kind?: 'image';
   profile?: string;
   scan?: Pick<ScanResult, 'files' | 'folders' | 'bytes' | 'partial'> & { containers?: number } | null;
   added_at: string;
@@ -109,7 +111,7 @@ export function useQueueRunner(caseId: string, casePath: string | undefined, sta
     const next = q.pending[0];
     busy.current = true;
     setQueue(casePath, caseId, (s) => ({ ...s, lock: Date.now() }));
-    papi.addEvidence(caseId, { path: next.path, label: next.label || undefined, custodian: next.custodian || undefined, options: next.options })
+    papi.addEvidence(caseId, { ...(next.kind ? { kind: next.kind } : {}), path: next.path, label: next.label || undefined, custodian: next.custodian || undefined, options: next.options })
       .then((r) => {
         setQueue(casePath, caseId, (s) => ({
           ...s, lock: null, error: null,

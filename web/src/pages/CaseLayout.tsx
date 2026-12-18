@@ -15,6 +15,7 @@ import { StatusBar } from '../examine/StatusBar';
 import { OPENED_KEY } from '../examine/OpenCase';
 import { CaseRail, CaseTopBar, useCaseView } from '../examine/chrome';
 import { BookmarkDialogHost } from '../features';
+import { IntegrityBanner } from '../features/court/IntegrityBanner';
 
 function CaseShell({ cs, error }: { cs?: CaseDetail; error: unknown }) {
   const cid = useCaseId();
@@ -52,6 +53,7 @@ function CaseShell({ cs, error }: { cs?: CaseDetail; error: unknown }) {
       <div className="ex-frame">
         <CaseTopBar cs={cs} cid={cid} menus={menus} view={view} />
         <main className="main ex-main" data-view={view}>
+          {view !== 'court' && <IntegrityBanner cid={cid} link />}
           {error && !cs ? (
             <div className="page">
               <Card className="ex-error-card">

@@ -17,6 +17,7 @@ DEFAULTS = {
     "extract_entities": True,
     "thumbnails": True,
     "skip_hashsets": None,      # reserved
+    "mode": "all",              # all | new_only (skip files whose SHA-256 is already in the case: incremental exports)
     "use_external_tools": True,  # 7-Zip / UnRAR / unar / bsdtar / readpst for RAR, CAB, ISO, ... (archivetools.py)
     # OCR (analyser/extract/ocr.py) — passed through to AnalyseOptions
     "ocr": True,                # OCR scanned PDF pages and multipage/bilevel TIFF scans
@@ -25,11 +26,24 @@ DEFAULTS = {
     "ocr_timeout": 60,          # seconds per page
     "ocr_langs": "eng+hin",     # Tesseract language packs ('+'-separated; filtered to installed)
     "ocr_engine": "auto",       # auto | tesseract | rapidocr
+    # disk images (docs/IMAGES.md; analyser/ingest/image_ingest.py) - ignored for folder evidence
+    "image_profile": "user_first",       # triage | user_first | full | full_carve
+    "hash_system_files": False,          # also hash listed-only (OS/program) files
+    "verify_image": False,               # re-hash the full media and compare with the stored acquisition hash
+    "include_vss": False,                # add Volume Shadow Copies as extra volumes
+    "bitlocker_keys": [],                # recovery keys / passwords for BitLocker (and LUKS) volumes
+    "store_natives_profile": "user",     # all | user (processed items) | none (image remains the source)
+    "volumes": None,                     # ids of the volumes to process ('p1', 'vss2' ...); None = all
 }
+
+INGEST_MODES = ("all", "new_only")
+IMAGE_PROFILES = ("triage", "user_first", "full", "full_carve")
+STORE_NATIVES_PROFILES = ("all", "user", "none")
 
 # Container kinds (TypeInfo.container) that are "plain" containers: they never start a family.
 ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "iso", "arj", "lzh", "wim",
-                 "dmg", "xar", "cpio", "ar", "rpm", "z", "split"}
+                 "dmg", "xar", "cpio", "ar", "rpm", "z", "split", "ufdr"}
+ARCHIVE_KINDS |= {"ad1", "ewf_logical"}   # logical evidence containers (analyser/ingest/logical/)
 STORE_KINDS = {"mbox", "pst", "olm", "dbx", "oe4", "nsf", "edb", "groupwise", "foxmail"}  # + mail agent stores
 # Containers whose children are attachments/embedded objects of a document.
 DOC_CONTAINER_KINDS = {"eml", "msg", "office", "tnef", "p7m"}
@@ -60,6 +74,20 @@ def normalise_options(options: dict | None) -> dict:
     o["ocr_engine"] = str(o.get("ocr_engine") or "auto").lower()
     if o["ocr_engine"] not in ("auto", "tesseract", "rapidocr"):
         o["ocr_engine"] = "auto"
+    if o.get("mode") not in INGEST_MODES:
+        o["mode"] = "all"
+    if o.get("image_profile") not in IMAGE_PROFILES:
+        o["image_profile"] = "user_first"
+    if o.get("store_natives_profile") not in STORE_NATIVES_PROFILES:
+        o["store_natives_profile"] = "user"
+    for k in ("hash_system_files", "verify_image", "include_vss"):
+        o[k] = bool(o.get(k))
+    v = o.get("volumes")
+    if isinstance(v, str):
+        v = [x for x in v.replace(";", ",").split(",")]
+    o["volumes"] = [str(x).strip() for x in v if x is not None and str(x).strip()] if isinstance(v, (list, tuple)) \
+        else None
+    o["bitlocker_keys"] = [str(p) for p in (o.get("bitlocker_keys") or []) if p is not None and str(p) != ""]
     w = o.get("workers")
     o["workers"] = (os.cpu_count() or 2) if w is None else max(0, int(w))
     if os.name == "nt":

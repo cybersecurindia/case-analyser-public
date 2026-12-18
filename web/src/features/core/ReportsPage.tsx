@@ -1,9 +1,9 @@
 // Report builder (route /cases/:caseId/reports): findings folders → court report in HTML, PDF and Word.
 // Generated files live in <case>/exports/ with a SHA-256 recorded at generation (re-verified on download).
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Download, ExternalLink, FileText, FolderOpen, Inbox, Save } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, FileCheck2, FileText, FolderOpen, Inbox, Save } from 'lucide-react';
 import {
   Badge, Button, Card, Checkbox, EmptyState, IconButton, PillSelect, Skeleton, StripedProgress, Toggle, cx,
 } from '../../ui';
@@ -14,6 +14,7 @@ import { fmtBytes, fmtDate, fmtNum } from '../../lib/format';
 import { coreApi, findingsHref, fk, type ReportFile, type ReportInclude, type ReportRecord } from './api';
 import { orderFolders } from './BookmarkDialog';
 import { HashValue } from './parts';
+import { ExceptionReportDialog } from './ReportsPageExceptions';
 import { TextArea, TextInput } from './fields';
 import { errMsg, useNotify } from './notify';
 import './core.css';
@@ -22,7 +23,10 @@ type Fmt = 'html' | 'pdf' | 'docx';
 const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Word' };
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
-const SECTIONS: { key: keyof ReportInclude; label: string; desc: string }[] = [
+/** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
+type Include = ReportInclude & { exceptions?: boolean };
+
+const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
   { key: 'toc', label: 'Table of contents', desc: '' },
   { key: 'case_summary', label: 'Case summary', desc: 'Item, e-mail, entity and duplicate counts' },
@@ -34,6 +38,7 @@ const SECTIONS: { key: keyof ReportInclude; label: string; desc: string }[] = [
   { key: 'linked_data', label: 'Linked data', desc: 'Only links you kept included' },
   { key: 'hash_hits', label: 'Hash-set hits', desc: 'Appendix of known-bad / alert matches' },
   { key: 'audit_summary', label: 'Audit summary', desc: 'Appendix of examiner actions' },
+  { key: 'exceptions', label: 'Include exceptions annex', desc: 'Items not fully processed and the reconciliation of every source file' },
 ];
 
 const MARKINGS = ['CONFIDENTIAL — LAW ENFORCEMENT SENSITIVE', 'OFFICIAL-SENSITIVE', 'RESTRICTED', 'SECRET', 'NOT PROTECTIVELY MARKED'];
@@ -46,6 +51,10 @@ export function ReportsPage() {
   const qc = useQueryClient();
   const notify = useNotify();
   const examinerName = useExaminerName();
+  // "Exception report…" dialog: Examiner Tools menu opens this page with ?exceptions=1
+  const [sp, setSp] = useSearchParams();
+  const excOpen = sp.get('exceptions') === '1';
+  const setExcOpen = (v: boolean) => setSp((p) => { const n = new URLSearchParams(p); if (v) n.set('exceptions', '1'); else n.delete('exceptions'); return n; }, { replace: true });
   const cs = useCaseDetail(cid).data;
   const folders = useQuery({ queryKey: fk.folders(cid), queryFn: () => coreApi.folders(cid) });
   const all = useQuery({ queryKey: fk.list(cid, 'all'), queryFn: () => coreApi.findings(cid, {}) });
@@ -55,9 +64,9 @@ export function ReportsPage() {
   // ------------------------------------------------ builder state
   const [title, setTitle] = useState('');
   const [rows, setRows] = useState<FolderRow[] | null>(null);
-  const [inc, setInc] = useState<ReportInclude>({
+  const [inc, setInc] = useState<Include>({
     cover: true, toc: true, case_summary: true, evidence: true, methodology: true, findings: true, linked_data: true,
-    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true,
+    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true,
   });
   const [notes, setNotes] = useState('');
   const [formats, setFormats] = useState<Fmt[]>(['html', 'pdf', 'docx']);
@@ -137,7 +146,11 @@ export function ReportsPage() {
           <h1 className="ui-display-l">Reports</h1>
           <div className="ui-muted fx-head__sub">Findings → a court report. Every format has the same content; each file's SHA-256 is recorded in the audit log.</div>
         </div>
+        <span className="fx-grow" />
+        <Button variant="secondary" leadingIcon={<FileCheck2 size={15} />} onClick={() => setExcOpen(true)}
+          title="Every item not fully processed and the reconciliation of every source file">Exception report…</Button>
       </header>
+      <ExceptionReportDialog cid={cid} open={excOpen} onClose={() => setExcOpen(false)} />
 
       <div className="fx-rep__cols">
         <div className="fx-rep__builder ui-scroll">

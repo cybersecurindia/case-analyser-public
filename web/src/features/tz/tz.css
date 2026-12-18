@@ -1,0 +1,14 @@
+/* Time-zone feature (features/tz). Tokens only. */
+.tz-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 5px; border-radius: 999px;
+  font-size: 11px; line-height: 16px; white-space: nowrap; color: var(--ink-2); background: var(--fill); vertical-align: middle; cursor: help; }
+.tz-mark--unknown { color: var(--orange-text); background: var(--orange-soft); }
+.tz-dlg { display: flex; flex-direction: column; gap: 14px; }
+.tz-dlg__row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.tz-dlg__ev { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-inner, 8px); }
+.tz-dlg__head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.tz-dlg__head b { font-weight: 600; }
+.tz-dlg__counts { display: flex; gap: 6px; flex-wrap: wrap; }
+.tz-sugg { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--r-inner, 8px); background: var(--fill); }
+.tz-sugg__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tz-note { margin: 0; color: var(--ink-2); font-size: 12px; }
+.tz-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; }

@@ -85,6 +85,8 @@ SearchRequest = {
     size_min?: number, size_max?: number,
     in_archive?: boolean, has_text?: boolean, ext_mismatch?: boolean,
     hide_duplicates?: boolean,        // default false
+    deleted?: boolean,                // true = only items deleted on the file system (fs_meta.deleted), false = exclude
+    listed_only?: boolean,            // true = only listed-only items (meta.processing = 'listed_only'), false = exclude
     family_id?: number, parent_id?: number, thread_id?: number, near_dup_group?: number,
     from?: string[], to?: string[],   // email addresses; several values = OR within the list, from AND to AND participant
     participant?: string[],           // address is the sender OR any recipient
@@ -98,7 +100,9 @@ SearchRequest = {
                                       // from = sender address then display name; to = first To recipient; non-e-mails last
   facet_limit?: number,               // sender / recipient facet size (default 50, max 1000)
   page?: number, page_size?: number,  // default 1 / 100, max 1000
-  facets?: boolean                    // default true
+  facets?: boolean,                   // default true
+  fuzzy?: boolean,                    // expand every plain word (see Fuzzy search)
+  exclude_alts?: string[]             // fuzzy alternatives not to search
 }
 SearchResponse = {
   total: number, took_ms: number, page: number, page_size: number,
@@ -120,8 +124,32 @@ SearchResponse = {
 * Shortcuts turned into filters: `ext:pdf`, `cat:Email` / `category:"Web History"`, `from:alice@x.test`, `to:...`
   (To, Cc and Bcc), `participant:...` (either side); comma lists are OR (`from:alice,bob`); substring match,
   `custodian:Bob`, `tag:Relevant`, `size>10mb`, `after:2024-01-01`, `before:2024-06-30`, `status:encrypted`, `dup:no`.
+* `is:deleted` (file-system deleted, recovered from an image; `fs_meta.deleted`), `is:listed` (listed only, content
+  not processed); also as filters `deleted: bool`, `listed_only: bool` and facets `deleted` / `processing`
+  (`listed_only` / `processed`), present only when the result has such items.
 * Invalid FTS syntax → `query_error`, never 500.
 * Bare searches also match file names.
+* A parenthesised group next to another term gets an explicit AND (`a (b OR c)` = `a AND (b OR c)`).
+
+#### Fuzzy search (analyser/features/fuzzy.py)
+* `term~` — misspellings: Damerau/OSA edit distance, auto 1 for words of ≤ 5 letters, 2 for longer;
+  `term~1` / `term~2` to choose (words of ≤ 3 letters: max 1).
+* `~~term` or `sounds:term` — sounds-like: Indian-name phonetic key (aa/a, ee/i, oo/u, sh/s, ph/f, v/w, z/j, th/t,
+  dh/d, kh/k, x/ks, doubled letters, trailing h, vowel runs: Mohammad/Mohammed/Muhammad, Laxmi/Lakshmi,
+  Srinivas/Shreenivas, Chaudhary/Chowdhury), Double Metaphone (English) and Devanagari ↔ Latin transliteration
+  (राजेश ↔ rajesh / rajes / rajeshh). `sounds:"rajesh kumar"` applies to every word.
+* Works with field scopes (`name:invoce~`, `content:(rajesh~ cash)`), negation (`-rajes~`), inside phrases
+  (`"rajesh~ kumar"` → OR of the phrases of every combination, ≤ 64) and NEAR (`NEAR(rajesh~ kumar, 5)`).
+* Request `fuzzy: true` (the search bar's *Fuzzy* toggle) expands every plain word of ≥ 4 letters with spelling +
+  sounds-like alternatives (quoted phrases stay exact). `exclude_alts: string[]` removes alternatives.
+* Each term expands to at most 50 real terms of this case (ranked by distance, then document frequency).
+  Response (only when fuzzy was used): `expansions: {term: [alt…]}` (every alternative found, excluded ones too),
+  `expansion_info: {term: [{term, why: edit|phonetic|metaphone|transliteration, distance, df, excluded}]}`,
+  `fuzzy_index: {built, terms, built_at, stale}`. Snippets highlight the variant that matched.
+* The vocabulary index is DERIVED: built at ingest finalise and on demand —
+  `GET /cases/{c}/fuzzy/status`, `POST /cases/{c}/fuzzy/index` (job, audited `fuzzy.index`),
+  `GET /cases/{c}/fuzzy/expand?term=&mode=edit|sounds|both&distance=` (explain one term). Without an index,
+  fuzzy terms are searched literally and `fuzzy_index.built` is false.
 
 ### E-mail address picker
 `GET /cases/{c}/email-addresses?role=sender|recipient&q=&limit=50&within=<SearchRequest JSON>&recipient_fields=to,cc`

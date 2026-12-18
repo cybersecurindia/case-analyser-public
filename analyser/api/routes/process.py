@@ -13,6 +13,13 @@ status, problem-item list and the processing report.
   GET  /api/cases/{c}/process/unknown-breakdown  'Unknown' category by extension / detected type
   POST /api/cases/{c}/process/retry          re-process problem items in place with new settings (job per evidence)
   POST /api/cases/{c}/process/report         write an HTML processing report into <case>/exports/
+  POST /api/process/check-duplicate {path, kind, case}   fast fingerprint of a source vs the evidence of a case
+  POST /api/cases/{c}/process/check-duplicate {path, kind}   same, case from the URL
+  POST /api/cases/{c}/evidence/{id}/reprocess {scope: all|problems, options}   re-process one evidence (job)
+  GET  /api/cases/{c}/parsers                parsers changelog + which have run on this case
+  POST /api/cases/{c}/reparse {parsers?, evidence_id?}   re-run newer parsers on stored natives (job)
+  GET  /api/cases/{c}/items/{id}/content-source   where an item's content is read from (case store / source / image)
+  (analyser/ingest/reprocess.py)
 """
 from __future__ import annotations
 
@@ -62,6 +69,8 @@ def _mask_options(opts: dict | None) -> dict:
     o = dict(opts or {})
     if "passwords" in o:
         o["passwords"] = len(o.get("passwords") or [])
+    if "bitlocker_keys" in o:      # disk images: recovery keys are secrets too
+        o["bitlocker_keys"] = len(o.get("bitlocker_keys") or [])
     return o
 
 
@@ -441,6 +450,12 @@ def process_status(c: str, request: Request, evidence_id: int | None = None, log
         con = case.db
         info = _info_out(case, c)
         rows = con.execute("SELECT * FROM jobs WHERE kind='ingest' ORDER BY id DESC LIMIT 200").fetchall()
+        try:
+            from analyser.ingest.reprocess import parsers_status as _ps
+            ps = _ps(con)
+            parsers_state = {k: ps[k] for k in ("current", "case_version", "pending", "up_to_date", "applied")}
+        except Exception:  # noqa: BLE001 - never break the dashboard
+            parsers_state = None
         jobs = [live_job(r, now) for r in rows]
         others = [job_out(r) for r in con.execute(
             f"SELECT * FROM jobs WHERE kind<>'ingest' AND status IN ({qmarks(len(ACTIVE))}) ORDER BY id DESC",
@@ -449,20 +464,28 @@ def process_status(c: str, request: Request, evidence_id: int | None = None, log
         stats = _cached_stats(case.path, con, evidence_id, signature, fresh)
         evidence = []
         latest_job: dict[int, dict] = {}
+        from analyser.features.images import evidence_kinds
+        kinds = evidence_kinds(con)
         for j in jobs:
             if j["evidence_id"] is not None and j["evidence_id"] not in latest_job:
                 latest_job[j["evidence_id"]] = j
+        try:
+            from analyser.ingest.reprocess import already_present_summary
+            present = already_present_summary(con)
+        except Exception:  # noqa: BLE001
+            present = {}
         for r in con.execute("SELECT ev.*, cu.name AS cust FROM evidence ev "
                              "LEFT JOIN custodians cu ON cu.id = ev.custodian_id ORDER BY ev.id"):
             opts = _mask_options(jloads(r["options"], {}))
             ev_stats = stats["per_evidence"].get(r["id"]) or {}
             jb = latest_job.get(r["id"])
             evidence.append({
+                "mode": opts.get("mode") or "all", "already_present": present.get(r["id"]),
                 "id": r["id"], "label": r["label"], "source_root": r["source_root"], "custodian": r["cust"],
                 "added_at": iso(r["added_at"]), "added_by": r["added_by"], "status": r["status"],
                 "item_count": r["item_count"] or 0, "total_bytes": r["total_bytes"] or 0,
                 "manifest_sha256": r["manifest_sha256"], "notes": opts.pop("notes", None) or "", "options": opts,
-                "stats": ev_stats, "job_id": jb["id"] if jb else None})
+                "stats": ev_stats, "job_id": jb["id"] if jb else None, "kind": kinds.get(r["id"], "folder")})
         # log tail: requested job, else the running one, else the newest
         focus = None
         if log_job is not None:
@@ -491,6 +514,7 @@ def process_status(c: str, request: Request, evidence_id: int | None = None, log
         "first_started_at": iso(first_start), "last_finished_at": iso(last_end),
         "processing_seconds": round(sum((j["elapsed"] or 0) for j in jobs), 1),
         "stats_ms": stats.get("took_ms"),
+        "parsers": parsers_state,
     }
 
 
@@ -912,3 +936,136 @@ def process_report(c: str, request: Request):
     st.audit(path, "report.processing", actor, name, {"bytes": len(doc.encode("utf-8"))})
     return {"name": name, "path": f, "bytes": os.path.getsize(f),
             "url": f"/api/cases/{c}/exports/{name}"}
+
+
+# ================================================= duplicates, re-process, newer parsers (analyser/ingest/reprocess.py)
+class DupIn(BaseModel):
+    path: str
+    kind: str | None = "folder"
+    case: str | None = None
+    options: dict | None = None
+
+
+def _check_dup(st, c: str | None, body: DupIn) -> dict:
+    path = os.path.abspath(os.path.expanduser((body.path or "").strip().strip('"')))
+    kind = (body.kind or "folder").lower()
+    if kind not in ("folder", "image"):
+        raise HTTPException(400, "kind must be 'folder' or 'image'")
+    if not c:
+        raise HTTPException(400, "case is required")
+    if not body.path or not os.path.exists(path):
+        raise HTTPException(400, f"Path not found: {body.path}")
+    if kind == "folder" and not os.path.isdir(path):
+        raise HTTPException(400, f"Not a folder: {path}")
+    from analyser.ingest.reprocess import check_duplicate
+    with st.ro(c) as case:
+        try:
+            return check_duplicate(case.db, path, kind, body.options)
+        except HTTPException:
+            raise
+        except Exception as e:  # noqa: BLE001 - e.g. an image the engine cannot open
+            raise HTTPException(400, f"Cannot fingerprint {path}: {type(e).__name__}: {e}")
+
+
+@router.post("/process/check-duplicate")
+def check_duplicate_ep(body: DupIn, request: Request):
+    """Fast fingerprint of a folder / disk image compared with the evidence already in a case (body.case)."""
+    return _check_dup(state_of(request), body.case, body)
+
+
+@router.post("/cases/{c}/process/check-duplicate")
+def check_duplicate_case(c: str, body: DupIn, request: Request):
+    return _check_dup(state_of(request), c, body)
+
+
+def _start_ingest_jobs(st, case_path: str, ids: list[int], what: str) -> bool:
+    """Spawn the ingest process for the first job unless another ingest of the case is running (it then drains the
+    queue). Returns True when the jobs wait behind a running job."""
+    with st.rw(path=case_path) as case:
+        busy = [r["pid"] for r in case.db.execute(
+            f"SELECT pid FROM jobs WHERE kind='ingest' AND id NOT IN ({qmarks(len(ids) or 1)}) AND pid IS NOT NULL "
+            "AND status IN ('running', 'queued')", ids or [-1])]
+    if any(pid_alive(p) for p in busy):
+        return True
+    try:
+        pid = spawn_ingest(case_path, ids[0])
+        with st.rw(path=case_path) as case:
+            case.db.execute("UPDATE jobs SET pid=? WHERE id=? AND pid IS NULL", (pid, ids[0]))
+    except Exception as e:  # noqa: BLE001
+        with st.rw(path=case_path) as case:
+            for j in ids:
+                case.job_update(j, status="failed", message=f"Could not start {what} process: {e}",
+                                finished_at=time.time())
+        raise HTTPException(500, f"Could not start {what} process: {e}")
+    return False
+
+
+class ReprocessIn(BaseModel):
+    scope: str = "all"
+    options: dict | None = None
+
+
+@router.post("/cases/{c}/evidence/{ev_id}/reprocess")
+def reprocess_evidence(c: str, ev_id: int, body: ReprocessIn, request: Request):
+    """Re-process one evidence source. scope 'problems' = retry its problem items (analyser/ingest/retry.py);
+    'all' = re-run the analysis of every item from the case store (no re-scan; ids, findings, tags and review
+    coding kept; derived data replaced)."""
+    if not licence_ok():
+        raise HTTPException(403, LICENCE_MESSAGE)
+    if body.scope not in ("all", "problems"):
+        raise HTTPException(400, "scope must be 'all' or 'problems'")
+    from analyser.ingest.reprocess import create_reprocess_job
+    st = state_of(request)
+    with st.rw(c) as case:
+        try:
+            jobs = create_reprocess_job(case, ev_id, body.scope, body.options, actor_of(request))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, f"Invalid option: {e}")
+        case_path = case.path
+    if not jobs:
+        raise HTTPException(400, "This evidence has no problem items to re-process")
+    queued = _start_ingest_jobs(st, case_path, [j["job_id"] for j in jobs], "re-process")
+    return {"scope": body.scope, "jobs": jobs, "queued": queued, "items": sum(j["items"] for j in jobs)}
+
+
+@router.get("/cases/{c}/parsers")
+def get_parsers(c: str, request: Request):
+    from analyser.ingest.reprocess import parsers_status
+    with state_of(request).ro(c) as case:
+        return parsers_status(case.db)
+
+
+class ReparseIn(BaseModel):
+    parsers: list[str] | None = None
+    evidence_id: int | None = None
+
+
+@router.post("/cases/{c}/reparse")
+def reparse(c: str, body: ReparseIn, request: Request):
+    """Re-run content-based parsers added since the case was processed on its stored natives (no re-ingest)."""
+    if not licence_ok():
+        raise HTTPException(403, LICENCE_MESSAGE)
+    from analyser.ingest.reprocess import create_reparse_job
+    st = state_of(request)
+    with st.rw(c) as case:
+        try:
+            job = create_reparse_job(case, body.parsers, body.evidence_id, actor_of(request))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        case_path = case.path
+    job["queued"] = _start_ingest_jobs(st, case_path, [job["job_id"]], "re-parse")
+    return job
+
+
+@router.get("/cases/{c}/items/{iid}/content-source")
+def item_content_source(c: str, iid: int, request: Request):
+    from .. import content as cm
+    with state_of(request).ro(c) as case:
+        r = case.db.execute("SELECT * FROM items WHERE id=?", (iid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, f"Item not found: {iid}")
+        return {"item_id": iid, **cm.content_source(case, r)}

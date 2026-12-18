@@ -7,6 +7,13 @@ cases/
 demo_data/
 *.case/
 .pytest_cache/
-tools/
+# bundled third-party programs (Tesseract, 7-Zip, tessdata) land in tools/; the Python scripts there are source
+/tools/*
+!/tools/*.py
 build/
 dist/
+
+# build identifiers written by installer/build.sh WRITE_BUILD_INFO=1 (docs/RELEASE.md)
+analyser/core/_build_info.json
+# validation reports written by tools/validate.py
+validation/reports/

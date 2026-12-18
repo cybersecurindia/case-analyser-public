@@ -15,10 +15,9 @@ import sqlite3
 import time
 from importlib import resources
 
+from . import audit_chain
 from .cas import CAS
-
-TOOL_NAME = "Case Analyser"
-TOOL_VERSION = "0.1.0"
+from .version import TOOL_NAME, TOOL_VERSION  # single source: analyser/core/version.py (docs/RELEASE.md)
 SCHEMA_VERSION = 3
 CASE_SUFFIX = ".case"
 
@@ -73,9 +72,15 @@ def ensure_schema(db_path: str) -> None:
             con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_stamp', ?)", (stamp,))
             con.commit()
             del ro
+        # Indic-script tokenizer for full-text search (rebuilds old indexes once; derived data only)
+        from .fts_tokenizer import migrate as _fts_migrate, needs_migration as _fts_needs
+        if _fts_needs(con):
+            con.commit()
+            _fts_migrate(con)
     finally:
         con.close()
     _SCHEMA_OK.add(key)
+    audit_chain.open_check(db_path)   # seal pending audit rows + verify the hash chain (once per process)
 
 
 class Case:
@@ -143,6 +148,7 @@ class Case:
             "INSERT INTO audit(at, actor, action, target, detail) VALUES (?,?,?,?,?)",
             (time.time(), actor, action, target, json.dumps(detail) if detail else None),
         )
+        audit_chain.safe_seal(self.db)   # same transaction: the row is hash-chained when it is committed
 
     def custodian_id(self, name: str | None) -> int | None:
         if not name:
@@ -186,6 +192,10 @@ class Case:
                 packs[f] = os.path.getsize(os.path.join(store, f))
         m = {"tool": TOOL_NAME, "tool_version": TOOL_VERSION, "case": self.info(),
              "evidence": ev, "packs": packs, "written_at": time.time()}
+        try:   # anchors (docs/validation): audit chain head + incremental SHA-256 of the append-only pack files
+            m.update(audit_chain.manifest_anchors(self))
+        except Exception as e:  # noqa: BLE001 - the manifest itself must still be written
+            m["anchor_error"] = f"{type(e).__name__}: {e}"
         tmp = os.path.join(self.path, "manifest.json.tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(m, f, indent=2)

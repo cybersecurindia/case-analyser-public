@@ -204,7 +204,7 @@ function OptionsDialog({ onClose }: { onClose: () => void }) {
       <div className="ex-opts">
         <div className="ex-opt">
           <span className="ex-opt__l">Timestamps<span>How dates are shown everywhere</span></span>
-          <PillTabs aria-label="Timestamps" size="sm" value={tz} onChange={(v) => setTzMode(v as 'utc' | 'local')} items={[{ id: 'utc', label: 'UTC' }, { id: 'local', label: 'Local time' }]} />
+          <PillTabs aria-label="Timestamps" size="sm" value={tz} onChange={(v) => setTzMode(v as 'utc' | 'local' | 'case')} items={[{ id: 'utc', label: 'UTC' }, { id: 'local', label: 'Local time' }, { id: 'case', label: 'Case zone' }]} />
         </div>
         <div className="ex-opt">
           <span className="ex-opt__l">Theme<span>Ctrl+Shift+L toggles</span></span>

@@ -20,6 +20,7 @@ import {
 } from '../ui';
 import { HashText, Page, PageHead } from './screenKit';
 import './EvidenceJobs.css';
+import { ImageEvidenceCard } from '../features/images';
 
 const STATUS_TONE: Record<string, StatusTone> = {
   ok: 'success', done: 'success', ready: 'success', processed: 'success',
@@ -172,6 +173,7 @@ export default function EvidenceJobs() {
               <div className="evd-rows">{ev.map((e) => <EvidenceRow key={e.id} e={e} />)}</div>
             )}
           </Card>
+          {ev.map((e) => <ImageEvidenceCard key={`img-${e.id}`} cid={cid} evidence={e} canVerify={!cs?.read_only} />)}
         </div>
 
         <div className="xs-stack">

@@ -111,9 +111,12 @@ def create_case(body: CaseIn, request: Request):
 
 
 def evidence_list(con) -> list[dict]:
+    from analyser.features.images import evidence_kinds
+    kinds = evidence_kinds(con)
     return [{"id": r["id"], "label": r["label"], "source_root": r["source_root"], "custodian": r["cust"],
              "added_at": iso(r["added_at"]), "status": r["status"], "item_count": r["item_count"] or 0,
-             "total_bytes": r["total_bytes"] or 0, "manifest_sha256": r["manifest_sha256"]}
+             "total_bytes": r["total_bytes"] or 0, "manifest_sha256": r["manifest_sha256"],
+             "kind": kinds.get(r["id"], "folder")}
             for r in con.execute("SELECT ev.*, c.name AS cust FROM evidence ev "
                                  "LEFT JOIN custodians c ON c.id = ev.custodian_id ORDER BY ev.id")]
 
@@ -137,6 +140,7 @@ def get_overview(c: str, request: Request):
 # ------------------------------------------------------------------ evidence
 class EvidenceIn(BaseModel):
     path: str
+    kind: str | None = None          # 'folder' (default) | 'image' (disk image, docs/IMAGES.md)
     label: str | None = None
     custodian: str | None = None
     options: dict | None = None
@@ -173,9 +177,31 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
     except ImportError as e:
         raise HTTPException(503, f"Ingest module unavailable: {e}")
     label = (body.label or "").strip() or os.path.basename(path.rstrip("\\/")) or path
+    kind = (body.kind or (body.options or {}).get("kind") or "folder").lower()
+    if kind not in ("folder", "image"):
+        raise HTTPException(400, f"Unknown evidence kind: {body.kind}")
+    if kind == "image":
+        from analyser.ingest.image_ingest import engine_available
+        if not os.path.isfile(path):
+            raise HTTPException(400, f"Image file not found: {body.path}")
+        ok, why = engine_available()
+        if not ok:
+            raise HTTPException(503, f"Disk-image support is not available: {why}")
+    verify_jobs: list[int] = []
     with st.rw(c) as case:
-        ev_id, job_id = add_evidence(case, path, label, (body.custodian or "").strip() or None,
-                                     body.options or {}, actor_of(request))
+        try:
+            ev_id, job_id = add_evidence(case, path, label, (body.custodian or "").strip() or None,
+                                         body.options or {}, actor_of(request),
+                                         kind="image" if kind == "image" else None)
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, f"Cannot add evidence: {type(e).__name__}: {e}")
+        except Exception as e:  # noqa: BLE001 - e.g. ImageError from the image engine
+            if kind == "image":
+                raise HTTPException(400, f"Cannot open image: {type(e).__name__}: {e}")
+            raise
+        if kind == "image":
+            from analyser.ingest.image_ingest import queued_verify_jobs
+            verify_jobs = queued_verify_jobs(case.db, ev_id)
         if (body.options or {}).get("store_natives") is False:
             # advanced "index only" option: the case then depends on the source folder -> NOT self-contained
             case.set_info("self_contained", "0")
@@ -187,8 +213,18 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
         busy = [r["pid"] for r in case.db.execute(
             "SELECT pid FROM jobs WHERE kind='ingest' AND id<>? AND pid IS NOT NULL "
             "AND status IN ('running', 'queued')", (job_id,))]
+    for vj in verify_jobs:   # optional image verification runs as a separate, parallel job (own process)
+        try:
+            vpid = spawn_ingest(case_path, vj)
+            with st.rw(path=case_path) as case:
+                case.db.execute("UPDATE jobs SET pid=? WHERE id=? AND pid IS NULL", (vpid, vj))
+        except Exception as e:  # noqa: BLE001
+            with st.rw(path=case_path) as case:
+                case.job_update(vj, status="failed", message=f"Could not start verification: {e}",
+                                finished_at=time.time())
+    extra = {"verify_job_id": verify_jobs[0]} if verify_jobs else {}
     if any(pid_alive(p) for p in busy):
-        return {"evidence_id": ev_id, "job_id": job_id, "queued": True}
+        return {"evidence_id": ev_id, "job_id": job_id, "queued": True, **extra}
     try:
         pid = spawn_ingest(case_path, job_id)
         with st.rw(path=case_path) as case:
@@ -198,7 +234,7 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
             case.job_update(job_id, status="failed", message=f"Could not start ingest process: {e}",
                             finished_at=time.time())
         raise HTTPException(500, f"Could not start ingest process: {e}")
-    return {"evidence_id": ev_id, "job_id": job_id}
+    return {"evidence_id": ev_id, "job_id": job_id, **extra}
 
 
 # ---------------------------------------------------------------------- jobs
@@ -251,8 +287,11 @@ def get_tree(c: str, request: Request, parent_id: int | None = None, limit: int 
             for pid, n in con.execute(f"SELECT parent_id, COUNT(*) FROM items WHERE parent_id IN "
                                       f"({qmarks(len(part))}) GROUP BY parent_id", part):
                 counts[pid] = n
+        from ..items import image_flags
+        flags = image_flags(con, [r[0] for r in rows])
         return [{"id": r[0], "name": r[1], "is_dir": bool(r[2]), "is_container": bool(r[3]),
-                 "category": r[4], "size": r[5], "child_count": counts.get(r[0], 0), "status": r[6]} for r in rows]
+                 "category": r[4], "size": r[5], "child_count": counts.get(r[0], 0), "status": r[6],
+                 "deleted": r[0] in flags[0], "listed_only": r[0] in flags[1]} for r in rows]
 
 
 @router.get("/cases/{c}/categories")

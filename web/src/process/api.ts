@@ -88,7 +88,29 @@ export interface ProcEvidence {
   id: number; label: string; source_root: string; custodian: string | null; added_at: string | null; added_by: string | null;
   status: string; item_count: number; total_bytes: number; manifest_sha256: string | null; notes: string;
   options: Record<string, unknown>; stats: Partial<EvStats>; job_id: number | null;
+  /** 'image' for forensic disk images (absent on older servers) */
+  kind?: 'image' | 'folder' | string | null;
+  /** 'new_only' = files already in the case (same SHA-256) were recorded, not added */
+  mode?: 'all' | 'new_only' | string;
+  already_present?: { count: number; bytes: number; top: number; nested: number } | null;
 }
+
+export interface DupMatch {
+  evidence_id: number; label: string; source_root: string; status: string; kind: string;
+  match: 'identical' | 'same_files' | 'same_path' | 'overlap'; text: string;
+  files?: number | null; overlap_files?: number; checked?: number; overlap_pct?: number;
+}
+export interface DupCheck {
+  path: string; kind: 'folder' | 'image'; duplicate: boolean; matches: DupMatch[]; seconds: number;
+  fingerprint: { method: string; files: number | null; bytes: number | null; partial?: boolean };
+}
+
+export interface ParserEntry { version: number; parser: string; kind: 'content' | 'case'; title: string; detail: string }
+export interface ParsersState {
+  current: number; case_version: number; pending: ParserEntry[]; up_to_date: boolean; applied: Record<string, number>;
+  changelog?: ParserEntry[];
+}
+export interface ReprocessOptions { ocr?: boolean; ocr_images?: boolean; extract_entities?: boolean; thumbnails?: boolean; passwords?: string[] }
 
 export interface Issue {
   id: number; evidence_id: number; name: string; vpath: string; status: StatusKey; detail: string | null;
@@ -151,11 +173,14 @@ export interface ProcStatus {
   last_finished_at: string | null;
   processing_seconds: number;
   stats_ms?: number;
+  /** parsers added since the case was processed (analyser/ingest/reprocess.py); absent on older servers */
+  parsers?: ParsersState | null;
 }
 
 export interface FolderCheck { path: string; exists: boolean; is_dir: boolean; created: boolean; writable: boolean }
 export interface IssuesPage { total: number; page: number; page_size: number; counts: Partial<Record<StatusKey, number>>; items: Issue[] }
 export interface ReportFile { name: string; path: string; bytes: number; url: string }
+export type ExceptionFormat = 'pdf' | 'xlsx' | 'csv' | 'html';
 
 // ------------------------------------------------------------------ calls
 export const papi = {
@@ -178,8 +203,19 @@ export const papi = {
     req<UnknownBreakdown>('GET', `${c(cid)}/process/unknown-breakdown${q({ evidence_ids: evidenceIds ? evidenceIds.join(',') : undefined })}`),
   retry: (cid: string, b: RetryRequest) => req<RetryResult>('POST', `${c(cid)}/process/retry`, b),
   report: (cid: string) => req<ReportFile>('POST', `${c(cid)}/process/report`, {}),
-  addEvidence: (cid: string, b: { path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
+  /** Processing exception report (analyser/features/exceptions.py): written to <case>/exports/, SHA-256 audited. */
+  exceptionReport: (cid: string, format: ExceptionFormat) =>
+    req<ReportFile & { sha256: string; format: ExceptionFormat }>('POST', `${c(cid)}/exceptions/report`, { format }),
+  addEvidence: (cid: string, b: { kind?: 'image' | 'folder'; path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
     req<{ evidence_id: number; job_id: number; queued?: boolean }>('POST', `${c(cid)}/evidence`, b),
+  checkDuplicate: (cid: string, path: string, kind: 'folder' | 'image', signal?: AbortSignal) =>
+    req<DupCheck>('POST', `${c(cid)}/process/check-duplicate`, { path, kind }, signal),
+  reprocess: (cid: string, evId: number, scope: 'all' | 'problems', options: ReprocessOptions = {}) =>
+    req<{ scope: string; jobs: { evidence_id: number; job_id: number; items: number }[]; queued: boolean; items: number }>(
+      'POST', `${c(cid)}/evidence/${evId}/reprocess`, { scope, options }),
+  parsers: (cid: string) => req<ParsersState & { changelog: ParserEntry[] }>('GET', `${c(cid)}/parsers`),
+  reparse: (cid: string, b: { parsers?: string[]; evidence_id?: number } = {}) =>
+    req<{ job_id: number; parsers: string[]; queued: boolean }>('POST', `${c(cid)}/reparse`, b),
   cancelJob: (cid: string, id: number) => req<Job>('POST', `${c(cid)}/jobs/${id}/cancel`, {}),
   keywordLists: (cid: string) => req<KeywordList[]>('GET', `${c(cid)}/keyword-lists`),
   createKeywordList: (cid: string, b: { name: string; terms: string }) => req<KeywordList>('POST', `${c(cid)}/keyword-lists`, b),

@@ -90,10 +90,21 @@ def process_task(task: dict) -> dict:
     try:
         from analyser.extract import analyse, sniff
         opts = task["opts"]
-        src = Source(path=task.get("path"), data=task.get("data"))
         name = task["name"]
-        size, md5, sha1, sha256, head = _hash(src)
-        res.update(size=size, md5=md5, sha1=sha1, sha256=sha256)
+        if task.get("locator") is not None:     # item inside a disk image: streamed through its locator
+            from .image_ingest import hash_located
+            src, size, md5, sha1, sha256, head = hash_located(task)
+            res.update(size=size, md5=md5, sha1=sha1, sha256=sha256)
+            if task.get("return_native") and src.data is not None:
+                res["native"] = src.data
+            if task.get("mode") == "hash":      # listed-only item: hashes only, no content processing
+                res["hash_only"] = True
+                res["secs"] = time.perf_counter() - t0
+                return res
+        else:
+            src = Source(path=task.get("path"), data=task.get("data"))
+            size, md5, sha1, sha256, head = _hash(src)
+            res.update(size=size, md5=md5, sha1=sha1, sha256=sha256)
         opener = src.open
         try:
             ti = sniff(head, name, opener)
@@ -118,6 +129,8 @@ def process_task(task: dict) -> dict:
             else:
                 sink = ChildSink(task["tmp_dir"], opts, int(task.get("budget", opts["max_expand_bytes"])), size)
                 try:
+                    if hasattr(src, "materialise"):   # large container inside a disk image: tools need a path
+                        src.materialise()
                     expand(kind, src, sink, name)
                 except LimitReached:
                     pass
@@ -133,6 +146,10 @@ def process_task(task: dict) -> dict:
     except Exception as e:
         res["error"] = f"{type(e).__name__}: {e}"
         res["traceback"] = traceback.format_exc(limit=6)[-2000:]
+    finally:
+        rel = getattr(locals().get("src"), "release", None)
+        if callable(rel):
+            rel()
     res["secs"] = time.perf_counter() - t0
     return res
 

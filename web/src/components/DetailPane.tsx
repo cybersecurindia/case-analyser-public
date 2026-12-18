@@ -9,7 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { ItemDetail, ItemSummary, SearchFilters } from '../api/types';
-import { displayPath, fmtBytes, fmtDate, fmtNum } from '../lib/format';
+import { displayPath, fmtBytes, fmtDate, fmtNum, useTzDisplay } from '../lib/format';
 import { qk, useCaseId } from '../lib/hooks';
 import {
   Badge, Button, Chip, EmptyState, IconButton, MenuButton, PillTabs, Skeleton, SkeletonGroup, cx,
@@ -27,9 +27,11 @@ import { saveNativeAs } from '../lib/files';
 import { copyItem, openItemWindow, useEntityMenu, useItemMenu } from '../examine/itemMenu';
 import { useContextMenu } from './Menu';
 import { NativeViewer } from '../features/viewer';
+import { FileSystemTab, useEvidenceImage, useItemFs } from '../features/images';
+import { TimeBasisMark } from '../features/tz';
 import './DetailPane.css';
 
-type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation';
+type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'fs' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation';
 type Detail = ItemDetail & { finding_count?: number; hash_hits?: HashHit[] };
 
 export interface DetailPaneProps {
@@ -262,11 +264,12 @@ function Section({ title, extra, children }: { title: ReactNode; extra?: ReactNo
   );
 }
 function Metadata({ d }: { d: Detail }) {
+  useTzDisplay();
   const rows: [ReactNode, ReactNode][] = [
     ['Item ID', <span className="ui-tnum">{d.id}</span>], ['Name', d.name], ['Virtual path', <span className="ui-mono ax-break">{d.vpath}</span>], ['Category', d.category], ['MIME', d.mime || '—'],
     ['Extension', <>{d.ext || '—'}{d.ext_mismatch && <> <Badge tone="warn" variant="soft" size="sm">extension mismatch</Badge></>}</>],
     ['Size', d.size != null ? `${fmtBytes(d.size)} (${fmtNum(d.size)} bytes)` : '—'],
-    ['Document date', fmtDate(d.doc_time)], ['Modified', fmtDate(d.mtime)], ['Created', fmtDate(d.ctime)], ['Accessed', fmtDate(d.atime)],
+    ['Document date', <>{fmtDate(d.doc_time)}{d.doc_time && <TimeBasisMark info={d.meta} />}</>], ['Modified', fmtDate(d.mtime)], ['Created', fmtDate(d.ctime)], ['Accessed', fmtDate(d.atime)],
     ['Custodian', d.custodian || '—'], ['Evidence', `#${d.evidence_id}`],
     ['Status', <span className="ax-inline">{statusBadge(d.status) ?? <Badge tone="success" variant="soft" size="sm">OK</Badge>}{d.status_detail && <span className="ax-muted"> {d.status_detail}</span>}</span>],
     ['Archive depth', d.archive_depth], ['Duplicate', d.is_duplicate ? 'Yes (another copy exists)' : 'No'], ['Stored in case', d.stored ? 'Yes (self-contained)' : 'No (index only)'],
@@ -409,6 +412,9 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
   const bodyRef = useRef<HTMLDivElement>(null);
   const { data: raw, isLoading, error } = useQuery({ queryKey: qk.sub(cid, 'item', itemId), queryFn: () => api.item(cid, itemId!), enabled: itemId != null });
   const d = raw as Detail | undefined;
+  // disk-image items: "File system" tab when the evidence is an image and the item has fs metadata
+  const evImg = useEvidenceImage(cid, d?.evidence_id, !!d);
+  const fsMeta = useItemFs(cid, itemId, !!evImg.data);
   const untag = useMutation({
     mutationFn: (tagId: number) => api.untagItems(cid, { tag_id: tagId, item_ids: [itemId!] }),
     onSuccess: () => qc.invalidateQueries({ predicate: (qq) => qq.queryKey[0] === 'case' && qq.queryKey[1] === cid && ['item', 'search', 'tags', 'children'].includes(String(qq.queryKey[2])) }),
@@ -437,6 +443,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
   const hasThread = !!d.email && d.email.thread_id != null;
   const tabs: PillTab[] = [
     { id: 'preview', label: 'Preview' }, { id: 'text', label: 'Text' }, { id: 'hex', label: 'Hex' }, { id: 'meta', label: 'Metadata' },
+    ...(fsMeta.data ? [{ id: 'fs', label: 'File system' }] : []),
     { id: 'family', label: 'Family & Path', count: (d.family.length + d.duplicates.length + d.near_duplicates.length) || undefined },
     { id: 'entities', label: 'Entities', count: d.entities.length || undefined }, { id: 'hits', label: 'Hits', count: d.keyword_hits.length || undefined },
     { id: 'findings', label: 'Findings', count: d.finding_count || undefined },
@@ -524,6 +531,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
         {active === 'text' && <HighlightedText cid={cid} id={d.id} q={q} />}
         {active === 'hex' && (d.is_dir ? <EmptyState size="sm" title="Folders have no content" /> : <HexView cid={cid} id={d.id} />)}
         {active === 'meta' && <Metadata d={d} />}
+        {active === 'fs' && <FileSystemTab cid={cid} itemId={d.id} item={d} onSelect={onSelect} />}
         {active === 'family' && <Family d={d} onSelect={onSelect} onOpenContainer={onOpenContainer} onFilter={onFilter} />}
         {active === 'entities' && <EntitiesTab d={d} onFilter={onFilter} />}
         {active === 'hits' && <Hits d={d} onFilter={onFilter} />}

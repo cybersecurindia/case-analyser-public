@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { Briefcase, CheckSquare, Filter, Files, LoaderCircle, Lock, TriangleAlert, User, ZoomIn } from 'lucide-react';
 import type { CaseDetail, Job } from '../api/types';
-import { fmtNum, pct, useTzMode } from '../lib/format';
+import { fmtNum, pct } from '../lib/format';
+import { TzStatus } from '../features/tz';
 import { useZoom, zoomReset } from '../lib/zoom';
 import { useDesktop, bridge } from '../lib/desktop';
 import { useExaminerName } from '../lib/hooks';
@@ -28,7 +29,6 @@ function JobStatus({ jobs, cid }: { jobs: Job[]; cid: string }) {
 export function StatusBar({ caseInfo, jobs }: { caseInfo?: CaseDetail; jobs?: Job[] }) {
   const wb = useWorkbench();
   const zoom = useZoom();
-  const tz = useTzMode();
   const shell = useShell();
   const { status } = useDesktop();
   const ctx = useContextMenu();
@@ -56,7 +56,7 @@ export function StatusBar({ caseInfo, jobs }: { caseInfo?: CaseDetail; jobs?: Jo
       {caseInfo && caseInfo.self_contained === false && <span className="sb-item sb-flag sb-flag--warn" title="Some evidence was indexed without stored originals: the source media is still needed to open or export those files"><TriangleAlert size={11} /> Not self-contained</span>}
       {caseInfo && !(caseInfo.read_only || caseInfo.portable_of) && <span className="sb-item sb-ro" title="Evidence is opened read-only. Tags, notes, keyword lists and exports are stored in the case; source evidence is never modified."><Lock size={11} /> Evidence read-only</span>}
       <button className="sb-item sb-btn" onClick={() => shell.dialog('options')} title="Examiner name (audit log) — click to change"><User size={12} /> {examiner || 'Set examiner…'}</button>
-      <button className="sb-item sb-btn" onClick={() => shell.dialog('options')} title="Timestamp display">{tz === 'utc' ? 'UTC' : 'Local time'}</button>
+      <TzStatus cid={caseInfo?.id} />
       {zoom !== 1 && <button className="sb-item sb-btn" onClick={zoomReset} title="Zoom — click to reset"><ZoomIn size={12} /> {Math.round(zoom * 100)}%</button>}
     </footer>
   );

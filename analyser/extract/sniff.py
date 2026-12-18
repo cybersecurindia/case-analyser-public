@@ -59,6 +59,10 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "rpm": ("application/x-rpm", "Archive", "rpm", ()),
     "z": ("application/x-compress", "Archive", "z", ("taz",)),
     "split": ("application/x-split-archive", "Archive", "split", ()),
+    "ufdr": ("application/x-cellebrite-ufdr", "Archive", "ufdr", ()),
+    "ad1": ("application/x-accessdata-ad1", "Archive", "ad1", tuple(f"ad{i}" for i in range(2, 100))),
+    "l01": ("application/x-ewf-logical", "Archive", "ewf_logical",
+            ("lx01", "e01", "ex01") + tuple(f"l{i:02d}" for i in range(2, 100))),
     "olm": ("application/x-outlook-mac-archive", "Mail Store", "olm", ()),
     "msf": ("application/x-mozilla-mork", "Data File", None, ()),
     "jpg": ("image/jpeg", "Picture", None, ("jpeg", "jpe", "jfif")),
@@ -241,6 +245,12 @@ def _binary_kind(head: bytes) -> Optional[str]:
     if h[:3] == b"\xef\xbb\xbf" or (h[:2] in (b"\xff\xfe", b"\xfe\xff") and h[:4] not in (b"\xff\xfe\x00\x00",)
                                      and _bom_text(h)) or h[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
         return None   # Unicode text with a byte-order mark (FF FE looks like an MPEG/AAC frame sync)
+    if h.startswith((b"ADSEGMENTEDFILE\x00", b"ADCRYPT\x00")):
+        return "ad1"   # AccessData AD1 logical image / ADCRYPT-encrypted (analyser/ingest/logical/ad1.py)
+    if h.startswith((b"LVF\x09\x0d\x0a\xff\x00", b"LEF2\r\n\x81\x00", b"EVF\x09\x0d\x0a\xff\x00")):
+        from analyser.ingest.logical.ewf_logical import head_kind as _ewf_logical
+        if _ewf_logical(h):
+            return "l01"   # EnCase logical evidence L01/Lx01 (E01 disk images are not containers)
     if h.startswith(b"%PDF-") or (b"%PDF-" in h[:1024]):
         return "pdf"
     if h.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
@@ -437,6 +447,8 @@ def _zip_kind(names: list[str], head: bytes, ext: str) -> str:
             return "xlsx"
         if ext in ("pptx", "pptm", "ppsx", "potx"):
             return "pptx"
+    if "report.xml" in s and ext == "ufdr":
+        return "ufdr"   # Cellebrite UFDR package (content check in _sniff_zip; analyser/extract/parsers/ufdr)
     if "AndroidManifest.xml" in s or "classes.dex" in s:
         return "apk"
     if any(n.startswith("Payload/") and ".app/" in n for n in names):
@@ -460,6 +472,10 @@ def _sniff_zip(head: bytes, ext: str, opener) -> TypeInfo:
         except Exception:
             pass
     kind = _zip_kind(names, head, ext)
+    if kind == "zip" and "report.xml" in names:   # renamed UFDR: report.xml with the Cellebrite namespace
+        from .parsers.ufdr import zip_is_ufdr
+        if zip_is_ufdr(names, opener, ext):
+            kind = "ufdr"
     if kind in ("zip", "xlsx", "docx", "pptx", "odt", "ods", "odp", "odg", "epub"):
         fk = _formats.zip_kind(names, head, ext, opener)
         if fk:
@@ -853,6 +869,8 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
             ti = _mk("rar", ext, encrypted=_rar_encrypted(head))
         elif kind == "7z":
             ti = _mk("7z", ext, encrypted=_7z_encrypted(opener))
+        elif kind == "ad1":
+            ti = _mk("ad1", ext, encrypted=head.startswith(b"ADCRYPT\x00"))
         elif kind == "sqlite":
             ti = _mk("sqlite", ext)
             ti.category = _sqlite_category(head)

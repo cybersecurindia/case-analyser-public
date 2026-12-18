@@ -54,8 +54,19 @@ def log(msg: str):
 # public API
 # ======================================================================
 def add_evidence(case: Case, path: str, label: str, custodian: str | None, options: dict | None,
-                 actor: str | None) -> tuple[int, int]:
-    """Insert evidence row (status 'queued') + root item + jobs row; commit; return (evidence_id, job_id)."""
+                 actor: str | None, kind: str | None = None) -> tuple[int, int]:
+    """Insert evidence row (status 'queued') + root item + jobs row; commit; return (evidence_id, job_id).
+    kind='image' (or options.kind='image') registers a disk image (analyser/ingest/image_ingest.py)."""
+    if (kind or (options or {}).get("kind")) == "image":
+        from .image_ingest import add_image_evidence
+        ev_id, job_id = add_image_evidence(case, path, label, custodian, options, actor)
+        try:   # fast fingerprint for the duplicate-source check (analyser/ingest/reprocess.py)
+            from .reprocess import image_fingerprint, record_fingerprint
+            record_fingerprint(case.db, ev_id, image_fingerprint(path, options))
+            case.db.commit()
+        except Exception as e:  # noqa: BLE001 - never block adding evidence over a fingerprint
+            log(f"ev{ev_id}: image fingerprint not recorded: {type(e).__name__}: {e}")
+        return ev_id, job_id
     if not os.path.isdir(fs_path(path)):
         raise FileNotFoundError(f"Evidence folder not found: {path}")
     opts = dict(options or {})
@@ -89,6 +100,10 @@ def run_job(case_path: str, job_id: int) -> None:
     end to end even if the Case Processor window is closed."""
     if not _claim(case_path, job_id, allow_running=True):
         return
+    if _job_kind(case_path, job_id) == "image_verify":   # parallel image verification: never drains the queue
+        from .image_ingest import run_verify
+        run_verify(case_path, job_id)
+        return
     _run_one(case_path, job_id)
     while True:
         nxt = _next_queued(case_path)
@@ -119,6 +134,15 @@ def _claim(case_path: str, job_id: int, allow_running: bool = False) -> bool:
         case.close()
 
 
+def _job_kind(case_path: str, job_id: int) -> str | None:
+    case = Case(case_path)
+    try:
+        r = case.db.execute("SELECT kind FROM jobs WHERE id=?", (job_id,)).fetchone()
+        return r[0] if r else None
+    finally:
+        case.close()
+
+
 def _next_queued(case_path: str) -> int | None:
     case = Case(case_path)
     try:
@@ -134,11 +158,21 @@ def _run_one(case_path: str, job_id: int) -> None:
     ing = None
     try:
         row = case.db.execute("SELECT params FROM jobs WHERE id=?", (job_id,)).fetchone()
-        if row is not None and '"retry"' in (row[0] or "") and (json.loads(row[0] or "{}") or {}).get("retry"):
+        params = (json.loads(row[0] or "{}") or {}) if row is not None else {}
+        if params.get("reparse") is not None:
+            from .reprocess import ReparseRunner  # re-run newer parsers on stored natives (analyser/ingest/reprocess.py)
+            ing = ReparseRunner(case, job_id)
+        elif params.get("reprocess") is not None:
+            from .reprocess import ReprocessIngestor  # re-process an evidence source from the case store
+            ing = ReprocessIngestor(case, job_id)
+        elif params.get("retry"):
             from .retry import RetryIngestor  # "Retry with new settings" (analyser/ingest/retry.py)
             ing = RetryIngestor(case, job_id)
         else:
-            ing = Ingestor(case, job_id)
+            from .image_ingest import ImageIngestor, is_image_evidence
+            ev_id = (json.loads(row[0] or "{}") or {}).get("evidence_id") if row is not None else None
+            ing = (ImageIngestor if ev_id is not None and is_image_evidence(case.db, int(ev_id)) else Ingestor)(
+                case, job_id)
         ing.run()
     finally:
         if ing is not None:
@@ -154,7 +188,7 @@ def _run_one(case_path: str, job_id: int) -> None:
 # implementation
 # ======================================================================
 class Ingestor:
-    def __init__(self, case: Case, job_id: int):
+    def __init__(self, case: Case, job_id: int, params: dict | None = None):
         self.case = case
         self.db = case.db
         self.cas = case.cas
@@ -162,7 +196,8 @@ class Ingestor:
         row = self.db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
         if row is None:
             raise ValueError(f"job {job_id} not found")
-        self.params = json.loads(row["params"] or "{}")
+        # params: override for passes run inside another job (analyser/ingest/reprocess.py ReparseRunner)
+        self.params = dict(params) if params is not None else json.loads(row["params"] or "{}")
         self.ev_id = int(self.params["evidence_id"])
         self.actor = self.params.get("actor")
         ev = self.db.execute("SELECT * FROM evidence WHERE id=?", (self.ev_id,)).fetchone()
@@ -208,6 +243,11 @@ class Ingestor:
         self.n_items = 0
         self.n_errors = 0
         self.bytes_real = 0
+        # "new items only" (options.mode='new_only'): content already in the case is not added again
+        self.new_only = self.opts.get("mode") == "new_only"
+        self.n_present = 0
+        self.present_bytes = 0
+        self._fp = None           # source fingerprint accumulated during the scan (reprocess.FolderFingerprint)
 
     # ------------------------------------------------------------ plumbing
     def commit(self, force: bool = False):
@@ -319,15 +359,15 @@ class Ingestor:
                              started_at=time.time(), message=None, finished_at=None)
         db.execute("UPDATE evidence SET status='running' WHERE id=?", (self.ev_id,))
         self.case.audit("ingest.start", actor=self.actor, target=f"ev{self.ev_id}",
-                        detail={"job_id": self.job_id, "source_root": self.source_root, "options": self.opts})
+                        detail={"job_id": self.job_id, "source_root": self.source_root,
+                                "options": {k: (len(v) if k == "bitlocker_keys" else v) for k, v in self.opts.items()}})
         db.commit()
         self.note(f"ev{self.ev_id} '{self.ev['label']}' from {self.source_root} "
                   f"(workers={self.opts['workers']}, store_natives={self.opts['store_natives']})")
         try:
-            if not os.path.isdir(fs_path(self.source_root)):
-                raise FileNotFoundError(f"Evidence folder not found: {self.source_root}")
+            self.check_source()
             os.makedirs(self.tmp_dir, exist_ok=True)
-            self.purge_previous()
+            self.prepare()
             self.set_phase("scan")
             self.scan()
             self.set_phase("process")
@@ -344,6 +384,19 @@ class Ingestor:
             self.phase_seconds[self.phase] = round(time.monotonic() - self._phase_t0, 2)
             result = {"evidence_id": self.ev_id, "items": self.n_items_total, "errors": self.n_errors,
                       "seconds": round(elapsed, 2), **stats}
+            if self.new_only:
+                n_ap, b_ap = db.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM evidence_already_present "
+                                        "WHERE evidence_id=?", (self.ev_id,)).fetchone()
+                result["mode"] = "new_only"
+                result["already_present"] = n_ap
+                result["already_present_bytes"] = b_ap
+                self.note(f"ev{self.ev_id} new items only: {n_ap} file(s) already present in the case were not "
+                          f"added again", echo=False)
+            try:
+                from .reprocess import note_ingest_parsers
+                note_ingest_parsers(self.case, self.ev_id)
+            except Exception:  # noqa: BLE001
+                pass
             self.case.audit("ingest.done", actor=self.actor, target=f"ev{self.ev_id}", detail=result)
             self.note(f"ev{self.ev_id} done: {self.n_items_total} items in {elapsed:.1f}s", echo=False)
             proc_s = self.phase_seconds.get("process") or 0
@@ -393,6 +446,7 @@ class Ingestor:
 
     def cleanup(self):
         self._shutdown_pool(kill=True)
+        os.environ.pop("ANALYSER_CUSTOM_ARTIFACTS", None)
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
         try:
             parent = os.path.dirname(self.tmp_dir)
@@ -400,6 +454,14 @@ class Ingestor:
                 os.rmdir(parent)
         except OSError:
             pass
+
+    def check_source(self):
+        if not os.path.isdir(fs_path(self.source_root)):
+            raise FileNotFoundError(f"Evidence folder not found: {self.source_root}")
+
+    def prepare(self):
+        """Before the scan (disk images override this to resume instead of purging)."""
+        self.purge_previous()
 
     def purge_previous(self):
         """A re-run of an interrupted job starts over: remove items from the earlier attempt."""
@@ -461,6 +523,11 @@ class Ingestor:
         root_fs = fs_path(self.source_root)
         ev = self.ev_id
         stack = [(root_fs, "", self.root_id)]
+        try:
+            from .reprocess import FolderFingerprint
+            self._fp = FolderFingerprint()
+        except Exception:  # noqa: BLE001
+            self._fp = None
         self.real_tasks: list[tuple[int, str, str, str]] = []  # (item_id, fs path, name, vpath)
         while stack:
             dpath, rel, pid = stack.pop()
@@ -501,6 +568,8 @@ class Ingestor:
                                                atime=st.st_atime, ctime=_birth(st))
                         self.real_tasks.append((iid, e.path, name, vpath))
                         self.bytes_real += st.st_size
+                        if self._fp is not None:
+                            self._fp.add(erel, st.st_size, st.st_mtime)
                     else:
                         self.insert_item(pid, vpath, name, category="Unknown", status="unsupported",
                                          detail="special file (device/pipe/socket)")
@@ -517,6 +586,16 @@ class Ingestor:
                 self.commit()
             stack.extend(reversed(subdirs))
         self.note(f"ev{self.ev_id} scan: {len(self.real_tasks)} files, {self.bytes_real} bytes", echo=False)
+        if self._fp is not None:
+            try:
+                from .reprocess import record_fingerprint
+                record_fingerprint(self.db, self.ev_id, self._fp.result())
+            except Exception as e:  # noqa: BLE001 - the fingerprint is a convenience, never fail the ingest
+                self.note(f"source fingerprint not recorded: {type(e).__name__}: {e}", "warn")
+        if self.new_only:
+            self.db.execute("DELETE FROM evidence_already_present WHERE evidence_id=?", (self.ev_id,))
+            self.note(f"ev{self.ev_id}: new items only - files whose content (SHA-256) is already in the case "
+                      "are recorded as 'already present' and not added again")
         self.progress(force=True, message=f"{len(self.real_tasks)} files found")
         self.commit(force=True)
 
@@ -533,7 +612,25 @@ class Ingestor:
         meta = {"vpath": vpath, "real": real, "top": top, "fam_ctx": fam_ctx, "tmp": tmp, "attempts": 0}
         return {"task": task, "meta": meta}
 
+    def _export_custom_bundle(self):
+        """Enabled custom artifact definitions run inside analyse() in the workers (analyser/extract/custom/hook.py):
+        export them and point ANALYSER_CUSTOM_ARTIFACTS at the bundle before the pool starts (spawned workers inherit
+        the environment). No enabled definitions -> the variable is removed (no stale bundle of another case)."""
+        env = "ANALYSER_CUSTOM_ARTIFACTS"
+        bundle = None
+        try:
+            from analyser.features.custom_artifacts import export_active_bundle
+            bundle = export_active_bundle(self.case.path)
+        except Exception as e:  # noqa: BLE001 - definitions are still applied by the finalise hook
+            self.note(f"custom artifact definitions not exported to the workers: {type(e).__name__}: {e}", "warn")
+        if bundle:
+            os.environ[env] = bundle
+        else:
+            os.environ.pop(env, None)
+        return bundle
+
     def process(self):
+        self._export_custom_bundle()
         for iid, p, name, vpath in self.real_tasks:
             self.pending.append(self._new_task(iid, name, vpath, 0, path=p, real=True))
         self.total = len(self.pending)
@@ -668,6 +765,11 @@ class Ingestor:
                 db.execute("INSERT OR REPLACE INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
                            (iid, task["name"], "", ""))
                 return
+            if self.new_only and not meta.get("existing") and not meta.get("listed"):
+                ex = self._already_present(res["sha256"])
+                if ex is not None:
+                    self._skip_present(job, res, ex)
+                    return
             ti = res.get("ti") or {}
             an = res.get("an") or {}
             kind = ti.get("container")
@@ -679,6 +781,9 @@ class Ingestor:
             status = res.get("container_status") or an_status or ("error" if res.get("error") else "ok")
             detail = (res.get("container_detail") if res.get("container_status") else
                       an.get("status_detail") if an_status else res.get("error"))
+            cx = meta.get("child_extra") or {}
+            if cx.get("status") and status == "ok":   # e.g. stored hash mismatch of a logical-image member
+                status, detail = cx["status"], cx.get("detail")
             if status == "error":
                 self.n_errors += 1
             if status != "ok":
@@ -713,7 +818,10 @@ class Ingestor:
             # ---- natives
             stored = 0
             sha = res["sha256"]
-            if meta["real"]:
+            if meta["real"] and task.get("locator") is not None:   # item inside a disk image
+                from .image_ingest import store_native
+                stored = store_native(self, task, res, sha, ext)
+            elif meta["real"]:
                 if self.opts["store_natives"]:
                     self.cas.put_file(task["path"], sha, ext)
                     stored = 1
@@ -731,6 +839,8 @@ class Ingestor:
                 thumb_sha = self.cas.put_bytes(an["thumb"], ext="jpg")
             text = an.get("text") or ""
             imeta = an.get("meta") or {}
+            if cx.get("meta"):
+                imeta = {**imeta, **cx["meta"]}
             pic_fp = imeta.pop("_picture_fp", None) if isinstance(imeta, dict) else None
             if pic_fp:      # perceptual fingerprint computed by the worker (analyser/features/pictures.py)
                 try:
@@ -761,6 +871,42 @@ class Ingestor:
         finally:
             task["data"] = None
             self._uncommitted += 1
+
+    # ------------------------------------------------------- new items only
+    def _already_present(self, sha: str) -> int | None:
+        """id of an item of ANOTHER evidence with this content, or None."""
+        r = self.db.execute("SELECT id FROM items WHERE sha256=? AND evidence_id<>? AND is_dir=0 ORDER BY id LIMIT 1",
+                            (sha, self.ev_id)).fetchone()
+        return r[0] if r else None
+
+    def _skip_present(self, job: dict, res: dict, existing_id: int):
+        """Record the object as 'already present' (not an item) and drop its placeholder row."""
+        task, meta = job["task"], job["meta"]
+        iid = task["item_id"]
+        db = self.db
+        size = res.get("size") or 0
+        db.execute("INSERT OR REPLACE INTO evidence_already_present(evidence_id, vpath, name, size, sha256, "
+                   "archive_depth, existing_item_id, recorded_at) VALUES (?,?,?,?,?,?,?,?)",
+                   (self.ev_id, meta["vpath"], task["name"], size, res["sha256"], task["depth"], existing_id,
+                    time.time()))
+        for sql in ("DELETE FROM fts_items WHERE rowid=?", "DELETE FROM items WHERE id=?"):
+            db.execute(sql, (iid,))
+        try:
+            db.execute("DELETE FROM fs_meta WHERE item_id=?", (iid,))
+        except Exception:  # noqa: BLE001 - table exists only with disk-image support
+            pass
+        self.n_items -= 1
+        self.n_present += 1
+        self.present_bytes += size
+        self.bytes_done += size
+        if meta["real"]:
+            self.bytes_real_done += size
+        if meta.get("tmp"):
+            _rm(meta["tmp"])
+        for ch in res.get("children") or []:
+            if ch.get("tmp"):
+                _rm(ch["tmp"])
+        res.pop("native", None)
 
     def _write_email(self, iid, em, children):
         if not em:
@@ -845,6 +991,17 @@ class Ingestor:
                                                      depth=depth, category="Folder", family_id=child_ctx, ext="")
                         used.add(acc)
                     parent_id = dirs[acc]
+            if ch.get("is_dir"):   # explicit folder of a logical image (AD1/L01): times, attributes, empty folders
+                if member not in dirs and member not in used:
+                    dirs[member] = self.insert_item(parent_id, base + member, member.rsplit("/", 1)[-1], is_dir=1,
+                                                    is_container=1, depth=depth, category="Folder",
+                                                    family_id=child_ctx, ext="", ctime=ch.get("ctime"),
+                                                    mtime=ch.get("mtime"), atime=ch.get("atime"))
+                    used.add(member)
+                    if ch.get("meta"):
+                        self.db.execute("UPDATE items SET meta=? WHERE id=?",
+                                        (json.dumps(ch["meta"], default=str, ensure_ascii=False), dirs[member]))
+                continue
             m = member
             n = 2
             while m in used or m in dirs:
@@ -860,12 +1017,16 @@ class Ingestor:
                 cat = "Encrypted" if ch["status"] == "encrypted" else (ti.get("category") or "Unknown")
                 kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),
                                        category=cat, mime=ti.get("mime"), status=ch["status"],
-                                       detail=(ch.get("detail") or "")[:1000], family_id=child_ctx)
+                                       detail=(ch.get("detail") or "")[:1000], family_id=child_ctx,
+                                       ctime=ch.get("ctime"), atime=ch.get("atime"))
                 self.db.execute("INSERT INTO fts_items(rowid, name, content, meta) VALUES (?,?,?,?)",
                                 (kid, name, "", ""))
+                if ch.get("meta"):   # member metadata recorded by the container (logical images)
+                    self.db.execute("UPDATE items SET meta=? WHERE id=?",
+                                    (json.dumps(ch["meta"], default=str, ensure_ascii=False), kid))
                 continue
             kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),
-                                   family_id=child_ctx)
+                                   family_id=child_ctx, ctime=ch.get("ctime"), atime=ch.get("atime"))
             data, tmp = ch.get("data"), ch.get("tmp")
             if data is not None and self.pending_inline + len(data) > PARENT_SPILL_AT:
                 fd, tmp = tempfile.mkstemp(prefix="p-", suffix=".bin", dir=self.tmp_dir)
@@ -876,6 +1037,9 @@ class Ingestor:
                 self.pending_inline += len(data)
             job = self._new_task(kid, name, vpath, depth, path=tmp, data=data, top_id=meta["top"],
                                  fam_ctx=child_ctx, tmp=tmp)
+            if ch.get("meta") or ch.get("content_status"):   # logical images: member metadata, stored-hash check
+                job["meta"]["child_extra"] = {"meta": ch.get("meta"), "status": ch.get("content_status"),
+                                              "detail": ch.get("content_detail")}
             new_jobs.append(job)
         # depth-first: children go to the front so memory and temp space stay bounded
         self.pending.extendleft(reversed(new_jobs))

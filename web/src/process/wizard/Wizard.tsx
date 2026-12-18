@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, Play, TriangleAlert } from 'lucide-react';
 import { useDesktop } from '../../lib/desktop';
 import { fmtBytes, fmtNum } from '../../lib/format';
 import { Button } from '../../ui';
-import { papi, type ScanResult } from '../api';
+import { papi, type DupCheck, type ScanResult } from '../api';
 import { DEFAULT_OPTIONS, PRESETS, lastProfileId, loadProfiles, parsePasswords, toIngestOptions, type ProcOptions } from '../options';
 import { enqueue, getQueue, newKey, setQueue, type QueueItem } from '../queue';
 import { rememberRecent } from '../recent';
@@ -16,6 +16,7 @@ import SourcesStep from './SourcesStep';
 import OptionsStep from './OptionsStep';
 import ReviewStep from './ReviewStep';
 import WizardSteps from './WizardSteps';
+import { imageIngestOptions, type ImageDraft } from '../../features/images';
 
 export interface SourceDraft {
   key: string;
@@ -26,6 +27,16 @@ export interface SourceDraft {
   scan: ScanResult | null;
   scanning: boolean;
   scanError: string | null;
+  /** 'image' = forensic disk image (probe instead of folder pre-scan); absent = folder */
+  kind?: 'folder' | 'image';
+  image?: ImageDraft;
+  /** duplicate-source check against the evidence already in the case (add-evidence mode) */
+  dup?: DupCheck | null;
+  dupChecking?: boolean;
+  /** the duplicate dialog is waiting for an answer */
+  dupAsk?: boolean;
+  /** 'new_only' = add only files whose content is not yet in the case */
+  mode?: 'all' | 'new_only';
 }
 
 export interface KwDraft { key: string; name: string; terms: string }
@@ -42,7 +53,7 @@ export interface WizardState {
 type StepId = 'case' | 'sources' | 'options' | 'review';
 const STEP_META: Record<StepId, { title: string; hint: string; lead: string }> = {
   case: { title: 'Case details', hint: 'Name, reference, location', lead: 'These details are stored in the case and printed on processing and examination reports.' },
-  sources: { title: 'Evidence sources', hint: 'Folders to process', lead: 'Add each pre-extracted logical folder (one per device or custodian). Each is pre-scanned so you can see what will be processed; processing runs them one after another.' },
+  sources: { title: 'Evidence sources', hint: 'Folders or disk images', lead: 'Add each pre-extracted logical folder or forensic disk image (one per device or custodian). Folders are pre-scanned and images are read (partitions, encryption) so you can see what will be processed; processing runs them one after another.' },
   options: { title: 'Processing options', hint: 'Containers, OCR, keywords', lead: 'Choose what processing extracts. Options apply to every evidence source added in this run.' },
   review: { title: 'Review & start', hint: 'Check and start', lead: 'Processing runs in the background — you can close this window; it continues and the dashboard picks it up again when you reopen the case.' },
 };
@@ -100,8 +111,9 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
   const step = steps[idx];
   const sourceProblems = useMemo(() => {
     const p: string[] = [];
-    if (!st.sources.length) p.push('Add at least one evidence folder.');
-    if (st.sources.some((s) => s.scanning)) p.push('Waiting for the pre-scan to finish…');
+    if (!st.sources.length) p.push('Add at least one evidence folder or disk image.');
+    if (st.sources.some((s) => s.scanning)) p.push(st.sources.some((s) => s.scanning && s.kind === 'image') ? 'Waiting for the disk image to be read…' : 'Waiting for the pre-scan to finish…');
+    if (st.sources.some((s) => s.dupAsk)) p.push('Decide how to add the source that is already in this case.');
     const bad = st.sources.filter((s) => s.scanError);
     if (bad.length) p.push(`${bad.length} source${bad.length > 1 ? 's' : ''} cannot be read — fix or remove ${bad.length > 1 ? 'them' : 'it'}.`);
     return p;
@@ -155,8 +167,13 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
       const pw = parsePasswords(st.passwords);
       const items: QueueItem[] = st.sources.map((s) => ({
         key: newKey(), path: s.path, label: s.label.trim(), custodian: s.custodian.trim(), notes: s.notes.trim(),
-        options: toIngestOptions(st.options, pw, s.notes), profile: st.profileId, added_at: new Date().toISOString(),
-        scan: s.scan ? { files: s.scan.files, folders: s.scan.folders, bytes: s.scan.bytes, partial: s.scan.partial, containers: s.scan.containers.total } : null,
+        options: {
+          ...(s.kind === 'image' && s.image ? { ...toIngestOptions(st.options, pw, s.notes), ...imageIngestOptions(s.image) } : toIngestOptions(st.options, pw, s.notes)),
+          ...(s.mode === 'new_only' ? { mode: 'new_only' } : {}),
+        },
+        ...(s.kind === 'image' ? { kind: 'image' as const } : {}),
+        profile: st.profileId, added_at: new Date().toISOString(),
+        scan: s.kind === 'image' && s.image?.probe ? { files: 0, folders: 0, bytes: s.image.probe.size, partial: true, containers: 0 } : s.scan ? { files: s.scan.files, folders: s.scan.folders, bytes: s.scan.bytes, partial: s.scan.partial, containers: s.scan.containers.total } : null,
       }));
       // a new run starts when nothing from the previous one is still running or waiting
       const prev = getQueue(casePath);
@@ -182,10 +199,10 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
   };
 
   const err = canNext(step);
-  const totals = st.sources.reduce((a, s) => ({ files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || 0) }), { files: 0, bytes: 0 });
+  const totals = st.sources.reduce((a, s) => ({ files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || 0) }), { files: 0, bytes: 0 });
   const stepSummary = (s: StepId): string => {
     if (s === 'case') return st.form.name.trim() || STEP_META.case.hint;
-    if (s === 'sources') return st.sources.length ? `${st.sources.length} source${st.sources.length > 1 ? 's' : ''} · ${fmtNum(totals.files)} files · ${fmtBytes(totals.bytes)}` : STEP_META.sources.hint;
+    if (s === 'sources') return st.sources.length ? `${st.sources.length} source${st.sources.length > 1 ? 's' : ''} · ${st.sources.every((x) => x.kind === 'image') ? '' : `${fmtNum(totals.files)} files · `}${fmtBytes(totals.bytes)}` : STEP_META.sources.hint;
     if (s === 'options') {
       const p = [...PRESETS, ...loadProfiles()].find((x) => x.id === st.profileId);
       const kw = st.keywordLists.filter((l) => l.name.trim() && l.terms.trim()).length;
@@ -213,7 +230,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
 
       <div className="pp-wiz__body">
         {step === 'case' && <CaseStep form={st.form} setForm={(f) => update('form', f)} onLocationChecked={setLocationOk} />}
-        {step === 'sources' && <SourcesStep sources={st.sources} setSources={(f) => update('sources', f)}
+        {step === 'sources' && <SourcesStep cid={cid} sources={st.sources} setSources={(f) => update('sources', f)}
           existing={caseStatus.data?.evidence || []} problems={sourceProblems} />}
         {step === 'options' && <OptionsStep st={st} update={update} existingLists={existingLists.data || []} />}
         {step === 'review' && <ReviewStep mode={mode} st={st} caseName={caseStatus.data?.case.name}

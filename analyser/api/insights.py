@@ -69,6 +69,16 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
 
     _hash_insights(con, add, files)          # most significant first (stable sort keeps the order within a level)
     _automation_insights(con, add)
+    try:   # case integrity flags: broken audit hash chain, CAS / manifest mismatch (analyser/features/court.py)
+        from analyser.features.court import court_insights
+        court_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
+    try:   # disk images: verification mismatch / not re-verified (analyser/features/images.py)
+        from analyser.features.images import image_insights
+        image_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
 
     st = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM items WHERE is_dir=0 GROUP BY status")}
     if st.get("encrypted"):

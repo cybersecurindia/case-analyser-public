@@ -7,6 +7,10 @@ Query language (docs/API.md):
   size>10mb size<1k after: before: dup:no|yes lang: in:archive has:text has:attachment
   has:ocr (OCR'd) is:scanned is:needs_ocr (scanned, no OCR engine)
   hash:known_bad|known_good|alert|custom|any|none (hash-set hits, docs/FEATURES_B1.md §3).
+  is:deleted (file-system deleted, recovered from an image) is:listed (listed only, content not processed).
+  Fuzzy (analyser/features/fuzzy.py): term~ term~1 term~2 (edit distance), ~~term / sounds:term (phonetic +
+  Devanagari transliteration); inside "phrases" and NEAR() per word; request `fuzzy: true` expands every plain
+  word of >= 4 letters; `exclude_alts` drops alternatives. Expansions are reported in the response.
   A shortcut preceded by '-' or NOT excludes instead of filters (-ext:pdf, NOT hash:known_good).
 Every user token is quoted before reaching FTS5, so punctuation (emails, hyphens, dots,
 URLs) can never produce a syntax error; FTS operators are only recognised in upper case.
@@ -75,6 +79,7 @@ class ParsedQuery:
     size_ops: list = field(default_factory=list)   # [(op, bytes)]
     neg_shortcuts: dict = field(default_factory=dict)  # excluded shortcuts (-ext:pdf / NOT hash:known_good)
     neg_size_ops: list = field(default_factory=list)
+    expansions: dict = field(default_factory=dict)  # fuzzy: user term -> [Alt] (all found, incl. excluded)
 
     @property
     def match(self) -> str:
@@ -151,7 +156,7 @@ def _lex(q: str) -> list[tuple]:
             continue
         if ":" in w:
             k, v = w.split(":", 1)
-            if k and v and (k.lower() in SHORTCUTS or k.lower() in COLUMN_SCOPES):
+            if k and v and (k.lower() in SHORTCUTS or k.lower() in COLUMN_SCOPES or k.lower() == "sounds"):
                 prefix = v.endswith("*")
                 toks.append(("kv", k, v, False, prefix))
                 continue
@@ -167,34 +172,165 @@ def _phrase(text: str, prefix: bool = False, scope: str | None = None) -> str | 
     return f"{scope} : {s}" if scope else s
 
 
-def _near(inner: str, terms: list) -> str | None:
+# --------------------------------------------------------------------- fuzzy
+_FZ_EDIT = re.compile(r"^(.+?)~([0-2])?$")
+_WORDISH = re.compile(r"^\w+$", re.U)
+MAX_COMBOS = 64
+
+
+class FuzzyContext:
+    """Expansion state for one query: case connection, global toggle, excluded alternatives, results."""
+
+    def __init__(self, con=None, global_fuzzy: bool = False, exclude=None):
+        self.con = con
+        self.global_fuzzy = bool(global_fuzzy)
+        ex = exclude or []
+        if isinstance(ex, dict):
+            ex = [a for v in ex.values() for a in (v or [])]
+        self.exclude = {str(x).lower() for x in ex if isinstance(x, str)}
+        self.used = False
+        self.error: str | None = None
+        self._ex = None
+        self._loaded = False
+
+    @property
+    def expander(self):
+        if not self._loaded:
+            self._loaded = True
+            if self.con is not None:
+                try:
+                    from analyser.features.fuzzy import get_expander
+                    self._ex = get_expander(self.con)
+                except Exception as e:  # noqa: BLE001 - fuzzy must never break a search
+                    self.error = f"{type(e).__name__}: {e}"
+        return self._ex
+
+
+def _fz_spec(raw: str, fz: "FuzzyContext | None", scoped_global: bool = True):
+    """word -> (base, mode, distance, explicit) or (base, None, None, False) for a plain word."""
+    w = raw.strip()
+    if w.startswith("~~") and len(w) > 2:
+        return w[2:], "sounds", None, True
+    m = _FZ_EDIT.match(w)
+    if m and not m.group(1).endswith(("~", "*")):
+        return m.group(1), "edit", (int(m.group(2)) if m.group(2) else None), True
+    if fz is not None and fz.global_fuzzy and scoped_global and len(w) >= 4 and _WORDISH.match(w) and not w.isdigit():
+        return w, "both", None, False
+    return w, None, None, False
+
+
+def _fz_alts(base: str, mode, dist, label: str, fz: "FuzzyContext | None", pq: "ParsedQuery") -> list[str]:
+    """[base, alternatives…] (excluded ones removed); records the expansion for the response."""
+    if mode is None or fz is None:
+        return [base]
+    fz.used = True
+    ex = fz.expander
+    if ex is None or not _WORDISH.match(base):
+        return [base]
+    from analyser.features.fuzzy import fold
+    try:
+        alts = ex.expand(fz.con, base, mode, dist)
+    except sqlite3.Error as e:
+        fz.error = str(e)
+        return [base]
+    pq.expansions[label] = alts
+    return [fold(base)] + [a.term for a in alts if a.term.lower() not in fz.exclude]
+
+
+def _fz_group(strings: list[str], scope: str | None = None) -> str | None:
+    atoms = [a for a in (_phrase(x) for x in dict.fromkeys(strings)) if a]
+    if not atoms:
+        return None
+    body = atoms[0] if len(atoms) == 1 else "(" + " OR ".join(atoms) + ")"
+    return f"{scope} : {body}" if scope else body
+
+
+def _combos(lists: list[list[str]]) -> list[tuple]:
+    """Cartesian product of per-word alternatives, trimming the longest lists' tails to stay <= MAX_COMBOS."""
+    lists = [list(x) for x in lists]
+
+    def size():
+        n = 1
+        for x in lists:
+            n *= len(x)
+        return n
+    while size() > MAX_COMBOS:
+        big = max(range(len(lists)), key=lambda i: len(lists[i]))
+        lists[big].pop()
+    out: list[tuple] = [()]
+    for x in lists:
+        out = [c + (y,) for c in out for y in x]
+    return out
+
+
+def _fz_phrase(text: str, prefix: bool, scope: str | None, fz, pq, force_mode=None, record=True) -> str | None:
+    """A phrase whose words carry fuzzy markers -> OR of phrases (one per combination of alternatives)."""
+    words = text.split()
+    specs = []
+    for w in words:
+        base, mode, dist, _ = _fz_spec(w, None)
+        if force_mode and mode is None:
+            mode = force_mode
+        specs.append((w, base, mode, dist))
+    if not any(s[2] for s in specs):
+        return _phrase(text, prefix, scope)
+    lists = []
+    for w, base, mode, dist in specs:
+        if mode and len(base) <= 3 and force_mode and not w.startswith("~~"):
+            mode = None      # sounds:"…" never expands very short words
+        lists.append(_fz_alts(base, mode, dist, w if not force_mode else f"sounds:{base}", fz, pq) if mode else [base])
+        if record:
+            pq.terms.extend((x, False) for x in lists[-1])
+    if all(len(x) == 1 for x in lists):
+        return _phrase(" ".join(x[0] for x in lists), prefix, scope)
+    atoms = [a for a in (_phrase(" ".join(c), prefix) for c in _combos(lists)) if a]
+    if not atoms:
+        return None
+    body = atoms[0] if len(atoms) == 1 else "(" + " OR ".join(atoms) + ")"
+    return f"{scope} : {body}" if scope else body
+
+
+def _near(inner: str, terms: list, fz: "FuzzyContext | None" = None, pq: "ParsedQuery | None" = None) -> str | None:
     dist = None
     m = re.search(r",\s*(\d+)\s*$", inner)
     if m:
         dist = int(m.group(1))
         inner = inner[: m.start()]
-    parts = []
+    parts: list[list[str]] = []      # per NEAR operand: alternative phrase atoms
+    pq = pq if pq is not None else ParsedQuery()
     for t in _lex(inner):
+        alts = None
         if t[0] == "phrase":
             p = _phrase(t[1], t[2])
             raw, pre = t[1], t[2]
         elif t[0] == "word":
             pre = t[1].endswith("*")
             raw = t[1].rstrip("*")
+            base, mode, d, _ = _fz_spec(raw, fz) if not pre else (raw, None, None, False)
+            if mode or base != raw:
+                alts = [a for a in (_phrase(x) for x in _fz_alts(base, mode, d, raw, fz, pq)) if a]
+                terms.extend((x.strip('"'), False) for x in alts[1:])
+                raw = base
             p = _phrase(raw, pre)
         elif t[0] == "kv":
             raw, pre = f"{t[1]}:{t[2]}", False
+            if t[1].lower() == "sounds":
+                raw = t[2]
+                alts = [a for a in (_phrase(x) for x in _fz_alts(raw, "sounds", None, f"sounds:{raw}", fz, pq)) if a]
+                terms.extend((x.strip('"'), False) for x in alts[1:])
             p = _phrase(raw)
         else:
             continue
         if p:
-            parts.append(p)
+            parts.append(alts or [p])
             terms.append((raw.strip().strip("*"), pre))
     if not parts:
         return None
     if len(parts) == 1:
-        return parts[0]
-    return f"NEAR({' '.join(parts)}{', ' + str(dist) if dist is not None else ''})"
+        return parts[0][0] if len(parts[0]) == 1 else "(" + " OR ".join(parts[0]) + ")"
+    tail = f", {dist}" if dist is not None else ""
+    nears = [f"NEAR({' '.join(c)}{tail})" for c in _combos(parts)]
+    return nears[0] if len(nears) == 1 else "(" + " OR ".join(nears) + ")"
 
 
 def _cleanup(out: list[str]) -> list[str]:
@@ -232,6 +368,29 @@ def _cleanup(out: list[str]) -> list[str]:
     return res
 
 
+_SCOPED_GROUP = re.compile(r"^\w+ : \(")
+
+
+def _explicit_and(out: list[str]) -> list[str]:
+    """FTS5 has no implicit AND next to a parenthesised group: 'a (b OR c)' is a syntax error -> 'a AND (b OR c)'."""
+    ops = ("AND", "OR", "NOT")
+
+    def opening(x):
+        return x == "(" or x.endswith(": (") or x.startswith("(") or bool(_SCOPED_GROUP.match(x))
+
+    def closing(x):
+        return x == ")" or (x.endswith(")") and not x.startswith("NEAR(")) or bool(_SCOPED_GROUP.match(x))
+
+    res: list[str] = []
+    for t in out:
+        prev = res[-1] if res else None
+        if prev is not None and prev not in ops and t not in ops and t != ")" and not (prev == "(" or prev.endswith(": (")) \
+                and (closing(prev) or opening(t)):
+            res.append("AND")
+        res.append(t)
+    return res
+
+
 _INFIX_NEAR = re.compile(r'("[^"]+"\*?|[^\s()"]+)\s+NEAR(?:/(\d+))?\s+("[^"]+"\*?|[^\s()"]+)')
 
 
@@ -248,7 +407,8 @@ def _infix_near(q: str) -> str:
     return q
 
 
-def parse_query(q: str) -> ParsedQuery:
+def parse_query(q: str, fz: FuzzyContext | None = None) -> ParsedQuery:
+    """Without `fz` (no case connection) fuzzy markers are stripped and the terms searched literally."""
     pq = ParsedQuery()
     q = (q or "").strip()
     if not q:
@@ -308,21 +468,42 @@ def parse_query(q: str) -> ParsedQuery:
         if kind == "kv":
             key, val, quoted, prefix = t[1].lower(), t[2], t[3], t[4]
             scope = COLUMN_SCOPES.get(key)   # unknown field (e.g. subject:"...") -> search the phrase everywhere
-            atom = _phrase(val, prefix, scope)
-            if atom:
-                pq.terms.append((val.strip("*"), prefix)) if not negate_next else None
+            if key == "sounds":
+                atom = _fz_phrase(val, False, None, fz, pq, force_mode="sounds", record=not negate_next)
+            elif not quoted and not prefix and (_fz_spec(val, fz, scope is not None)[1]):
+                base, mode, dist, _ = _fz_spec(val, fz)
+                alts = _fz_alts(base, mode, dist, f"{t[1]}:{val}", fz, pq)
+                atom = _fz_group(alts, scope)
+                if atom and not negate_next:
+                    pq.terms.extend((x, False) for x in alts)
+            elif quoted and "~" in val:
+                atom = _fz_phrase(val, prefix, scope, fz, pq, record=not negate_next)
+            else:
+                atom = _phrase(val, prefix, scope)
+                if atom:
+                    pq.terms.append((val.strip("*"), prefix)) if not negate_next else None
         elif kind == "phrase":
-            atom = _phrase(t[1], t[2])
-            if atom and not negate_next:
-                pq.terms.append((t[1].strip(), t[2]))
+            if "~" in t[1]:
+                atom = _fz_phrase(t[1], t[2], None, fz, pq, record=not negate_next)
+            else:
+                atom = _phrase(t[1], t[2])
+                if atom and not negate_next:
+                    pq.terms.append((t[1].strip(), t[2]))
         elif kind == "word":
             w = t[1]
             prefix = w.endswith("*") and len(w.strip("*")) > 0
-            atom = _phrase(w, prefix)
-            if atom and not negate_next:
-                pq.terms.append((w.strip("*"), prefix))
+            base, mode, dist, _ = _fz_spec(w, fz) if not prefix else (w, None, None, False)
+            if mode or base != w:
+                alts = _fz_alts(base, mode, dist, w, fz, pq)
+                atom = _fz_group(alts)
+                if atom and not negate_next:
+                    pq.terms.extend((x, False) for x in alts)
+            else:
+                atom = _phrase(w, prefix)
+                if atom and not negate_next:
+                    pq.terms.append((w.strip("*"), prefix))
         elif kind == "near":
-            atom = _near(t[1], pq.terms if not negate_next else [])
+            atom = _near(t[1], pq.terms if not negate_next else [], fz, pq)
         if atom is None:
             negate_next = False
             continue
@@ -360,7 +541,7 @@ def parse_query(q: str) -> ParsedQuery:
             i += 1
         out = fixed
 
-    out = _cleanup(out)
+    out = _explicit_and(_cleanup(out))
     pq.fts = " ".join(out)
     if negatives:
         pq.negative = " OR ".join(negatives) if len(negatives) > 1 else negatives[0]
@@ -457,6 +638,10 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
         p.append(1 if f["ext_mismatch"] else 0)
     if f.get("hide_duplicates"):
         w.append("i.is_duplicate = 0")
+    if f.get("deleted") is not None:
+        w.append(_DELETED_SQL(con) if f["deleted"] else f"NOT ({_DELETED_SQL(con)})")
+    if f.get("listed_only") is not None:
+        w.append(_LISTED_SQL if f["listed_only"] else f"NOT {_LISTED_SQL}")
     hcats = str_list(f.get("hash_category"))
     if hcats:
         w.append(f"i.id IN (SELECT item_id FROM hash_hits WHERE category IN ({qmarks(len(hcats))}))")
@@ -485,6 +670,21 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if pq is not None:
         _shortcut_where(con, pq, w, p)
     return w, p, kw_ids
+
+
+_LISTED_SQL = "COALESCE(json_extract(i.meta, '$.processing') = 'listed_only', 0)"
+
+
+def has_fs_meta(con) -> bool:
+    try:
+        return bool(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fs_meta'").fetchone())
+    except sqlite3.Error:
+        return False
+
+
+def _DELETED_SQL(con) -> str:   # noqa: N802
+    """items flagged deleted by image ingest (fs_meta, analyser/core/schema_image.sql); none if no such table."""
+    return "i.id IN (SELECT item_id FROM fs_meta WHERE deleted = 1)" if has_fs_meta(con) else "0"
 
 
 # ------------------------------------------------------- e-mail address filters
@@ -687,6 +887,10 @@ def _shortcut_clauses(con, sc: dict, size_ops: list, w: list, p: list):
                 w.append("(json_extract(i.meta, '$.scanned_pages') > 0 OR json_extract(i.meta, '$.no_text_layer'))")
             elif v in ("needs_ocr", "no_ocr", "ocr_unavailable"):
                 w.append("json_extract(i.meta, '$.ocr_unavailable')")
+            elif v in ("deleted", "recovered") and key == "is":
+                w.append(_DELETED_SQL(con))
+            elif v in ("listed", "listed_only") and key == "is":
+                w.append(_LISTED_SQL)
             elif v in ("encrypted", "corrupt", "limit", "unsupported", "error"):
                 w.append("i.status = ?")
                 p.append(v)
@@ -761,6 +965,17 @@ def _facets(con: sqlite3.Connection) -> dict:
         hc = []
     if hc:
         fac["hash_category"] = hc
+    if has_fs_meta(con):    # only when the case has deleted (recovered) items in this result
+        n = con.execute("SELECT COUNT(*) FROM temp._m m WHERE m.id IN (SELECT item_id FROM fs_meta WHERE deleted = 1)"
+                        ).fetchone()[0]
+        if n:
+            fac["deleted"] = [{"value": "deleted", "label": "Deleted", "count": n}]
+    listed = con.execute("SELECT COUNT(*) FROM temp._m m JOIN items i ON i.id = m.id WHERE "
+                         + _LISTED_SQL).fetchone()[0]
+    if listed:
+        total = con.execute("SELECT COUNT(*) FROM temp._m").fetchone()[0]
+        fac["processing"] = [{"value": "listed_only", "label": "Listed only", "count": listed},
+                             {"value": "processed", "label": "Processed", "count": total - listed}]
     return fac
 
 
@@ -872,7 +1087,7 @@ def _cache_key(con, req: dict) -> tuple | None:
         return None
     if not db_file:
         return None
-    k = {key: req.get(key) for key in ("q", "filters", "include_dirs", "facet_limit")}
+    k = {key: req.get(key) for key in ("q", "filters", "include_dirs", "facet_limit", "fuzzy", "exclude_alts")}
     return db_file, _db_version(db_file), json.dumps(k, sort_keys=True, default=str)
 
 
@@ -887,9 +1102,14 @@ def matching_ids(con: sqlite3.Connection, req: dict, limit: int | None = None) -
     return ids
 
 
-def _materialise(con: sqlite3.Connection, req: dict, table: str = "_m") -> tuple[ParsedQuery, list[int]]:
+def fuzzy_context(con, req: dict) -> FuzzyContext:
+    return FuzzyContext(con, bool(req.get("fuzzy")), req.get("exclude_alts"))
+
+
+def _materialise(con: sqlite3.Connection, req: dict, table: str = "_m",
+                 fz: FuzzyContext | None = None) -> tuple[ParsedQuery, list[int]]:
     q = (req.get("q") or "").strip()
-    pq = parse_query(q)
+    pq = parse_query(q, fz if fz is not None else fuzzy_context(con, req))
     filters = req.get("filters") or {}
     w, p, kw_ids = build_where(con, filters, pq, bool(req.get("include_dirs")))
     if kw_ids:
@@ -929,12 +1149,15 @@ def run_search(con: sqlite3.Connection, req: dict) -> dict:
     page = max(1, int(req.get("page") or 1))
     page_size = min(MAX_PAGE_SIZE, max(1, int(req.get("page_size") or 100)))
     base = {"total": 0, "took_ms": 0, "page": page, "page_size": page_size, "items": []}
+    fz = fuzzy_context(con, req)
     try:
-        pq, kw_ids = _materialise(con, req)
+        pq, kw_ids = _materialise(con, req, fz=fz)
     except QueryError as e:
         base["query_error"] = str(e)
         base["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         return base
+    if fz.used:
+        base.update(fuzzy_response(con, pq, fz))
     try:
         total = con.execute("SELECT COUNT(*) FROM temp._m").fetchone()[0]
         sort = req.get("sort") or {}
@@ -1003,6 +1226,23 @@ def run_search(con: sqlite3.Connection, req: dict) -> dict:
         con.execute("DROP TABLE IF EXISTS temp._mf")
     res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return res
+
+
+def fuzzy_response(con, pq: ParsedQuery, fz: FuzzyContext) -> dict:
+    """expansions {user term: [alternative…]} (every alternative found, excluded ones included so they can be
+    re-ticked), expansion_info with the reason / distance / document frequency, and the index state."""
+    out: dict = {"expansions": {}, "expansion_info": {}}
+    for label, alts in pq.expansions.items():
+        out["expansions"][label] = [a.term for a in alts]
+        out["expansion_info"][label] = [dict(a.as_dict(), excluded=a.term.lower() in fz.exclude) for a in alts]
+    try:
+        from analyser.features.fuzzy import status
+        out["fuzzy_index"] = status(con)
+    except Exception:  # noqa: BLE001
+        out["fuzzy_index"] = {"built": False}
+    if fz.error:
+        out["fuzzy_index"]["error"] = fz.error
+    return out
 
 
 # ------------------------------------------------------------- highlighting

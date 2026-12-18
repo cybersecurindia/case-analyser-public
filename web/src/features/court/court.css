@@ -1,0 +1,52 @@
+/* Court readiness page (features/court) */
+.ct-page { display: flex; flex-direction: column; gap: var(--sp-5); }
+.ct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: var(--grid-gap, var(--sp-5)); align-items: start; }
+.ct-actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin: var(--sp-2) 0 var(--sp-3); }
+.ct-checks { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ct-check { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-inner); background: var(--fill); }
+.ct-check__icon { display: inline-flex; color: var(--ink-3); }
+.ct-check.is-ok .ct-check__icon { color: var(--lime-text); }
+.ct-check.is-warn .ct-check__icon { color: var(--orange-text); }
+.ct-check.is-fail { background: var(--red-soft); }
+.ct-check.is-fail .ct-check__icon { color: var(--red-text); }
+.ct-check__txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ct-check__title { font-weight: 600; }
+.ct-kv { display: grid; grid-template-columns: 130px 1fr; gap: var(--sp-1) var(--sp-3); margin: var(--sp-3) 0; font-size: var(--fs-small); }
+.ct-kv > div:nth-child(odd) { color: var(--ink-3); }
+.ct-mono { font-family: var(--font-mono); font-size: 12px; }
+.ct-break { overflow-wrap: anywhere; word-break: break-all; }
+.ct-ok { color: var(--lime-text); }
+.ct-bad { color: var(--red-text); }
+.ct-error { display: flex; gap: var(--sp-2); align-items: center; color: var(--red-text); }
+.ct-note { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-3); border-radius: var(--r-inner); background: var(--orange-soft); color: var(--ink); margin-bottom: var(--sp-2); }
+.ct-note svg { flex: none; margin-top: 2px; color: var(--orange-text); }
+.ct-anchor summary { cursor: pointer; color: var(--ink-2); }
+.ct-in-sm { width: 80px; }
+.ct-in-hash { flex: 1; min-width: 260px; }
+.ct-files { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ct-group { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ct-file { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-inner); }
+.ct-file__fmt { flex: none; min-width: 44px; text-align: center; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: var(--r-xs); background: var(--fill-2); }
+.ct-file__fmt.is-pdf { background: var(--red-soft); color: var(--red-text); }
+.ct-file__fmt.is-docx { background: var(--cyan-soft); color: var(--cyan-text); }
+.ct-file__fmt.is-csv, .ct-file__fmt.is-json { background: var(--lime-soft); color: var(--lime-text); }
+.ct-file__txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ct-file__acts { display: flex; gap: var(--sp-1); }
+.ct-suites { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.ct-run { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) 0; border-top: 1px dashed var(--line); }
+.ct-run__head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.ct-failed { margin: 0; padding-left: var(--sp-5); color: var(--red-text); }
+.ct-docs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ct-doc { white-space: pre-wrap; font-family: var(--font-mono); font-size: 12px; max-height: 65vh; overflow: auto; margin: 0; }
+.ct-banner { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-inner);
+  background: var(--red-soft); color: var(--red-ink, var(--ink)); border: 1px solid var(--red); }
+.ct-banner svg { flex: none; color: var(--red-text); margin-top: 1px; }
+.ct-banner__txt { flex: 1; font-size: var(--fs-small); }
+.ct-banner__btn { flex: none; border: 1px solid var(--red); background: transparent; color: var(--red-text); border-radius: var(--r-pill); padding: 2px 12px; cursor: pointer; font: inherit; font-size: var(--fs-small); }
+.ex-main > .ct-banner { margin: var(--sp-3) var(--sp-4) 0; }
+.ct-md { max-height: 65vh; overflow: auto; font-size: var(--fs-small); line-height: 1.55; padding-right: var(--sp-2); }
+.ct-md h2 { font-size: 18px; margin: 0 0 var(--sp-3); }
+.ct-md h3 { font-size: 15px; margin: var(--sp-4) 0 var(--sp-2); }
+.ct-md p { margin: 0 0 var(--sp-3); }
+.ct-md ul, .ct-md ol { margin: 0 0 var(--sp-3); padding-left: var(--sp-5); }
+.ct-md .ct-doc { white-space: pre; overflow-x: auto; max-height: none; background: var(--fill); padding: var(--sp-2); border-radius: var(--r-xs); margin: 0 0 var(--sp-3); }

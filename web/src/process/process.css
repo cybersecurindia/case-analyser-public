@@ -397,6 +397,7 @@ body { overflow: hidden; background: var(--canvas); color: var(--ink); }
 .pp-ps__list { display: flex; flex-direction: column; }
 .pp-ps__row { display: flex; flex-direction: column; gap: 3px; padding: calc(9px * var(--dz-s1)) 0; border-top: 1px solid var(--line); min-width: 0; }
 .pp-ps__row:first-child { border-top: 0; padding-top: 0; }
+.pp-ps__acts { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pp-ps__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pp-ps__title { font-weight: 600; font-size: calc(14px * var(--dz-t1)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-ps__count { margin-left: auto; font-weight: 600; white-space: nowrap; font-size: 13.5px; }
@@ -477,3 +478,15 @@ body { overflow: hidden; background: var(--canvas); color: var(--ink); }
 .pp-tp__phbar > span { display: block; height: 100%; border-radius: 999px; background: var(--cyan); }
 .pp-tp__phbar > span.is-scan { background: var(--lavender); }
 .pp-tp__phbar > span.is-finalise { background: var(--lime); }
+
+/* ---- re-process / new parsers / duplicate sources (analyser/ingest/reprocess.py) ---- */
+.pp-parsers {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--line);
+  background: var(--lavender-soft); color: var(--ink);
+}
+.pp-parsers__icon { color: var(--lavender-text); flex: none; }
+.pp-parsers__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pp-srcmode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.pp-srcmode .ui-small { flex-basis: 100%; }
+.pp-dup { display: flex; flex-direction: column; gap: 12px; }

@@ -6,11 +6,12 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Artifact } from '../api/types';
-import { fmtDate, fmtNum } from '../lib/format';
+import { fmtDate, fmtNum, useTzDisplay } from '../lib/format';
 import { qk, useCaseId, useDebounced } from '../lib/hooks';
 import { analyseHref } from '../lib/searchState';
 import { Badge, Button, EmptyState, IconButton, ListRow, NavTree, RowList, SearchField, Skeleton, SkeletonGroup } from '../ui';
 import { BookmarkButton } from '../features';
+import { TimeBasisMark } from '../features/tz';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { SEP, useContextMenu } from '../components/Menu';
 import { copyItem, openItemWindow } from '../examine/itemMenu';
@@ -54,6 +55,7 @@ function Value({ v }: { v: unknown }) {
 }
 
 function Drawer({ a, onClose }: { a: Artifact; onClose: () => void }) {
+  useTzDisplay();
   const cid = useCaseId();
   const nav = useNavigate();
   const gps = a.type === 'media.gps' && a.data && typeof a.data.lat === 'number' ? a.data as { lat: number; lon: number } : null;
@@ -66,7 +68,7 @@ function Drawer({ a, onClose }: { a: Artifact; onClose: () => void }) {
           <div className="ax-drawer__titles">
             <Badge tone="info" variant="soft" size="sm">{TYPE_LABEL[a.type] ?? a.type}</Badge>
             <h2>{a.title || '(untitled)'}</h2>
-            <span className="ax-faint ui-small ui-tnum">{fmtDate(a.ts)}</span>
+            <span className="ax-faint ui-small ui-tnum">{fmtDate(a.ts)}<TimeBasisMark info={a.data} /></span>
           </div>
           <IconButton glyph="close" label="Close" variant="soft" size="sm" onClick={onClose} />
         </div>
@@ -98,6 +100,7 @@ function Drawer({ a, onClose }: { a: Artifact; onClose: () => void }) {
 }
 
 export default function Artifacts() {
+  useTzDisplay();
   const cid = useCaseId();
   const [params, setParams] = useSearchParams();
   const type = params.get('type') || '';
@@ -161,7 +164,7 @@ export default function Artifacts() {
                         leading={<span className="ax-rowlead" aria-hidden>{TYPE_ICON[a.type] ?? <Box />}</span>}
                         title={<span title={a.title || ''}>{a.title || '(untitled)'}</span>}
                         badge={<Badge tone="info" variant="soft" size="sm">{TYPE_LABEL[a.type] ?? a.type}</Badge>}
-                        metrics={[<span className="ui-tnum">{fmtDate(a.ts, { seconds: false, zone: false })}</span>]}
+                        metrics={[<span className="ui-tnum">{fmtDate(a.ts, { seconds: false, zone: false })}<TimeBasisMark info={a.data} compact /></span>]}
                         secondary={sum ? <span title={sum}>{sum}</span> : undefined}
                         tertiary={<span className="ax-cust"><CategoryIcon category={a.category} size={12} />{a.item_name}</span>}
                         status={conv ? (

@@ -100,7 +100,7 @@ CREATE INDEX IF NOT EXISTS ix_emails_from   ON emails(from_addr);
 -- Full-text index over items. rowid = items.id. Text stored (needed for snippets/highlight).
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_items USING fts5(
   name, content, meta,
-  tokenize = 'unicode61 remove_diacritics 2'
+  tokenize = "unicode61 remove_diacritics 2 tokenchars 'ऀँंःऺऻ़ािीुूृॄॅॆेैॉॊोौ्ॎॏ॒॑॓॔ॕॖॗॢॣঁংঃ়ািীুূৃৄ৅৆েৈ৉৊োৌ্ৗৢৣਁਂਃ਼ਾਿੀੁੂ੃੄੅੆ੇੈ੉੊ੋੌ੍੎੏੐ੑੰੱੵઁંઃ઼ાિીુૂૃૄૅ૆ેૈૉ૊ોૌ્ૢૣଁଂଃ଼ାିୀୁୂୃୄ୅୆େୈ୉୊ୋୌ୍୎୏୐୑୒୓୔୕ୖୗୢୣஂாிீுூ௃௄௅ெேை௉ொோௌ்ௗఀఁంఃఄ఼ాిీుూృౄ౅ెేై౉ొోౌ్౎౏౐౑౒౓౔ౕౖౢౣಁಂಃ಼ಾಿೀುೂೃೄ೅ೆೇೈ೉ೊೋೌ್೎೏೐೑೒೓೔ೕೖೢೣഀഁംഃ഻഼ാിീുൂൃൄ൅െേൈ൉ൊോൌ്ൗൢൣඁංඃ්෋෌෍෎ාැෑිීු෕ූ෗ෘෙේෛොෝෞෟෲෳًٌٍَُِّْٰٕٖٜٟٓٔٗ٘ٙٚٛٝٞ‌‍'"  -- see analyser/core/fts_tokenizer.py (Indic combining marks kept inside words)
 );
 
 -- Parsed records from structured files (browser history, chat messages, EXIF GPS, ...).
@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS ix_art_ts   ON artifacts(ts);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS fts_artifacts USING fts5(
   title, body,
-  tokenize = 'unicode61 remove_diacritics 2'
+  tokenize = "unicode61 remove_diacritics 2 tokenchars 'ऀँंःऺऻ़ािीुूृॄॅॆेैॉॊोौ्ॎॏ॒॑॓॔ॕॖॗॢॣঁংঃ়ািীুূৃৄ৅৆েৈ৉৊োৌ্ৗৢৣਁਂਃ਼ਾਿੀੁੂ੃੄੅੆ੇੈ੉੊ੋੌ੍੎੏੐ੑੰੱੵઁંઃ઼ાિીુૂૃૄૅ૆ેૈૉ૊ોૌ્ૢૣଁଂଃ଼ାିୀୁୂୃୄ୅୆େୈ୉୊ୋୌ୍୎୏୐୑୒୓୔୕ୖୗୢୣஂாிீுூ௃௄௅ெேை௉ொோௌ்ௗఀఁంఃఄ఼ాిీుూృౄ౅ెేై౉ొోౌ్౎౏౐౑౒౓౔ౕౖౢౣಁಂಃ಼ಾಿೀುೂೃೄ೅ೆೇೈ೉ೊೋೌ್೎೏೐೑೒೓೔ೕೖೢೣഀഁംഃ഻഼ാിീുൂൃൄ൅െേൈ൉ൊോൌ്ൗൢൣඁංඃ්෋෌෍෎ාැෑිීු෕ූ෗ෘෙේෛොෝෞෟෲෳًٌٍَُِّْٰٕٖٜٟٓٔٗ٘ٙٚٛٝٞ‌‍'"  -- see analyser/core/fts_tokenizer.py (Indic combining marks kept inside words)
 );  -- rowid = artifacts.id
 
 -- Communications (email + chat) for graph / who-talked-to-whom.

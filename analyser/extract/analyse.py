@@ -425,8 +425,11 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
     a = Analysis()
     extra_ents: list = []
     try:
-        if not _takeout(opener, name, size or 0, ti, opts, a):
+        if not _ufdr(opener, name, size or 0, ti, opts, a) and \
+                not _takeout(opener, name, size or 0, ti, opts, a) and \
+                not _windows(opener, name, size or 0, ti, opts, a, extra_ents):
             _run(opener, name, size or 0, ti, opts, a, extra_ents)
+        _custom(opener, name, size or 0, ti, opts, a, extra_ents)
         if a.status in ("corrupt", "error") and not (a.text or "").strip() and ti.category in DOC_CATEGORIES:
             _strings_fallback(opener, opts, a)
     except MemoryError:
@@ -442,6 +445,23 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
         if not a.status:
             a.status, a.status_detail = "error", f"post: {type(e).__name__}: {str(e)[:200]}"
     return a
+
+
+def _ufdr(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
+    """Cellebrite report.xml (analyser/extract/parsers/ufdr): device profile + decoded records; True when handled."""
+    if (ti.ext or "") != "xml":
+        return False
+    try:
+        from .parsers.ufdr import run as ufdr_run
+        r = ufdr_run(opener, name, size, ti, opts)
+    except Exception as e:  # noqa: BLE001 - fall back to the generic extractor
+        a.meta["ufdr_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return False
+    if not r:
+        return False
+    a.comms.extend(r.get("comms") or [])
+    _apply(a, r)
+    return True
 
 
 def _takeout(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
@@ -463,6 +483,34 @@ def _takeout(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a
     a.comms.extend(r.get("comms") or [])
     _apply(a, r)
     return True
+
+
+
+def _windows(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis, extra_ents: list) -> bool:
+    """Windows artifacts (analyser/extract/parsers/windows): recognised by content; True when handled."""
+    try:
+        from .parsers.windows import run as windows_run
+        r = windows_run(opener, name, size, ti, opts)
+    except Exception as e:  # noqa: BLE001 - fall back to the generic extractor
+        a.meta["windows_artifact_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return False
+    if not r:
+        return False
+    extra_ents.extend(r.pop("entities", None) or [])
+    _apply(a, r)
+    return True
+
+
+def _custom(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis, extra_ents: list) -> None:
+    """Examiner-defined custom artifacts (analyser/extract/custom), after the built-in parsers. No-op unless the
+    ingest exported an active definitions bundle; never fails the item."""
+    if a.status == "encrypted" or not os.environ.get("ANALYSER_CUSTOM_ARTIFACTS"):
+        return
+    try:
+        from .custom.hook import apply
+        apply(opener, name, size, ti, opts, a, extra_ents)
+    except Exception as e:  # noqa: BLE001
+        a.meta["custom_artifacts_error"] = f"{type(e).__name__}: {str(e)[:200]}"
 
 
 def _strings_fallback(opener, opts: AnalyseOptions, a: Analysis) -> None:

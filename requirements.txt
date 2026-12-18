@@ -22,6 +22,26 @@ fpdf2>=2.7          # demo data generator (python -m analyser demo-data)
 pywebview>=5.3       # desktop windows (Case Processor / Case Examiner); Windows: WebView2 via pythonnet. Linux dev: pip install "pywebview[qt]"
 reportlab>=4.0      # court report PDF (BSD); Devanagari shaping additionally uses uharfbuzz when installed
 msoffcrypto-tool>=5.4     # decrypt password-protected Office files (MIT)
+tzdata>=2024.1            # IANA time-zone database for zoneinfo (Apache-2.0); Windows has no system tz database
 charset-normalizer>=3.3  # legacy text code pages (Windows-125x, DOS, CJK) when not UTF-8/16 (MIT)
 dbfread>=2.0              # dBASE/FoxPro .dbf tables (MIT)
 access-parser>=0.0.4      # MS Access .mdb/.accdb tables (Apache-2.0; deps construct MIT, tabulate MIT)
+libevtx-python>=20240504   # Windows .evtx event logs (LGPL-3.0+, dynamic; Windows wheels cp310-314) - parsers/windows
+libscca-python>=20240427   # Windows Prefetch incl. Win10/11 MAM-compressed (LGPL-3.0+, dynamic; Windows wheels) - parsers/windows
+# disk images (analyser/image): libyal bindings, LGPL-3.0-or-later, dynamically loaded extension modules.
+# Wheels verified for win_amd64 + manylinux x86_64, CPython 3.12 and 3.13 (libvsmbr has none -> own MBR parser).
+libewf-python>=20240506
+libvmdk-python>=20240510
+libvhdi-python>=20240509
+libqcow-python>=20240308
+libvshadow-python>=20240504
+libbde-python>=20240502
+libluksde-python>=20240503
+libfsntfs-python>=20240119
+libfsext-python>=20240301
+libfshfs-python>=20240501
+libfsapfs-python>=20240429
+libvsgpt-python>=20240504   # GPT cross-check in tests (runtime GPT parser is built in)
+libfsfat-python>=20240501   # FAT cross-check in tests (runtime FAT/exFAT parser is built in, recovers deleted entries)
+numpy>=1.26           # prioritised review model (BSD-3)
+httpx>=0.27           # validation suite in packaged builds (BSD-3)

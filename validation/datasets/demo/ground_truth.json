@@ -1,0 +1,161 @@
+{
+ "captured_at": "2026-12-18 13:33:26 UTC",
+ "captured_with": "1.0.0+919428b.dirty",
+ "category_counts": {
+  "Archive": 14,
+  "Calendar": 1,
+  "Chat": 5,
+  "Contacts": 1,
+  "Data File": 1,
+  "Email": 242,
+  "Executable": 2,
+  "Log": 3,
+  "Mail Store": 5,
+  "PDF": 38,
+  "Picture": 26,
+  "Presentation": 3,
+  "Spreadsheet": 24,
+  "Text": 9,
+  "Unknown": 1,
+  "Web History": 2,
+  "Web Page": 2,
+  "Word Processing": 13
+ },
+ "dataset": "demo data set: python -m analyser demo-data --scale 1 (fixed seed 20240314)",
+ "emails": {
+  "count": 242,
+  "threads": 110
+ },
+ "entities": {
+  "btc": [
+   "17wFAQF6BCutqzsmGN1oAFjJV9sFUCQ8fE",
+   "1Ftg6yqZ81LAyYAUxr6DzvwN21Vt74DppM",
+   "1GShfbX9k3pnJSgjLan2CrpGGmTKe29FM5"
+  ],
+  "card": [
+   "4000056655665556",
+   "4111111111111111",
+   "5555555555554444"
+  ],
+  "eth": [
+   "0x18a10adbba76b32f72201158224430289400bd6c",
+   "0xf25687e47235cc46857b3afb2f11e14c04105519"
+  ],
+  "iban": [
+   "AE239990001234567890123",
+   "DE28999888770123456789",
+   "GB07TEST40051231926819",
+   "GB10TEST40339012004587",
+   "GB34TEST40226677310045",
+   "GB45TEST40117755019283"
+  ],
+  "phone": [
+   "+447700900311",
+   "+447700900482",
+   "+447700900517",
+   "+919999901234",
+   "+919999905678",
+   "+919999907788"
+  ]
+ },
+ "keyword_hits": {
+  "/AURL24\\d{5}/": [
+   16,
+   63
+  ],
+  "/BRC-2024-\\d{3}/": [
+   36,
+   87
+  ],
+  "/SH-0\\d[a-zA-Z]?/": [
+   34,
+   74
+  ],
+  "/[A-Z]{3}U\\d{7}/": [
+   81,
+   342
+  ],
+  "Baltic Rotor": [
+   66,
+   110
+  ],
+  "Coral Duchess": [
+   33,
+   70
+  ],
+  "Kestrel": [
+   13,
+   16
+  ],
+  "Silver Harbour": [
+   42,
+   54
+  ],
+  "Telegram": [
+   12,
+   17
+  ],
+  "bitcoin": [
+   2,
+   12
+  ],
+  "blue gaskets": [
+   8,
+   10
+  ],
+  "cash": [
+   51,
+   106
+  ],
+  "customs": [
+   26,
+   46
+  ],
+  "delete": [
+   12,
+   25
+  ],
+  "envelope": [
+   4,
+   5
+  ],
+  "exam": [
+   15,
+   21
+  ],
+  "shipment": [
+   20,
+   20
+  ],
+  "spare parts": [
+   60,
+   91
+  ],
+  "tea money": [
+   8,
+   9
+  ],
+  "the doctor": [
+   29,
+   30
+  ],
+  "माल": [
+   3,
+   5
+  ],
+  "हिसाब": [
+   5,
+   12
+  ]
+ },
+ "options": {
+  "keywords": "demo/keywords_operation_silver_harbour.txt",
+  "ocr": false,
+  "passwords": [
+   "Harbour2024!"
+  ]
+ },
+ "review_note": "Baseline values are the tool's own output on the demo data set. They become ground truth only after a person has checked them against the data set (e.g. demo/DEMO_SCRIPT.md, opening the files) and filled in reviewed_by / reviewed_at.",
+ "reviewed_at": null,
+ "reviewed_by": null
+}

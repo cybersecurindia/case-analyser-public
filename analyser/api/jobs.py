@@ -292,6 +292,11 @@ def run_export(case_path: str, job_id: int, item_ids: list[int], include_natives
             manifest = {"tool": TOOL_NAME, "tool_version": TOOL_VERSION, "case": info.get("name"),
                         "job_id": job_id, "created_at": iso(time.time()), "exported_by": actor,
                         "item_count": len(rows_out), "files": manifest_files}
+            try:   # audit-log chain head at export time (analyser/core/audit_chain.py)
+                from analyser.core.audit_chain import anchor as _chain_anchor
+                manifest["audit_chain"] = _chain_anchor(con)
+            except Exception:  # noqa: BLE001
+                pass
             zf.writestr("manifest.json", json.dumps(manifest, indent=2))
         size = os.path.getsize(out_path)
         result = {"file": name, "count": len(rows_out), "bytes": size, "native_bytes": native_bytes}

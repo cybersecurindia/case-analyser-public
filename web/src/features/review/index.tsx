@@ -1,7 +1,8 @@
 // Review workflow: coding, batches, review screen, redaction, productions. One route (/cases/:caseId/review);
 // state lives in the query string: ?tab=dashboard|batches|productions|setup, ?batch=<id>[&item=<id>] opens the
 // review screen, ?item=<id> alone reviews a single document, ?tab=batches&new=1[&q=&f=] opens "New batches"
-// pre-filled with a search (same q / f parameters as the Analyse view).
+// pre-filled with a search (same q / f parameters as the Analyse view). ?tab=prioritise[&project=<id>] is the
+// prioritised-review dashboard; ?queue=<projectId>[&item=<id>] opens the review screen on the prioritised queue.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -16,10 +17,12 @@ import type { CodingField, FieldKind } from './api';
 import { BatchesTab } from './Batches';
 import { ReviewScreen } from './ReviewScreen';
 import { ProductionsTab } from './Productions';
+import { PrioritiseTab } from './Prioritise';
 import './review.css';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'prioritise', label: 'Prioritised' },
   { id: 'batches', label: 'Batches' },
   { id: 'productions', label: 'Productions' },
   { id: 'setup', label: 'Coding fields' },
@@ -30,28 +33,31 @@ export function ReviewPage(): ReactNode {
   const [params, setParams] = useSearchParams();
   const batch = Number(params.get('batch')) || null;
   const item = Number(params.get('item')) || null;
+  const queue = Number(params.get('queue')) || null;
   const tab = TABS.some((t) => t.id === params.get('tab')) ? (params.get('tab') as string) : 'dashboard';
   const go = (next: Record<string, string | number | null>, replace = false) => {
     const p = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) { if (v === null || v === '') p.delete(k); else p.set(k, String(v)); }
     setParams(p, { replace });
   };
-  if (batch || item) {
-    return <ReviewScreen cid={cid} batchId={batch} itemId={item} onItem={(id) => go({ item: id }, true)}
-      onExit={() => go({ batch: null, item: null, tab: batch ? 'batches' : tab })} />;
+  if (batch || item || queue) {
+    return <ReviewScreen cid={cid} batchId={batch} itemId={item} queueId={batch ? null : queue} onItem={(id) => go({ item: id }, true)}
+      onExit={() => go({ batch: null, item: null, queue: null, tab: queue && !batch ? 'prioritise' : batch ? 'batches' : tab })} />;
   }
   return (
     <div className="rv-page ui-app">
       <header className="rv-head">
         <div>
           <h1 className="rv-title">Review</h1>
-          <p className="rv-sub">Code documents in batches, redact, and produce numbered sets with load files and a privilege log.</p>
+          <p className="rv-sub">Code documents in batches or in AI-prioritised order, redact, and produce numbered sets with load files and a privilege log.</p>
         </div>
         <PillTabs aria-label="Review sections" items={TABS} value={tab} onChange={(id) => go({ tab: id, new: null })} />
       </header>
       {tab === 'dashboard' && <DashboardTab cid={cid} onOpen={(t) => go({ tab: t })} />}
       {tab === 'batches' && <BatchesTab cid={cid} openNew={params.get('new') === '1'} presetQ={params.get('q') || ''} presetF={params.get('f') || ''}
         onCloseNew={() => go({ new: null, q: null, f: null }, true)} onReview={(id) => go({ batch: id, item: null })} />}
+      {tab === 'prioritise' && <PrioritiseTab cid={cid} projectId={Number(params.get('project')) || null} onProject={(id) => go({ project: id }, true)}
+        onQueue={(id) => go({ queue: id, item: null })} onBatch={(id) => go({ batch: id, item: null })} />}
       {tab === 'productions' && <ProductionsTab cid={cid} />}
       {tab === 'setup' && <FieldsTab cid={cid} />}
     </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import {
-  Archive, AtSign, Check, ChevronDown, FileText, FolderOpen, Globe, Image, LayoutGrid, Layers, List, MessagesSquare, SearchX, Shapes, TriangleAlert, Users,
+  Archive, AtSign, Check, ChevronDown, Sparkles, FileText, FolderOpen, Globe, Image, LayoutGrid, Layers, List, MessagesSquare, SearchX, Shapes, TriangleAlert, Users,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Facet, FacetKey, ItemSummary, SearchFilters, SearchResponse, SortField } from '../api/types';
@@ -14,6 +14,9 @@ import { CategoryIcon } from '../components/CategoryIcon';
 import ResultsTable, { ThumbGrid } from '../components/ResultsTable';
 import DetailPane from '../components/DetailPane';
 import QueryHelp from '../components/QueryHelp';
+import FuzzyExpansions, { hasFuzzySyntax, highlightQuery, withFuzzy } from '../components/FuzzyExpansions';
+import type { FuzzyResponse } from '../components/FuzzyExpansions';
+import { FS_FACETS, isFsFacet, fsFacetChecked, fsFacetToggle } from '../features/images/fsflags';
 import TagPicker from '../components/TagPicker';
 import ExportButton from '../components/ExportButton';
 import { useContextMenu, SEP } from '../components/Menu';
@@ -116,6 +119,7 @@ function CategoryTree({ facetCounts, filters, onPick }: {
 const FACETS: { key: FacetKey; label: string }[] = [
   { key: 'custodian', label: 'Custodian' }, { key: 'ext', label: 'Extension' }, { key: 'status', label: 'Status' },
   { key: 'tag', label: 'Tags' }, { key: 'year', label: 'Year' }, { key: 'entity_type', label: 'Contains entity' }, { key: 'size_band', label: 'Size' },
+  ...FS_FACETS,
 ];
 function parseBand(v: string): [number | undefined, number | undefined] {
   const m = v.match(/^(\d*)\s*[-–]\s*(\d*)$/);
@@ -123,6 +127,7 @@ function parseBand(v: string): [number | undefined, number | undefined] {
   return [m[1] ? Number(m[1]) : undefined, m[2] ? Number(m[2]) : undefined];
 }
 function facetChecked(key: FacetKey, v: string, f: SearchFilters): boolean {
+  if (isFsFacet(key)) return fsFacetChecked(key, v, f);
   switch (key) {
     case 'tag': return !!f.tag?.includes(Number(v));
     case 'year': return f.date_from === `${v}-01-01` && f.date_to === `${v}-12-31`;
@@ -131,6 +136,7 @@ function facetChecked(key: FacetKey, v: string, f: SearchFilters): boolean {
   }
 }
 function facetToggle(key: FacetKey, v: string, f: SearchFilters): SearchFilters {
+  if (isFsFacet(key)) return fsFacetToggle(key, v, f);
   const on = facetChecked(key, v, f);
   switch (key) {
     case 'tag': return { ...f, tag: toggleIn(f.tag, Number(v)) };
@@ -216,6 +222,8 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Filt
   if (f.in_archive !== undefined) chips.push({ key: 'arch', k: 'In archive', v: f.in_archive ? 'yes' : 'no', remove: { ...f, in_archive: undefined } });
   if (f.has_text !== undefined) chips.push({ key: 'txt', k: 'Has text', v: f.has_text ? 'yes' : 'no', remove: { ...f, has_text: undefined } });
   if (f.ext_mismatch) chips.push({ key: 'mm', k: 'Extension', v: 'mismatch', remove: { ...f, ext_mismatch: undefined } });
+  if (f.deleted !== undefined) chips.push({ key: 'del', k: 'Deleted', v: f.deleted ? 'only deleted' : 'hidden', remove: { ...f, deleted: undefined } });
+  if (f.listed_only !== undefined) chips.push({ key: 'listed', k: 'Listed only', v: f.listed_only ? 'only listed' : 'hidden', remove: { ...f, listed_only: undefined } });
   if (f.hide_duplicates) chips.push({ key: 'dup', k: 'Duplicates', v: 'hidden', remove: { ...f, hide_duplicates: undefined } });
   return chips;
 }
@@ -245,7 +253,12 @@ export default function Analyse() {
   const [leftW, startLeft, resetLeft] = usePaneSize('ca.leftW', 256, 200, 460);
   const [detailW, startDetail, resetDetail] = usePaneSize('ca.detailW', 520, 360, 1000);
   const filtersKey = JSON.stringify(cleanFilters(st.filters));
-  const reqKey = `${st.q}|${filtersKey}|${st.sort?.field}:${st.sort?.dir}`;
+  // fuzzy search: global toggle (persisted) + alternatives the examiner switched off for the current query
+  const [fuzzy, setFuzzy] = useLocalStorage<boolean>('ca.fuzzy', false);
+  const [excl, setExcl] = useState<string[]>([]);
+  useEffect(() => setExcl([]), [st.q, fuzzy]);
+  const searchReq = (p: number, size: number, facets: boolean) => withFuzzy(toSearchRequest(st, p, size, facets), fuzzy, excl);
+  const reqKey = `${st.q}|${filtersKey}|${st.sort?.field}:${st.sort?.dir}|${fuzzy ? 'fz' : ''}|${excl.join(',')}`;
 
   // which pages are needed (random access for the virtual list)
   const [pages, setPages] = useState<number[]>([1]);
@@ -253,12 +266,12 @@ export default function Analyse() {
   const results = useQueries({
     queries: pages.map((p) => ({
       queryKey: qk.sub(cid, 'search', reqKey, p),
-      queryFn: ({ signal }: { signal: AbortSignal }) => api.search(cid, toSearchRequest(st, p, PAGE, p === 1), signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.search(cid, searchReq(p, PAGE, p === 1), signal),
       placeholderData: p === 1 ? (prev: SearchResponse | undefined) => prev : undefined,
       staleTime: 60_000,
     })),
   });
-  const first = results[0]?.data as SearchResponse | undefined;
+  const first = results[0]?.data as FuzzyResponse | undefined;
   const firstLoading = results[0]?.isLoading;
   const firstFetching = results[0]?.isFetching;
   const total = first?.total ?? 0;
@@ -294,7 +307,7 @@ export default function Analyse() {
   rememberAddressLabels(first?.facets?.sender); rememberAddressLabels(first?.facets?.recipient);
   const chips = buildChips(st.filters, L);
   const emailCtx = !!(first?.facets?.sender?.length || first?.facets?.recipient?.length || singleCat === 'Email' || hasPartyFilter(st.filters));
-  const withinReq = useMemo(() => toSearchRequest(st, 1, 1, false), [st]);
+  const withinReq = useMemo(() => withFuzzy(toSearchRequest(st, 1, 1, false), fuzzy, excl), [st, fuzzy, excl]);
 
   const select = (id: number) => update({ item: id }, { replace: true });
   const openContainer = (id: number) => update({ filters: { parent_id: id }, q: '', item: null });
@@ -352,7 +365,7 @@ export default function Analyse() {
   // publish selection + counts for the menu bar, accelerators (Ctrl+T / Ctrl+E) and the status bar
   const checkedIds = useMemo(() => [...checked], [checked]);
   usePublishSelection(checkedIds, st.item);
-  usePublishStats({ results: first ? total : null, filters: chips.length + (st.q ? 1 : 0), search: toSearchRequest(st, 1, 1000, false), label: 'results' });
+  usePublishStats({ results: first ? total : null, filters: chips.length + (st.q ? 1 : 0), search: searchReq(1, 1000, false), label: 'results' });
   const emailMenu = (it: { id: number; email?: ItemSummary['email'] | { from?: string | null } | null }): MenuItem[] => {
     const em = it.email as ItemSummary['email'] | null | undefined;
     if (!em) return [];
@@ -412,8 +425,15 @@ export default function Analyse() {
               placeholder='Search…  "bank transfer"  transf*  from:alice@x.test  ext:pdf  after:2024-01-01'
               onKeyDown={(e) => { if (e.key === 'Escape' && !qText && st.q) update({ q: '' }); }}
               trailing={<span className="ax-qhelp"><QueryHelp onInsert={(s) => setQText((x) => (x ? x + ' ' : '') + s)} /></span>} />
+            <Chip tone="outline" size="md" selected={fuzzy} onClick={() => setFuzzy(!fuzzy)} icon={<Sparkles />}
+              title={fuzzy ? 'Fuzzy on: every word of 4+ letters also matches misspellings, sound-alike names and Devanagari/Latin spellings (click to turn off)'
+                : 'Fuzzy off: words are matched as typed. Turn on to also match misspellings, sound-alike names and Devanagari/Latin spellings. Per word: rajesh~  ~~rajesh'}>Fuzzy</Chip>
             <Button type="submit" variant="primary">Search</Button>
           </form>
+          {st.q && (fuzzy || hasFuzzySyntax(st.q) || first?.fuzzy_index) && first && !first.query_error && (
+            <FuzzyExpansions cid={cid} res={first} excluded={excl}
+              onToggle={(a) => setExcl((x) => (x.includes(a) ? x.filter((y) => y !== a) : [...x, a]))} onReset={() => setExcl([])} />
+          )}
           {(chips.length > 0 || st.q) && (
             <div className="ax-chips" aria-label="Active filters">
               {st.q && <Chip tone="lavender" size="sm" onRemove={() => update({ q: '' })} removeLabel="Clear query"><span className="ax-chip-k">Query</span><span className="ui-mono">{st.q}</span></Chip>}
@@ -437,7 +457,7 @@ export default function Analyse() {
               <PillSelect label="Sort" size="sm" value={sortValue} onChange={onSort} options={sortOptions(!!st.q, hasHits, sortValue, emailCtx)} />
               <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
                 items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
-              {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: toSearchRequest(st, 1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
+              {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: searchReq(1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
             </span>
           </div>
         </header>
@@ -474,7 +494,7 @@ export default function Analyse() {
 
       <aside className="ax-detail" aria-label="Item detail">
         <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="ax-split ax-split--left" />
-        <DetailPane itemId={st.item} q={st.q} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter}
+        <DetailPane itemId={st.item} q={highlightQuery(st.q, first, excl)} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter}
           onClose={st.item != null ? () => update({ item: null }, { replace: true }) : undefined} />
       </aside>
     </div>

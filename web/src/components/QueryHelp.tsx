@@ -9,6 +9,9 @@ const ROWS: [string, string][] = [
   ['"bank transfer"', 'Exact phrase'],
   ['transf*', 'Prefix match'],
   ['NEAR(cash deposit, 5)', 'Terms within 5 words of each other'],
+  ['rajesh~', 'Fuzzy: also misspellings (1 edit for ≤5 letters, else 2; rajesh~1 / rajesh~2 to choose)'],
+  ['~~rajesh  sounds:rajesh', 'Sounds like: Indian-name spellings (Mohammed/Muhammad, Laxmi/Lakshmi) and Devanagari (राजेश)'],
+  ['"rajesh~ kumar"', 'Fuzzy words inside phrases, NEAR() and name:/content: scopes. The Fuzzy toggle expands every word of 4+ letters'],
   ['name:invoice', 'Scope to file name (also content:, meta:)'],
   ['ext:pdf  cat:Email', 'File extension / category (category:"Web History")'],
   ['from:alice@x.test  to:…', 'Email sender / recipient'],
@@ -19,6 +22,7 @@ const ROWS: [string, string][] = [
   ['in:archive  in:email', 'Only items nested in archives / emails'],
   ['has:attachment  has:tagged', 'Also has:text'],
   ['has:ocr  is:scanned', 'Text recognised by OCR / scanned documents (is:needs_ocr = no OCR engine)'],
+  ['is:deleted  is:listed', 'Deleted files recovered from an image / listed only (content not processed)'],
   ['lang:hi', 'Detected language'],
 ];
 

@@ -7,6 +7,7 @@ import re
 import struct
 from typing import Optional
 
+from ..core import timezones as tzs
 from .textutil import iso, to_epoch
 
 THUMB_PX = 256
@@ -14,7 +15,8 @@ MAC_EPOCH = 2082844800
 
 _EXIF_NAMES = {0x010F: "Make", 0x0110: "Model", 0x0131: "Software", 0x0132: "DateTime", 0x013B: "Artist",
                0x010E: "ImageDescription", 0x8298: "Copyright", 0x9003: "DateTimeOriginal",
-               0x9004: "DateTimeDigitized", 0x9011: "OffsetTimeOriginal", 0xA434: "LensModel",
+               0x9004: "DateTimeDigitized", 0x9010: "OffsetTime", 0x9011: "OffsetTimeOriginal",
+               0x9012: "OffsetTimeDigitized", 0xA434: "LensModel",
                0xA433: "LensMake", 0xA420: "ImageUniqueID", 0x9286: "UserComment", 0xA431: "BodySerialNumber",
                0x9C9B: "XPTitle", 0x9C9C: "XPComment", 0x9C9D: "XPAuthor", 0x9C9E: "XPKeywords",
                0x9C9F: "XPSubject", 0xA002: "PixelXDimension", 0xA003: "PixelYDimension",
@@ -64,6 +66,42 @@ def _exif_dt(s, offset: Optional[str] = None) -> Optional[float]:
             off = int(mo.group(2)) * 3600 + int(mo.group(3)) * 60
             ts -= off if mo.group(1) == "+" else -off
     return ts
+
+
+def _exif_local(s) -> Optional[_dt.datetime]:
+    if not s or not isinstance(s, str):
+        return None
+    m = re.match(r"(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})", s)
+    if not m:
+        return None
+    try:
+        return _dt.datetime(*map(int, m.groups()))
+    except ValueError:
+        return None
+
+
+def exif_time(exif: dict) -> tuple[Optional[float], dict]:
+    """Best EXIF date -> (UTC epoch, item time-basis meta). EXIF date/time tags are camera wall-clock time;
+    OffsetTime* (EXIF 2.31) states the offset -> 'local_detected'; without it the zone is unknown."""
+    for tag, otag in (("DateTimeOriginal", "OffsetTimeOriginal"), ("DateTimeDigitized", "OffsetTimeDigitized"),
+                      ("DateTime", "OffsetTime")):
+        local = _exif_local(exif.get(tag))
+        if local is None:
+            continue
+        off = tzs.parse_offset(exif.get(otag)) if isinstance(exif.get(otag), str) else None
+        raw = str(exif.get(tag))
+        if off is not None:
+            zname = "UTC" if off == 0 else tzs.fixed_offset_label(off)
+            ts, _n = tzs.local_to_epoch(local, zname)
+            meta = tzs.item_stamp(f"{raw} {exif.get(otag)}", local, tzs.LOCAL_DETECTED, zname, "record")
+        else:
+            ts = to_epoch(local)
+            meta = tzs.item_stamp(raw, local, tzs.LOCAL_UNKNOWN)
+        if ts is None:
+            continue
+        meta["doc_time_tag"] = f"EXIF {tag}" + (f" + {otag}" if off is not None else "")
+        return ts, meta
+    return None, {}
 
 
 def _dms(v, ref) -> Optional[float]:
@@ -126,10 +164,13 @@ def extract_image(f, name: str, opts) -> dict:
     exif = {k: v for k, v in exif.items() if v not in (None, "", [])}
     if exif:
         meta["exif"] = exif
-        doc_time = _exif_dt(exif.get("DateTimeOriginal"), exif.get("OffsetTimeOriginal")) or \
-            _exif_dt(exif.get("DateTimeDigitized")) or _exif_dt(exif.get("DateTime"))
+        doc_time, tmeta = exif_time(exif)
+        meta.update(tmeta)
     if gps:
         gps.update({"taken": doc_time, "make": exif.get("Make"), "model": exif.get("Model")})
+        if doc_time is not None and meta.get("time_basis"):   # same EXIF time -> same raw value + basis
+            gps.update(tzs.stamp(meta.get("doc_time_raw"), tzs.parse_local(meta.get("doc_time_local")),
+                                 meta["time_basis"], meta.get("time_zone"), meta.get("time_zone_source")))
         meta["gps"] = {"lat": gps["lat"], "lon": gps["lon"]}
         arts.append({"type": "media.gps", "category": "Picture", "ts": doc_time,
                      "title": f"{name} @ {gps['lat']:.5f}, {gps['lon']:.5f}", "data": gps,
@@ -233,6 +274,8 @@ def extract_isobmff(f, size: int, name: str) -> dict:
                     if ct > MAC_EPOCH:
                         doc_time = float(ct - MAC_EPOCH)
                         meta["created"] = iso(doc_time)
+                        # QuickTime/MP4 mvhd creation_time: seconds since 1904-01-01 UTC by specification
+                        meta.update(tzs.item_stamp(f"mvhd creation_time={ct}", None, tzs.UTC))
                     if tsc:
                         meta["duration_s"] = round(dur / tsc, 2)
             if e - s <= 32 * 1024 * 1024:

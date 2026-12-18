@@ -1682,5 +1682,14 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
         expand_foxmail(src, sink)
     elif kind == "split":
         expand_split(src, sink, outer_name)
+    elif kind == "ufdr":   # Cellebrite UFDR package (analyser/ingest/logical/ufdr.py)
+        from .logical.ufdr import expand_ufdr
+        expand_ufdr(src, sink)
+    elif kind == "ad1":    # AccessData AD1 logical image (analyser/ingest/logical/ad1.py)
+        from .logical.ad1 import expand_ad1
+        expand_ad1(src, sink, outer_name)
+    elif kind == "ewf_logical":   # EnCase L01/Lx01 logical evidence (analyser/ingest/logical/ewf_logical.py)
+        from .logical.ewf_logical import expand_ewf_logical
+        expand_ewf_logical(src, sink, outer_name)
     elif kind in CLI_KINDS:
         expand_7zcli(src, sink, outer_name, fmt=_FMT_NAMES.get(kind, kind.upper()))

@@ -1,0 +1,28 @@
+/* Fuzzy search: "Also matched" line under the search bar + index notice (FuzzyExpansions.tsx). */
+.fz-line { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card-nested); font-size: 13px; }
+.fz-line--empty { display: flex; align-items: center; gap: 8px; padding: 6px 12px; color: var(--ink-2); }
+.fz-line__head {
+  all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer;
+  color: var(--ink); border-radius: var(--r-sm);
+}
+.fz-line__head:focus-visible { outline: 2px solid var(--lavender-strong); outline-offset: 1px; }
+.fz-line__head > svg:first-child { color: var(--lavender-text); flex: none; }
+.fz-line__label { font-weight: 600; white-space: nowrap; }
+.fz-line__preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.fz-line__count { color: var(--ink-2); font-size: 12px; }
+.fz-line__chev { color: var(--ink-2); transition: transform .15s; flex: none; }
+.fz-line__chev.is-open { transform: rotate(180deg); }
+.fz-line__body { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 10px; border-top: 1px solid var(--line); }
+.fz-term { display: flex; gap: 10px; align-items: baseline; padding-top: 6px; }
+.fz-term__k { flex: none; min-width: 90px; font-weight: 600; color: var(--lavender-text); }
+.fz-term__alts { display: flex; flex-wrap: wrap; gap: 6px; }
+.fz-why { margin-left: 6px; font-size: 11px; opacity: .65; }
+.fz-off { text-decoration: line-through; opacity: .7; }
+.fz-deva { font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', var(--font-sans, sans-serif); }
+.fz-line__foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fz-notice {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: var(--r-sm);
+  background: var(--lavender-soft); color: var(--lavender-ink); font-size: 13px;
+}
+.fz-notice > span { flex: 1; min-width: 0; }
+.fz-notice__err { color: var(--red-text); }

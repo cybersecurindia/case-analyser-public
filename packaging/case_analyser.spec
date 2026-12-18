@@ -20,9 +20,9 @@ ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))   # noqa: F821 - SPECP
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 VERSION = "0.0.0"
-with open(os.path.join(ROOT, "analyser", "core", "case.py"), encoding="utf-8") as f:
+with open(os.path.join(ROOT, "analyser", "core", "version.py"), encoding="utf-8") as f:   # single source (docs/RELEASE.md)
     for line in f:
-        if line.startswith("TOOL_VERSION"):
+        if line.startswith("__version__"):
             VERSION = line.split("=", 1)[1].strip().strip('"').strip("'")
             break
 ICONS = os.path.join(SPECPATH, "icons")   # noqa: F821
@@ -50,20 +50,43 @@ if os.path.isdir(_fonts):
     datas.append((_fonts, os.path.join("analyser", "features", "report_render", "fonts")))
 for f in glob.glob(os.path.join(ROOT, "demo", "*.txt")) + glob.glob(os.path.join(ROOT, "demo", "*.md")):
     datas.append((f, "demo"))
+# build identifiers (WRITE_BUILD_INFO=1 installer/build.sh) - read by analyser/core/version.py
+_bi = os.path.join(ROOT, "analyser", "core", "_build_info.json")
+if os.path.isfile(_bi):
+    datas.append((_bi, os.path.join("analyser", "core")))
+else:
+    print("NOTE: analyser/core/_build_info.json missing - the frozen build will report its commit as unknown")
+# court readiness (analyser/features/court.py): validation suite + data, its documents, the format corpus it
+# re-runs (tests/corpus, ~16 MB) and the coverage runner it uses. Paths are relative to the bundle root, which is
+# where court.py / validation/engine.py look for them.
+for src, dst in (("validation", "validation"), (os.path.join("docs", "validation"), os.path.join("docs", "validation")),
+                 (os.path.join("tests", "corpus"), os.path.join("tests", "corpus"))):
+    if os.path.isdir(os.path.join(ROOT, src)):
+        datas.append((os.path.join(ROOT, src), dst))
+for f in (os.path.join("tools", "validate.py"), os.path.join("tools", "coverage_report.py"),
+          os.path.join("docs", "RELEASE.md"), os.path.join("docs", "formats_coverage.json"), "requirements.txt",
+          "requirements-optional.txt", "requirements-dev.txt", os.path.join("windows", "versions.json")):
+    if os.path.isfile(os.path.join(ROOT, f)):
+        datas.append((os.path.join(ROOT, f), os.path.dirname(f) or "."))
 
 binaries = []
 hiddenimports = [
     # engine modules imported lazily / by name
     "analyser.ingest.worker", "analyser.ingest.pst", "analyser.ingest.containers", "analyser.ingest.archivetools",
-    "analyser.extract.parsers", "demo.make_demo_data", "demo.builders", "demo.story",
+    "analyser.extract.parsers", "demo.make_demo_data", "demo.builders", "demo.story", "demo.verify_demo_data",
+    # validation suite (validation/engine.py, loaded by file path): stdlib/3rd-party modules it imports lazily
+    "importlib.metadata", "pypdf", "openpyxl", "docx", "fastapi.testclient", "httpx",
     # web server
     "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.loops.asyncio", "uvicorn.protocols.http.auto",
     "uvicorn.protocols.http.h11_impl", "uvicorn.protocols.websockets.auto", "uvicorn.lifespan.on",
     "uvicorn.lifespan.off", "python_multipart", "multipart",
     # optional format support
-    "pypff", "rarfile", "xlrd", "ahocorasick", "zstandard", "backports.zstd",
+    "pypff", "rarfile", "pyevtx", "pyscca", "xlrd", "ahocorasick", "zstandard", "backports.zstd",
     # document formats (analyser/extract/formats): Access, dBASE, charset detection
     "access_parser", "construct", "tabulate", "dbfread", "charset_normalizer",
+    # disk images (analyser/image): libyal extension modules, some imported by name
+    "pyewf", "pyvmdk", "pyvhdi", "pyqcow", "pyvshadow", "pybde", "pyluksde", "pyfsntfs", "pyfsext", "pyfshfs",
+    "pyfsapfs", "pyvsgpt", "pyfsfat",
 ]
 hiddenimports += collect_submodules("analyser")
 hiddenimports += collect_submodules("demo")
@@ -71,7 +94,7 @@ hiddenimports += collect_submodules("demo")
 # packages with data files / lazily imported submodules
 for pkg in ("pypdfium2", "pypdfium2_raw", "fpdf", "py7zr", "msoffcrypto",
             "olefile", "pyesedb", "pypff", "cryptography", "reportlab", "docx", "uharfbuzz", "mammoth", "cobble",
-            "access_parser", "charset_normalizer", "dbfread"):
+            "access_parser", "charset_normalizer", "dbfread", "tzdata"):
     try:
         d, b, h = collect_all(pkg)
     except Exception as e:  # noqa: BLE001 - optional package missing in this environment

@@ -2,13 +2,15 @@
 // settings), compact evidence rows, compact categories with an "Unknown" breakdown.
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, FileQuestion, RotateCw, ScrollText, TriangleAlert } from 'lucide-react';
-import { Avatar, Badge, Button, Card, Checkbox, Dialog, EmptyState, IconButton } from '../../ui';
+import { CircleCheck, FileCheck2, FileQuestion, RotateCw, ScrollText, TriangleAlert } from 'lucide-react';
+import { Avatar, Badge, Button, Card, Checkbox, Dialog, EmptyState, IconButton, Menu } from '../../ui';
 import { iconFor } from '../../components/CategoryIcon';
 import { displayPath, fmtBytes, fmtNum } from '../../lib/format';
 import { papi, type ProblemGroup, type ProcEvidence, type ProcStatus, type ProcTotals, type RetryOptions, type StatusKey } from '../api';
 import { ItemStatusBadge, NumField, RunBadge, STATUS_HELP, STATUS_LABEL, TextArea, fmtSecs, jobState, problemCount } from '../bits';
 import { useNotify } from '../notify';
+import { exportExceptionReport } from '../report';
+import type { ExceptionFormat } from '../api';
 
 export type IssueFilter = { status?: string; evidence_id?: number; reason?: string };
 
@@ -83,10 +85,13 @@ export function ProblemsSummary({ cid, scopeIds, scopeLabel, active, evidence, o
   return (
     <Card padding="md" className="pp-ps" title="Problems by reason"
       subtitle={q.data ? (q.data.total ? `${scopeLabel} · ${fmtNum(q.data.total)} items in ${groups.length} reason${groups.length === 1 ? '' : 's'} — recorded in the case, not skipped` : `${scopeLabel} · no problem items`) : 'Loading…'}
-      action={retryable.length > 0 ? (
-        <Button variant="secondary" size="sm" leadingIcon={<RotateCw size={14} />} disabled={active} title={active ? 'Available when processing has finished' : 'Re-process problem items in place with higher limits or passwords'}
-          onClick={() => setRetry({ groups: retryable, fixed: false })}>Retry with new settings…</Button>
-      ) : undefined}>
+      action={<span className="pp-ps__acts">
+        <ExceptionReportButton cid={cid} active={active} />
+        {retryable.length > 0 && (
+          <Button variant="secondary" size="sm" leadingIcon={<RotateCw size={14} />} disabled={active} title={active ? 'Available when processing has finished' : 'Re-process problem items in place with higher limits or passwords'}
+            onClick={() => setRetry({ groups: retryable, fixed: false })}>Retry with new settings…</Button>
+        )}
+      </span>}>
       {q.isLoading ? <div className="ui-small ui-muted">Loading…</div> : groups.length === 0 ? (
         <div className="pp-okline"><CircleCheck size={18} className="pp-ok" /><span>No limit-reached, encrypted, damaged, unsupported or failed items.</span></div>
       ) : (
@@ -121,6 +126,32 @@ export function ProblemsSummary({ cid, scopeIds, scopeLabel, active, evidence, o
       )}
       {retry && <RetryDialog cid={cid} groups={retry.groups} fixed={retry.fixed} scopeIds={scopeIds} evidence={evidence} onClose={() => setRetry(null)} />}
     </Card>
+  );
+}
+
+// ------------------------------------------------------------------ exception report
+/** "Exception report" (PDF / Excel / CSV): formal list of every item not fully processed + source reconciliation. */
+export function ExceptionReportButton({ cid, active }: { cid: string; active: boolean }) {
+  const toast = useNotify();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (f: ExceptionFormat) => {
+    setBusy(true);
+    try { await exportExceptionReport(cid, f, toast); } catch (e) { toast('error', 'Exception report failed', (e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Button variant="secondary" size="sm" leadingIcon={<FileCheck2 size={14} />} loading={busy} disabled={active}
+        title={active ? 'Available when processing has finished' : 'Formal report of every item not fully processed, with a reconciliation of every source file'}
+        onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu">Exception report</Button>
+      <Menu open={!!anchor} anchor={anchor} onClose={() => setAnchor(null)} placement="bottom-end" aria-label="Exception report format"
+        onAction={(id) => { setAnchor(null); void run(id as ExceptionFormat); }}
+        items={[
+          { id: 'pdf', label: 'PDF report', description: 'Printable, for the case file' },
+          { id: 'xlsx', label: 'Excel workbook', description: 'Exception list + reconciliation sheets' },
+          { id: 'csv', label: 'CSV list', description: 'One row per exception item' },
+        ]} />
+    </>
   );
 }
 

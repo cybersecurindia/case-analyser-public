@@ -1,15 +1,17 @@
 // Evidence sources: ref3 list of sources (pre-scan metrics in each row) + a floating detail card for the selected one.
 import { useEffect, useId, useState } from 'react';
 import {
-  Archive, FileText, FolderOpen, FolderPlus, HardDrive, Inbox, LoaderCircle, Mail, Plus, RefreshCw, ScanText, Trash2, TriangleAlert,
+  Archive, Disc3, FileText, FolderOpen, FolderPlus, HardDrive, Inbox, LoaderCircle, Mail, Plus, RefreshCw, ScanText, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { baseName, useDesktop } from '../../lib/desktop';
 import { fmtBytes, fmtDay, fmtNum } from '../../lib/format';
-import { Badge, Button, Card, Chip, EmptyState, IconButton, ListRow, RowList, StatNumber } from '../../ui';
+import { Badge, Button, Card, Chip, EmptyState, IconButton, ListRow, PillTabs, RowList, StatNumber } from '../../ui';
 import { Field, Note, TextArea, TextInput, splitUnit } from '../bits';
 import { papi, type ProcEvidence, type ScanResult } from '../api';
 import { newKey } from '../queue';
+import { IMAGE_FILTER, ImageEvidenceStep, imgApi, isImagePath, newImageDraft, volumeName } from '../../features/images';
 import type { SourceDraft } from './Wizard';
+import DuplicateDialog, { dupSummary } from './DuplicateDialog';
 
 const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
 const inside = (a: string, b: string) => norm(a).startsWith(norm(b) + '/');
@@ -89,7 +91,8 @@ function ScanDetail({ s }: { s: ScanResult }) {
   );
 }
 
-export default function SourcesStep({ sources, setSources, existing, problems }: {
+export default function SourcesStep({ cid, sources, setSources, existing, problems }: {
+  cid?: string;
   sources: SourceDraft[];
   setSources: (f: (s: SourceDraft[]) => SourceDraft[]) => void;
   existing: ProcEvidence[];
@@ -107,16 +110,48 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
 
   const patch = (key: string, p: Partial<SourceDraft>) => setSources((l) => l.map((s) => (s.key === key ? { ...s, ...p } : s)));
 
+  const checkDup = (key: string, path: string, kind: 'folder' | 'image') => {
+    if (!cid) return;
+    patch(key, { dupChecking: true });
+    papi.checkDuplicate(cid, path, kind)
+      .then((r) => setSources((l) => l.map((s) => (s.key === key ? { ...s, dup: r, dupChecking: false, dupAsk: r.duplicate && !s.mode } : s))))
+      .catch(() => patch(key, { dupChecking: false, dup: null }));
+  };
+
   const runScan = (key: string, path: string) => {
     patch(key, { scanning: true, scanError: null });
     papi.scan(path, 5)
-      .then((r) => patch(key, { scan: r, scanning: false, path: r.path }))
+      .then((r) => { patch(key, { scan: r, scanning: false, path: r.path }); checkDup(key, r.path, 'folder'); })
       .catch((e) => patch(key, { scanning: false, scanError: (e as Error).message, scan: null }));
+  };
+
+  const runProbe = (key: string, path: string) => {
+    patch(key, { scanning: true, scanError: null });
+    imgApi.probe(path)
+      .then((r) => { setSources((l) => l.map((s) => (s.key === key ? { ...s, scanning: false, path: r.path || s.path, image: { ...(s.image || newImageDraft()), probe: r } } : s))); checkDup(key, r.path || path, 'image'); })
+      .catch((e) => patch(key, { scanning: false, scanError: (e as Error).message }));
+  };
+
+  const addImage = (path: string) => {
+    const p = path.trim().replace(/^"|"$/g, '');
+    if (!p) return;
+    const key = newKey();
+    setSources((l) => [...l, { key, kind: 'image', image: newImageDraft(), path: p, label: baseName(p).replace(/\.[^.]+$/, ''), custodian: '', notes: '', scan: null, scanning: true, scanError: null }]);
+    setSel(key);
+    runProbe(key, p);
+  };
+
+  const browseImage = async () => {
+    const pick = (desk.api as unknown as { pick_file?: (t?: string, i?: string, f?: string) => Promise<string | null> } | null)?.pick_file;
+    if (!pick) return;
+    const p = await pick('Select a disk image (first segment)', undefined, IMAGE_FILTER);
+    if (p) addImage(p);
   };
 
   const add = (path: string) => {
     const p = path.trim().replace(/^"|"$/g, '');
     if (!p) return;
+    if (isImagePath(p)) { addImage(p); return; }
     const key = newKey();
     setSources((l) => [...l, { key, path: p, label: baseName(p), custodian: '', notes: '', scan: null, scanning: true, scanError: null }]);
     setSel(key);
@@ -132,16 +167,17 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
 
   const warnings = (s: SourceDraft): string[] => {
     const w: string[] = [];
-    if (sources.some((o) => o.key !== s.key && norm(o.path) === norm(s.path))) w.push('This folder was added twice.');
+    if (sources.some((o) => o.key !== s.key && norm(o.path) === norm(s.path))) w.push(s.kind === 'image' ? 'This image was added twice.' : 'This folder was added twice.');
     const parent = sources.find((o) => o.key !== s.key && inside(s.path, o.path));
     if (parent) w.push(`This folder is inside “${parent.label || parent.path}” — its files would be processed twice.`);
     const ev = existing.find((e) => norm(e.source_root) === norm(s.path));
-    if (ev) w.push(`Already in this case as evidence #${ev.id} “${ev.label}” (${ev.status}).`);
+    if (ev && !s.dup?.duplicate) w.push(`Already in this case as evidence #${ev.id} “${ev.label}” (${ev.status}).`);
+    if (s.dup?.duplicate) w.push(s.mode === 'new_only' ? `${dupSummary(s.dup.matches[0]).replace(/\.$/, '')} — only new items will be added.` : dupSummary(s.dup.matches[0]));
     return w;
   };
 
   const totals = sources.reduce((a, s) => ({
-    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || 0), containers: a.containers + (s.scan?.containers.total || 0),
+    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || 0), containers: a.containers + (s.scan?.containers.total || 0),
     mail: a.mail + (s.scan?.containers.mail_stores || 0),
   }), { files: 0, bytes: 0, containers: 0, mail: 0 });
   const cur = sources.find((s) => s.key === sel) || null;
@@ -150,31 +186,45 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
   const addBar = (
     <form className="pp-addsrc" onSubmit={(e) => { e.preventDefault(); add(typed); setTyped(''); }}>
       {desk.api && <Button variant="primary" leadingIcon={<FolderPlus size={16} />} onClick={browse}>Add evidence folder…</Button>}
-      <label className="ui-sr-only" htmlFor={pathId}>Evidence folder path</label>
+      {desk.api && <Button variant="secondary" leadingIcon={<Disc3 size={16} />} onClick={browseImage}>Add disk image…</Button>}
+      <label className="ui-sr-only" htmlFor={pathId}>Evidence folder or disk image path</label>
       <TextInput id={pathId} mono className="pp-grow" value={typed} onChange={(e) => setTyped(e.target.value)}
-        placeholder={desk.api ? 'or type / paste a folder path' : 'Folder path on the processing machine, e.g. D:\\Exports\\Laptop'} />
+        placeholder={desk.api ? 'or type / paste a folder or image path' : 'Folder or disk image (E01, dd, VMDK…) on the processing machine, e.g. D:\\Exports\\Laptop'} />
       <Button type="submit" variant={desk.api ? 'secondary' : 'primary'} leadingIcon={<Plus size={15} />} disabled={!typed.trim()}>Add</Button>
+      {!desk.api && <Button variant="secondary" leadingIcon={<Disc3 size={15} />} disabled={!typed.trim()} onClick={() => { addImage(typed); setTyped(''); }}
+        title="Add the typed path as a forensic disk image (E01/Ex01/S01, dd/raw/001, VMDK, VHD/VHDX, QCOW2)">Add as disk image</Button>}
     </form>
   );
+
+  const asking = sources.find((s) => s.dupAsk && s.dup?.duplicate) || null;
+  const dialog = asking && asking.dup ? (
+    <DuplicateDialog source={asking} check={asking.dup}
+      onCancel={() => setSources((l) => l.filter((x) => x.key !== asking.key))}
+      onAll={() => patch(asking.key, { dupAsk: false, mode: 'all' })}
+      onNewOnly={() => patch(asking.key, { dupAsk: false, mode: 'new_only' })} />
+  ) : null;
 
   if (!sources.length) {
     return (
       <Card padding="lg">
         {addBar}
         <EmptyState variant="card" icon={<HardDrive size={22} />} title="No evidence sources yet"
-          description="Typical sources: a laptop or USB export, a mailbox export, a logical phone extraction. Add one folder per device or custodian."
-          actions={desk.api ? <Button variant="secondary" leadingIcon={<FolderOpen size={15} />} onClick={browse}>Browse for a folder…</Button> : undefined} />
+          description="Typical sources: a laptop or USB export, a mailbox export, a logical phone extraction, or a forensic disk image (E01, dd, VMDK, VHDX). Add one source per device or custodian."
+          actions={desk.api ? <><Button variant="secondary" leadingIcon={<FolderOpen size={15} />} onClick={browse}>Browse for a folder…</Button><Button variant="secondary" leadingIcon={<Disc3 size={15} />} onClick={browseImage}>Browse for a disk image…</Button></> : undefined} />
       </Card>
     );
   }
 
   return (
     <div className="pp-srcgrid">
+      {dialog}
       <Card padding="sm" className="pp-srclist">
         <div className="pp-srclist__head">
           <div>
             <div className="pp-srclist__title">Sources <span className="ui-muted ui-tnum">{sources.length}</span></div>
-            <div className="ui-small ui-muted ui-tnum">{fmtNum(totals.files)} files · {fmtBytes(totals.bytes)} · {plural(totals.containers, 'container')}{totals.mail ? ` · ${plural(totals.mail, 'mail store')}` : ''}</div>
+            <div className="ui-small ui-muted ui-tnum">{sources.every((x) => x.kind === 'image')
+              ? `${plural(sources.length, 'disk image')} · ${fmtBytes(totals.bytes)}`
+              : <>{fmtNum(totals.files)} files · {fmtBytes(totals.bytes)} · {plural(totals.containers, 'container')}{totals.mail ? ` · ${plural(totals.mail, 'mail store')}` : ''}{sources.some((x) => x.kind === 'image') ? ` · ${plural(sources.filter((x) => x.kind === 'image').length, 'disk image')}` : ''}</>}</div>
           </div>
         </div>
         {addBar}
@@ -182,6 +232,31 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
           {sources.map((s, i) => {
             const w = warnings(s);
             const sc = s.scan;
+            if (s.kind === 'image') {
+              const pr = s.image?.probe;
+              const vols = pr ? pr.volumes.filter((v) => v.scheme !== 'vss') : [];
+              const locked = vols.filter((v) => v.encrypted && !v.unlocked && !s.image!.excluded.includes(v.id) && !s.image!.keys[v.id]?.trim());
+              return (
+                <ListRow key={s.key} selected={s.key === sel} onClick={() => setSel(s.key)}
+                  leading={<span className="pp-ordinal ui-tnum" aria-label={`Source ${i + 1}`}>{i + 1}</span>}
+                  title={s.label || baseName(s.path)}
+                  badge={s.scanning ? <Badge tone="neutral" size="sm" variant="soft" icon={<LoaderCircle size={11} className="pp-spin" />}>Reading image</Badge>
+                    : s.scanError ? <Badge tone="alert" size="sm">Unreadable</Badge>
+                      : <Badge tone="lavender" size="sm" icon={<Disc3 size={11} />}>Disk image</Badge>}
+                  metrics={pr ? [pr.format.toUpperCase(), fmtBytes(pr.size)] : undefined}
+                  secondary={<span className="ui-mono pp-path" title={s.path}>{s.path}</span>}
+                  tertiary={pr ? (
+                    <span className="pp-chips">
+                      {vols.filter((v) => !s.image!.excluded.includes(v.id)).map((v) => <Chip key={v.id} tone="neutral" size="sm" icon={<HardDrive size={11} />}>{volumeName(v)}</Chip>)}
+                      {pr.segments.length > 1 && <Chip tone="lavender" size="sm">{plural(pr.segments.length, 'segment')}</Chip>}
+                    </span>
+                  ) : s.scanError ? <span className="pp-alerttext">{s.scanError}</span> : <span className="ui-muted">Reading partitions…</span>}
+                  status={s.custodian ? s.custodian : undefined}
+                  warning={w.length ? { text: w.length > 1 ? `${w.length} warnings · ${w[0]}` : w[0], tone: 'warn' }
+                    : locked.length ? { text: `${plural(locked.length, 'encrypted volume')} without a key — will be recorded as locked`, tone: 'warn' } : undefined}
+                />
+              );
+            }
             return (
               <ListRow key={s.key} selected={s.key === sel} onClick={() => setSel(s.key)}
                 leading={<span className="pp-ordinal ui-tnum" aria-label={`Source ${i + 1}`}>{i + 1}</span>}
@@ -214,7 +289,7 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
           title={cur.label || baseName(cur.path)}
           subtitle={<span className="ui-mono pp-break">{cur.path}</span>}
           action={<>
-            <IconButton label="Scan again" variant="soft" icon={<RefreshCw size={16} />} onClick={() => runScan(cur.key, cur.path)} disabled={cur.scanning} />
+            <IconButton label={cur.kind === 'image' ? 'Read image again' : 'Scan again'} variant="soft" icon={<RefreshCw size={16} />} onClick={() => (cur.kind === 'image' ? runProbe(cur.key, cur.path) : runScan(cur.key, cur.path))} disabled={cur.scanning} />
             <IconButton label="Remove source" variant="soft" icon={<Trash2 size={16} />} onClick={() => setSources((l) => l.filter((x) => x.key !== cur.key))} />
           </>}>
           <div className="pp-form">
@@ -229,8 +304,24 @@ export default function SourcesStep({ sources, setSources, existing, problems }:
             </Field>
           </div>
           {warnings(cur).map((x) => <Note key={x} tone="warn" icon={<TriangleAlert size={15} />}>{x}</Note>)}
+          {cid && (
+            <div className="pp-srcmode">
+              <span className="pp-field__label">Add</span>
+              <PillTabs aria-label="Which files to add" size="sm" value={cur.mode || 'all'}
+                onChange={(v) => patch(cur.key, { mode: v as 'all' | 'new_only', dupAsk: false })}
+                items={[{ id: 'all', label: 'All files' }, { id: 'new_only', label: 'New items only' }]} />
+              <span className="ui-small ui-muted">
+                {cur.dupChecking ? 'Comparing with the evidence in this case…'
+                  : (cur.mode || 'all') === 'new_only' ? 'Files whose content (SHA-256) is already in the case are counted as “already present”, not added again.'
+                    : 'Every file is added, even if the same content is already in the case.'}
+              </span>
+            </div>
+          )}
           <hr className="ui-dashed-rule" />
-          {cur.scanning ? (
+          {cur.kind === 'image' ? (
+            <ImageEvidenceStep draft={cur.image || newImageDraft()} onChange={(d) => patch(cur.key, { image: d })}
+              probing={cur.scanning} error={cur.scanError} onReprobe={() => runProbe(cur.key, cur.path)} />
+          ) : cur.scanning ? (
             <div className="pp-scanning"><LoaderCircle size={16} className="pp-spin" /> Pre-scanning folder…</div>
           ) : cur.scanError ? (
             <Note tone="alert" icon={<TriangleAlert size={15} />}>{cur.scanError}</Note>

@@ -167,6 +167,9 @@ export interface SearchFilters {
   size_min?: number; size_max?: number;
   in_archive?: boolean; has_text?: boolean; ext_mismatch?: boolean;
   hide_duplicates?: boolean;
+  /** Items deleted on the file system (disk images) / listed only (content not processed). */
+  deleted?: boolean;
+  listed_only?: boolean;
   family_id?: number; parent_id?: number; thread_id?: number; near_dup_group?: number;
   from?: string[]; to?: string[];
   /** Address appears as sender OR any recipient (OR within the list). */
@@ -194,7 +197,7 @@ export interface SearchRequest {
   facets?: boolean;
 }
 
-export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band' | 'sender' | 'recipient';
+export type FacetKey = 'category' | 'group' | 'ext' | 'custodian' | 'status' | 'tag' | 'year' | 'entity_type' | 'size_band' | 'sender' | 'recipient' | 'deleted' | 'processing';
 export interface SearchResponse {
   total: number;
   took_ms: number;

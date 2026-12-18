@@ -1,0 +1,481 @@
+{
+ "synth_gpt_fat32.raw": {
+  "fs": {
+   "p1": "fat"
+  },
+  "sha256": "803a878c9ae4c454313c3043318107fd54d62927e6e40e65c2acb739a6af4e08",
+  "size": 37748736,
+  "volumes": {
+   "p1": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs/Sub Folder"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Photos"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Long File Name Letter.txt",
+     "sha256": "6d159c8be9d21aef22a1733076e3206d57de0ace87661f5eb756e3189e9a6f43",
+     "size": 1020
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/A.TXT",
+     "sha256": "7ef7aec73d8f7d9286ebbb321c09caaee3bc7d7e07476422b545928db9537e1e",
+     "size": 16
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Sub Folder/deep.bin",
+     "sha256": "2031b304cc8c9bc0f73d478f85e58c661259df4b648ad6ba015ec929ba4b8972",
+     "size": 5000
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Photos/holiday photo 2023.jpg",
+     "sha256": "2dcec9121f4e7753ec0a33e28a2d4abb6e246962ce190d37190ef300e1d5d0e9",
+     "size": 30004
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/_ONE.TXT",
+     "sha256": "421bc08d842ec81556778b20dc2a5bae1fec1ff2c14a9bb8afef1c326c9e9010",
+     "size": 1550
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/deleted long name report.pdf",
+     "sha256": "fbfeb0199a4ba7e241088dac1a0fb1760ffcbcbf55baa584fd1be1624d30f3ba",
+     "size": 9009
+    }
+   ]
+  }
+ },
+ "synth_mbr.raw": {
+  "fs": {
+   "p1": "ntfs",
+   "p2": "ext",
+   "p5": "fat",
+   "p6": "exfat",
+   "p7": "fat"
+  },
+  "layout": {
+   "partitions": [
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw1",
+     "size": 24576,
+     "start": 2048,
+     "type": "7"
+    },
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw2",
+     "size": 8192,
+     "start": 28672,
+     "type": "83"
+    },
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw3",
+     "size": 45056,
+     "start": 38912,
+     "type": "f"
+    },
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw5",
+     "size": 18432,
+     "start": 40960,
+     "type": "6"
+    },
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw6",
+     "size": 16384,
+     "start": 61440,
+     "type": "7"
+    },
+    {
+     "node": "/tmp/synth_myjqpex0/synth_mbr.raw7",
+     "size": 4096,
+     "start": 79872,
+     "type": "1"
+    }
+   ]
+  },
+  "md5": "cb826c5609834140f197483fa2b3a3df",
+  "sha1": "e61b992e920ccb30df2ef1334f6e3d2de8273541",
+  "sha256": "e948ce5a8b85e63953fe88900ab9080981e6fb8fbf12f563c29eaf02b898906b",
+  "size": 44040192,
+  "volumes": {
+   "p1": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/Documents"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Tmp"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/Documents/report.docx",
+     "sha256": "9f624e2dbb5e3e46ffb84643871dc33e4eadfdb47572d2cbd7243ecb0ef65877",
+     "size": 10000
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/Documents/notes.txt",
+     "sha256": "1c552caf1d70c2b8ee9d614c08da1c62861c7aa6a5c42e08b341e2668a407d05",
+     "size": 1360,
+     "streams": {
+      "Zone.Identifier": "4a368d5c1824a90296c2baa9eba706aa056825f9ff5376dda343dcd9258bdf89"
+     }
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/small.txt",
+     "resident": true,
+     "sha256": "21f8098c2148d516193b1fd3365833d4e6944f16466ee4304fd6583eb636f071",
+     "size": 19
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/sparse.bin",
+     "sha256": "18991cfe885cf4d734b4179546f2387e849df82167213b34cd62af7ee1f67c8d",
+     "size": 3145729
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/deleted_secret.txt",
+     "sha256": "ed87a445638767956d113eeb1ca6249495633506ad15b5d1b6c0145a2e22b6fb",
+     "size": 20480
+    },
+    {
+     "deleted": true,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/OldDir"
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Users/Ravi/OldDir/child.txt",
+     "sha256": "43962fac1e8e0d36b7a758080755b0efb6543669d1fdea086f98985991bfb4b0",
+     "size": 500
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": true,
+     "path": "/[Orphaned files]/orphan_me.txt",
+     "sha256": "f7ba828e1c3e80de32f27ff9d386c533d916ecf9ddecd0657bae036d491e99d0",
+     "size": 570
+    }
+   ],
+   "p2": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/home"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/home/ravi"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/home/ravi/a.txt",
+     "sha256": "fd8d7783c8e51e87196797d796bd0d666a16a3751899a90e8ee36127bde103ad",
+     "size": 1200
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/home/ravi/big.bin",
+     "sha256": "37b48094f2e38cea409fef1e7f28a291b24c0394fcd6fd5d2456c43d9533a71b",
+     "size": 70000
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "link_target": "a.txt",
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/home/ravi/link_to_a",
+     "sha256": "18b7cb099a9ea3f50ba899b5ba81e0d377a5f3b16f8f6eeb8b3e58cd4692b993",
+     "size": 5
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": true,
+     "path": "/[Orphaned files]/inode-*",
+     "sha256": null,
+     "size": 5000
+    }
+   ],
+   "p5": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs/Sub Folder"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Photos"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Long File Name Letter.txt",
+     "sha256": "6d159c8be9d21aef22a1733076e3206d57de0ace87661f5eb756e3189e9a6f43",
+     "size": 1020
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/A.TXT",
+     "sha256": "7ef7aec73d8f7d9286ebbb321c09caaee3bc7d7e07476422b545928db9537e1e",
+     "size": 16
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Sub Folder/deep.bin",
+     "sha256": "b081b533f1cfa3013d21b26046e9f56e620f74a4fc6776ba6ba5ad1c534d6a29",
+     "size": 5000
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Photos/holiday photo 2023.jpg",
+     "sha256": "905903a4131a9240ae803f41e6b98ae14db4e59e6f16ea1e0b0847915c6f0f2c",
+     "size": 30004
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/_ONE.TXT",
+     "sha256": "421bc08d842ec81556778b20dc2a5bae1fec1ff2c14a9bb8afef1c326c9e9010",
+     "size": 1550
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/deleted long name report.pdf",
+     "sha256": "891dc470fdfebfb9a29b77b541e210d656ed2224ce631b3009292ec0762472e6",
+     "size": 9009
+    }
+   ],
+   "p6": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/folder"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/folder/keep.txt",
+     "sha256": "e63e059c01f1b72770cda32075421f8269a13a37cf94c8b18fa40c29858612e6",
+     "size": 1400
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Ünïcödé name.dat",
+     "sha256": "3ba3301ad7d5a00023d4d6ec9a2f7d39613506d8922804d2cae937d988f9a83c",
+     "size": 40000
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/folder/to be deleted.bin",
+     "sha256": "df296f8df6ac84925b8e8cd1fbd4867b41e080de4b33e8a34df0873024fb6046",
+     "size": 12345
+    }
+   ],
+   "p7": [
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Docs/Sub Folder"
+    },
+    {
+     "deleted": false,
+     "is_dir": true,
+     "orphan": false,
+     "path": "/Photos"
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Long File Name Letter.txt",
+     "sha256": "6d159c8be9d21aef22a1733076e3206d57de0ace87661f5eb756e3189e9a6f43",
+     "size": 1020
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/A.TXT",
+     "sha256": "7ef7aec73d8f7d9286ebbb321c09caaee3bc7d7e07476422b545928db9537e1e",
+     "size": 16
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/Sub Folder/deep.bin",
+     "sha256": "770beb781db8993797102b165cc7d2a8aa2c497fd2bbd327a93d4a0c748c276a",
+     "size": 5000
+    },
+    {
+     "deleted": false,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Photos/holiday photo 2023.jpg",
+     "sha256": "abfb0506beec332a29feb1cebf258a70ee10f9d3e4b8134551d29dd401bf40ec",
+     "size": 30004
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/_ONE.TXT",
+     "sha256": "421bc08d842ec81556778b20dc2a5bae1fec1ff2c14a9bb8afef1c326c9e9010",
+     "size": 1550
+    },
+    {
+     "deleted": true,
+     "is_dir": false,
+     "mtime": 1683356889,
+     "orphan": false,
+     "path": "/Docs/deleted long name report.pdf",
+     "sha256": "365de1352ecb36fac367cc07a772c51f8fab8d5699d016cbd0ce0d4699e99586",
+     "size": 9009
+    }
+   ]
+  }
+ }
+}

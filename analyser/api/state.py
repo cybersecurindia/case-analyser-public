@@ -13,6 +13,7 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException, Request
 
+from analyser.core import audit_chain
 from analyser.core.case import CASE_SUFFIX, Case, ensure_schema
 
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
@@ -173,6 +174,7 @@ class State:
                     con = sqlite3.connect(os.path.join(path, "case.db"), timeout=60)
                     con.execute("PRAGMA busy_timeout=60000")
                     con.executemany("INSERT INTO audit(at, actor, action, target, detail) VALUES (?,?,?,?,?)", rows)
+                    audit_chain.safe_seal(con)   # hash-chain the batch in the same transaction (single writer)
                     con.commit()
                     con.close()
                 except Exception:

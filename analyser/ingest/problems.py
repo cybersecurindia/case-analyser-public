@@ -38,6 +38,7 @@ _RULES: dict[str, list[tuple[str, re.Pattern]]] = {
         ("permission", re.compile(r"permission|access is denied|errno 13")),
     ],
     "corrupt": [
+        ("hash_mismatch", re.compile(r"stored hash mismatch")),
         ("truncated", re.compile(r"truncat|unexpected end|eof|end of (data|stream|file)")),
         ("picture", re.compile(r"cannot identify image|unidentifiedimage|decoder|image file is truncated")),
         ("zip", re.compile(r"badzipfile|not a zip file|bad magic|crc")),
@@ -64,6 +65,7 @@ _TITLES = {
     "error:folder": "Error — folder could not be listed",
     "error:permission": "Error — access denied",
     "error:other": "Error",
+    "corrupt:hash_mismatch": "Stored hash mismatch",
     "corrupt:truncated": "Damaged — truncated file",
     "corrupt:picture": "Damaged — picture could not be decoded",
     "corrupt:zip": "Damaged — archive structure",
@@ -107,6 +109,11 @@ _EXPLAIN = {
     "error:permission": ("The file could not be read because access was denied.",
                          "Check permissions on the source and retry."),
     "error:other": ("Processing this item failed unexpectedly.", "Retry; the detail shows the parser that failed."),
+    "corrupt:hash_mismatch": ("The content read from the logical image (AD1/L01) does not match the MD5/SHA-1 hash "
+                              "recorded for this file at acquisition: the image was altered or damaged after it was "
+                              "made. The item is kept with its content as read.",
+                              "Compare with the original acquisition (and its log); re-acquire or obtain a verified "
+                              "copy of the image. Report the mismatch."),
     "corrupt:truncated": ("The file ends early (incomplete copy or download).",
                           "Check the original source; re-acquire the file if possible."),
     "corrupt:picture": ("The picture data could not be decoded (damaged, truncated or an unusual variant).",

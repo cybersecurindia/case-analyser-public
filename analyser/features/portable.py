@@ -30,6 +30,7 @@ import zstandard as zstd
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from analyser.core.cas import CHUNK_SIZE, PACK_ROLL
+from analyser.core import audit_chain
 from analyser.core.case import CASE_SUFFIX, SCHEMA_VERSION, TOOL_NAME, TOOL_VERSION, Case, _schema_text, slugify
 from analyser.edition import case_flags
 
@@ -599,6 +600,7 @@ def run_portable(src_path: str, job_id: int, src_id: str, spec: dict, sel: dict,
     dst = None
     try:
         jobs_mod._start(case, job_id, "selecting")
+        src_chain = audit_chain.source_anchor(case.db)    # source chain head at export (recorded in the copy)
         os.makedirs(os.path.join(partial, "store"))
         os.makedirs(os.path.join(partial, "exports"))
         db_file = os.path.join(partial, "case.db")
@@ -679,8 +681,12 @@ def run_portable(src_path: str, job_id: int, src_id: str, spec: dict, sel: dict,
         detail = {"source": src_name, "source_id": src_id, "scope": spec["scope"], "items": counts["items"],
                   "blobs": counts["blobs"], "items_digest": digest_items, "note": note or None,
                   "dropped_links": db_stats["links_dropped"] or None}
+        # the copy starts a NEW tamper-evident chain bound to the source chain head (analyser/core/audit_chain.py)
+        audit_chain.start_derived_chain(dst, {"case_id": src_id, "case_name": src_name, **src_chain})
         dst.execute("INSERT INTO main.audit(at, actor, action, target, detail) VALUES (?,?,?,?,?)",
                     (now, actor, "portable.create", name, json.dumps({k: v for k, v in detail.items() if v is not None})))
+        audit_chain.seal(dst)
+        new_chain = audit_chain.anchor(dst)
         evidence = [{"id": r[0], "label": r[1], "manifest_sha256": r[2], "item_count": r[3], "total_bytes": r[4]}
                     for r in dst.execute("SELECT id, label, manifest_sha256, item_count, total_bytes FROM main.evidence")]
         dst.execute("COMMIT")
@@ -698,7 +704,8 @@ def run_portable(src_path: str, job_id: int, src_id: str, spec: dict, sel: dict,
             "format": FORMAT, "tool": TOOL_NAME, "tool_version": TOOL_VERSION, "schema_version": SCHEMA_VERSION,
             "name": name, "folder": os.path.basename(target), "read_only": True,
             "created_at": iso(now), "created_by": actor, "note": note or None,
-            "source": {"case_id": src_id, "name": src_name, "path": src_path,
+            "audit_chain": new_chain,
+            "source": {"case_id": src_id, "name": src_name, "path": src_path, "audit_chain": src_chain,
                        "created_at": iso(src_info.get("created_at")), "examiner": src_info.get("examiner"),
                        "manifest_sha256": _sha_file(src_manifest)[0] if os.path.isfile(src_manifest) else None,
                        "evidence": evidence},
@@ -726,7 +733,8 @@ def run_portable(src_path: str, job_id: int, src_id: str, spec: dict, sel: dict,
         with open(os.path.join(partial, "manifest.json"), "w", encoding="utf-8") as f:   # ordinary case manifest
             json.dump({"tool": TOOL_NAME, "tool_version": TOOL_VERSION, "case": info, "evidence": evidence,
                        "packs": {p["file"]: p["bytes"] for p in blob_stats["packs"]}, "written_at": now,
-                       "portable_manifest_sha256": man_sha}, f, indent=2)
+                       "portable_manifest_sha256": man_sha, "audit_chain": new_chain,
+                       "source_audit_chain": dict(src_chain, case_id=src_id)}, f, indent=2)
         os.replace(partial, target)
         result = {"path": target, "name": name, "manifest": os.path.join(target, MANIFEST_NAME),
                   "manifest_sha256": man_sha, "items_digest": digest_items, "counts": counts,
@@ -737,6 +745,8 @@ def run_portable(src_path: str, job_id: int, src_id: str, spec: dict, sel: dict,
         case.audit("portable.export", actor=actor, target=name,
                    detail={"path": target, "scope": spec["scope"], "items": counts["items"], "blobs": counts["blobs"],
                            "manifest_sha256": man_sha, "items_digest": digest_items, "note": note or None,
+                           "source_chain_head": {k: src_chain.get(k) for k in ("head_id", "head_hash")},
+                           "copy_chain_id": new_chain.get("chain_id"),
                            "dropped_links": db_stats["links_dropped"]})
         case.db.commit()
     except BaseException as exc:  # noqa: BLE001

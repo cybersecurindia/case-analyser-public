@@ -4,6 +4,7 @@
 #  "Update Case Analyser now" (runs with -Show).
 #
 #  0. pinned.txt in the install folder -> never update (explains why with -Show; -Force overrides once)
+#     channel.txt = 'stable' -> only tagged releases vX.Y.Z are installed (docs/RELEASE.md)
 #  1. look for a newer version of the installed branch on GitHub; nothing new -> exit quietly
 #       git checkout (.git + git.exe present): git fetch / reset
 #       zip install (no git needed):           download the source zip and swap the application files
@@ -136,6 +137,46 @@ function Write-SourceInfo([string]$dir, [string]$mode, [string]$repo, [string]$r
     $o | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'source.json') -Encoding ASCII
 }
 # <<< shared-source-swap
+# >>> update-channel  (docs/RELEASE.md)
+# channel.txt in %LOCALAPPDATA%\CaseAnalyser (or in the install folder): 'stable' -> install only tagged releases
+# vMAJOR.MINOR.PATCH (no pre-releases); anything else or no file -> follow the installed branch as before.
+function Read-Channel {
+    foreach ($f in @((Join-Path $Data 'channel.txt'), (Join-Path $Dir 'channel.txt'))) {
+        if (Test-Path -LiteralPath $f) {
+            $c = ((Get-Content -LiteralPath $f -TotalCount 1) -as [string])
+            if ($c) { return $c.Trim().ToLowerInvariant() }
+        }
+    }
+    return ''
+}
+# Newest release tag of $repo: @{ tag = 'v1.2.3'; sha = '<commit>' } or $null.
+# 1. GitHub tags API  https://api.github.com/repos/<owner>/<repo>/tags   2. fallback: git ls-remote --tags
+function Get-LatestReleaseTag([string]$repo, [string]$gitExe) {
+    $cands = @()
+    try {
+        $api = ($repo -replace '^https://github\.com/', 'https://api.github.com/repos/') + '/tags?per_page=100'
+        $tags = Invoke-RestMethod -UseBasicParsing -Uri $api -UserAgent 'case-analyser-setup' -ErrorAction Stop
+        foreach ($t in @($tags)) {
+            if ([string]$t.name -match '^v(\d+)\.(\d+)\.(\d+)$') {
+                $cands += [pscustomobject]@{ tag = [string]$t.name; sha = [string]$t.commit.sha
+                                             ver = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" }
+            }
+        }
+    } catch { Log "stable channel: tags API unavailable ($($_.Exception.Message))" }
+    if (-not $cands.Count -and $gitExe -and (Test-Path -LiteralPath $gitExe)) {
+        foreach ($ln in @(& $gitExe ls-remote --tags "$repo.git" 2>$null)) {
+            if ($ln -match '^([0-9a-f]{40})\s+refs/tags/(v(\d+)\.(\d+)\.(\d+))(\^\{\})?$') {
+                $cands += [pscustomobject]@{ tag = $Matches[2]; sha = $Matches[1]
+                                             ver = [version]"$($Matches[3]).$($Matches[4]).$($Matches[5])" }
+            }
+        }
+    }
+    if (-not $cands.Count) { return $null }
+    $best = $cands | Sort-Object ver -Descending | Select-Object -First 1
+    return @{ tag = $best.tag; sha = $best.sha }
+}
+# <<< update-channel
+
 # one updater at a time
 $mutex = New-Object System.Threading.Mutex($false, 'Local\CaseAnalyserUpdate')
 if (-not $mutex.WaitOne(0)) { Log 'another update is running - skipped'; Done 0 }
@@ -167,6 +208,13 @@ try {
     if ($info -and $info.repo) { $repo = ([string]$info.repo) -replace '\.git$', '' }
     $git = (Get-Command git -ErrorAction SilentlyContinue).Source
     if (-not $git) { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
+    $channel = Read-Channel
+    if ($channel -eq 'stable') {
+        $rel = Get-LatestReleaseTag $repo $git
+        if (-not $rel) { Log 'stable channel: no release tag found (offline, or none published yet) - staying on the installed version'; Done 0 }
+        if ($Show) { Log "stable channel: newest release $($rel.tag)" }
+        $ref = $rel.tag
+    }
     $useGit = (Test-Path -LiteralPath (Join-Path $Dir '.git')) -and (Test-Path -LiteralPath $git) -and
               -not ($info -and $info.mode -eq 'zip')
 

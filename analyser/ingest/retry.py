@@ -100,8 +100,8 @@ def create_retry_jobs(case, evidence_id: int | None, statuses, reasons, options:
 
 
 class RetryIngestor(Ingestor):
-    def __init__(self, case, job_id: int):
-        super().__init__(case, job_id)
+    def __init__(self, case, job_id: int, params: dict | None = None):
+        super().__init__(case, job_id, params=params)
         self.rp = self.params.get("retry") or {}
         over = {k: v for k, v in (self.rp.get("options") or {}).items() if k in LIMIT_KEYS and v is not None}
         base = json.loads(self.ev["options"] or "{}") or {}
@@ -269,12 +269,21 @@ class RetryIngestor(Ingestor):
             return None
         if r["sha256"] and r["stored"] and self.cas.has(r["sha256"]):
             return ("cas", r["sha256"])
+        if not r["archive_depth"]:   # item inside a disk image: re-open through its locator
+            from .image_ingest import item_locator
+            loc = item_locator(self.db, r["id"])
+            if loc is not None:
+                return ("locator", loc)
         sp = self._source_path(r)
         return ("path", sp) if sp else None
 
     def _task_for(self, r, nat) -> dict | None:
         fam = r["family_id"] if r["family_id"] not in (None, r["id"]) else None
-        if nat[0] == "path":
+        if nat[0] == "locator":
+            job = self._new_task(r["id"], r["name"], r["vpath"], r["archive_depth"], real=True, fam_ctx=fam)
+            job["task"]["locator"] = nat[1]
+            job["task"]["return_native"] = self.opts.get("store_natives_profile") != "none"
+        elif nat[0] == "path":
             job = self._new_task(r["id"], r["name"], r["vpath"], r["archive_depth"], path=fs_path(nat[1]),
                                  real=True, fam_ctx=fam)
         else:
@@ -372,6 +381,8 @@ class RetryIngestor(Ingestor):
         used: set[str] = set()
         new_jobs = []
         for ch in children:
+            if ch.get("is_dir"):   # explicit folder entry of a logical image: folders are created from paths
+                continue
             member = ch["member"]
             parent_id = cid
             if "/" in member:

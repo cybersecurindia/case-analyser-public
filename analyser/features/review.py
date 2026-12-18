@@ -9,7 +9,8 @@ Endpoints (all under /api/cases/{c}; actor = header X-Examiner; every write is a
                                                  batch_id?, mark_reviewed?}                              review.code
   GET    /review/items/{id}/coding              {values, history[]}   (history: who / when / old -> new, append-only)
   GET    /review/items/{id}/context             family, e-mail thread, exact duplicates (each with coding)
-  POST   /review/query                          SearchRequest + {coding?: {key: [values|null] | true}, batch_id?}
+  POST   /review/query                          SearchRequest + {coding?: {key: [values|null] | true}, batch_id?,
+                                                 prioritise?: {project_id, min?, max?, sort?: desc|asc}}
   POST   /review/batches                        {source, size, options, reviewer?, name?}                review.batch.create
   GET    /review/batches                        list with progress
   GET    /review/batches/{id}                   batch + ordered items (summary, coding, reviewed)
@@ -350,13 +351,19 @@ def code_items(c: str, request: Request, body: dict = Body(...)):
         _bad("item_ids is required")
     values = _dict(b.get("values") or {}, "values")
     batch_id = b.get("batch_id")
-    with state_of(request).rw(c) as case:
+    st = state_of(request)
+    with st.rw(c) as case:
         _begin(case)
         res = apply_coding(case, ids, values, actor_of(request), bool(b.get("apply_family")),
                            bool(b.get("apply_duplicates")), int(batch_id) if batch_id is not None else None,
                            b.get("mark_reviewed", True) is not False)
         res["coding"] = {str(k): v for k, v in coding_of(case.db, ids[:500]).items()}
-        return res
+    try:    # prioritised review: retrain in the background every N decisions (derived data only)
+        from analyser.features import prioritise
+        res["retrain_jobs"] = prioritise.after_coding(st, c, actor_of(request))
+    except Exception:  # noqa: BLE001 — coding is committed; prioritisation must never fail it
+        res["retrain_jobs"] = []
+    return res
 
 
 def _history(con, iid: int) -> list[dict]:
@@ -506,7 +513,9 @@ def review_query(c: str, request: Request, body: dict = Body(default={})):
     with st.ro(c) as case:
         con = case.db
         req = {k: b.get(k) for k in ("q", "filters", "include_dirs") if b.get(k) is not None}
-        if not spec and batch_id is None:
+        prio = b.get("prioritise")        # {project_id, min?, max?, sort?}: AI-suggested priority filter / sort
+        pscores: dict = {}
+        if not spec and batch_id is None and not prio:
             res = run_search(con, dict(req, sort=b.get("sort"), page=page, page_size=page_size, facets=b.get("facets", False)))
         else:
             try:
@@ -517,7 +526,11 @@ def review_query(c: str, request: Request, body: dict = Body(default={})):
                 inb = {r[0] for r in con.execute("SELECT item_id FROM review_batch_items WHERE batch_id=?", (batch_id,))}
                 ids = [i for i in ids if i in inb]
             ids = coding_filter(con, ids, _dict(spec, "coding"))
-            sort = b.get("sort") or {}
+            by_score = False
+            if prio:
+                from analyser.features import prioritise
+                ids, pscores, by_score = prioritise.apply_query(con, ids, prio)
+            sort = {} if by_score else (b.get("sort") or {})
             col = {"name": "name COLLATE NOCASE", "size": "size", "mtime": "mtime", "doc_time": "doc_time",
                    "category": "category", "ext": "ext"}.get(sort.get("field") or "")
             if col:
@@ -541,6 +554,8 @@ def review_query(c: str, request: Request, body: dict = Body(default={})):
         cod = coding_of(con, [it["id"] for it in res.get("items", [])])
         for it in res.get("items", []):
             it["coding"] = cod.get(it["id"], {})
+            if prio:
+                it["priority"] = {"score": pscores.get(it["id"])}
         res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
         return res
 

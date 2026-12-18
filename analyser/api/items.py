@@ -20,6 +20,26 @@ def _custodian_names(con: sqlite3.Connection) -> dict[int, str]:
     return {r[0]: r[1] for r in con.execute("SELECT id, name FROM custodians")}
 
 
+def image_flags(con: sqlite3.Connection, ids: list[int]) -> tuple[set[int], set[int]]:
+    """(deleted ids, listed-only ids) among ids - items from disk images (fs_meta.deleted,
+    meta.processing='listed_only'); empty sets for folder evidence."""
+    deleted: set[int] = set()
+    listed: set[int] = set()
+    try:
+        if not con.execute("SELECT 1 FROM fs_meta LIMIT 1").fetchone():
+            return deleted, listed
+    except sqlite3.OperationalError:
+        return deleted, listed
+    for part in chunks(ids):
+        qm = qmarks(len(part))
+        deleted.update(r[0] for r in con.execute(
+            f"SELECT item_id FROM fs_meta WHERE deleted=1 AND item_id IN ({qm})", part))
+        listed.update(r[0] for r in con.execute(
+            f"SELECT id FROM items WHERE id IN ({qm}) AND meta LIKE '%listed_only%' "
+            f"AND CASE WHEN json_valid(meta) THEN json_extract(meta, '$.processing') END='listed_only'", part))
+    return deleted, listed
+
+
 def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
     """rows: sqlite3.Row with ITEM_COLS (any order). Returns ItemSummary dicts in the same order."""
     if not rows:
@@ -62,6 +82,7 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
                 nfind[iid] = n
         except sqlite3.OperationalError:
             pass
+    deleted, listed = image_flags(con, ids)
     out = []
     for r in rows:
         iid = r["id"]
@@ -76,6 +97,7 @@ def summarise_rows(con: sqlite3.Connection, rows: list) -> list[dict]:
             "has_thumb": bool(r["thumb_sha256"]), "ext_mismatch": bool(r["ext_mismatch"]),
             "tags": tags.get(iid, []), "email": emails.get(iid),
             "hash_hits": hits.get(iid, []), "finding_count": nfind.get(iid, 0),
+            "deleted": iid in deleted, "listed_only": iid in listed,
         })
     return out
 

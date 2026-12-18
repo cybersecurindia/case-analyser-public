@@ -7,6 +7,7 @@ import re
 import sqlite3
 from typing import Optional
 
+from ...core import timezones as tzs
 from ..entities import norm_phone
 from ..sniff import WA_LINE
 from ..textutil import to_epoch
@@ -52,6 +53,12 @@ def _date_order(dates: list[str]) -> str:
 
 
 def _mk_ts(d: str, t: str, ampm: Optional[str], order: str) -> Optional[float]:
+    """Wall-clock reading as if UTC (time_basis 'local_unknown' until a zone is applied)."""
+    local = _mk_local(d, t, ampm, order)
+    return to_epoch(local) if local is not None else None
+
+
+def _mk_local(d: str, t: str, ampm: Optional[str], order: str) -> Optional[_dt.datetime]:
     try:
         parts = [int(x) for x in re.split(r"[./-]", d)]
         if len(str(re.split(r"[./-]", d)[0])) == 4:
@@ -71,7 +78,7 @@ def _mk_ts(d: str, t: str, ampm: Optional[str], order: str) -> Optional[float]:
                 hh += 12
             elif ap == "am" and hh == 12:
                 hh = 0
-        return to_epoch(_dt.datetime(y, mo, day, hh, mi, ss))
+        return _dt.datetime(y, mo, day, hh, mi, ss)
     except (ValueError, IndexError):
         return None
 
@@ -98,18 +105,22 @@ def parse_whatsapp(text: str, name: str, limit: int = 200_000):
             sender = normalise_party(mm.group(1))
             body = mm.group(2)
         body = body.replace("\u200e", "").strip()
-        ts = _mk_ts(d, t, ap, order)
-        msgs.append((line_no, ts, sender, body))
+        local = _mk_local(d, t, ap, order)
+        ts = to_epoch(local) if local is not None else None
+        raw_ts = f"{d}, {t}" + (f" {ap}" if ap else "")
+        msgs.append((line_no, ts, sender, body, tzs.stamp(raw_ts, local if ts is not None else None,
+                                                        tzs.LOCAL_UNKNOWN)))
         if sender:
             senders[sender] = senders.get(sender, 0) + 1
     participants = list(senders)
     if len(participants) < 2 and chat and normalise_party(chat) not in participants:
         participants.append(normalise_party(chat))
     arts, comms = [], []
-    for line_no, ts, sender, body in msgs:
+    for line_no, ts, sender, body, tstamp in msgs:
         if len(arts) >= limit:
             break
         data = {"chat": chat, "sender": sender or "(system)", "text": body, "ts": ts, "app": "WhatsApp"}
+        data.update(tstamp)   # raw source time + basis (device local time; zone applied per evidence later)
         for rx in _ATTACH:
             am = rx.search(body)
             if am:
@@ -122,7 +133,8 @@ def parse_whatsapp(text: str, name: str, limit: int = 200_000):
         if sender:
             comm_fanout(comms, "chat", sender, participants, ts, idx, chat)
     meta = {"app": "WhatsApp", "chat": chat, "messages": len(msgs), "participants": participants,
-            "date_order": order, "timezone": "device local time (stored as UTC)"}
+            "date_order": order, "timezone": "device local time (stored as UTC)",
+            "time_basis": tzs.LOCAL_UNKNOWN, "doc_time_from": "first_message"}
     return arts, comms, meta
 
 
@@ -172,14 +184,19 @@ def parse_telegram(obj, name: str, limit: int = 200_000):
             if len(arts) >= limit:
                 break
             ts = None
+            tstamp = {}
             if m.get("date_unixtime"):
                 try:
                     ts = float(m["date_unixtime"])
+                    tstamp = tzs.stamp(m["date_unixtime"], None, tzs.UTC)
                 except (TypeError, ValueError):
                     ts = None
             if ts is None and m.get("date"):
                 try:
-                    ts = to_epoch(_dt.datetime.fromisoformat(str(m["date"])))
+                    dtv = _dt.datetime.fromisoformat(str(m["date"]))
+                    ts = to_epoch(dtv)
+                    tstamp = tzs.stamp(m["date"], None, tzs.UTC) if dtv.tzinfo else \
+                        tzs.stamp(m["date"], dtv, tzs.LOCAL_UNKNOWN)   # Telegram Desktop "date" = local time
                 except ValueError:
                     ts = None
             sender = m.get("from") or m.get("actor") or "(system)"
@@ -188,6 +205,8 @@ def parse_telegram(obj, name: str, limit: int = 200_000):
                 text = str(m.get("action") or "service")
             data = {"chat": cname, "sender": sender, "text": text, "ts": ts, "app": "Telegram",
                     "chat_type": ctype}
+            if ts is not None:
+                data.update(tstamp)
             for k in ("file", "photo", "media_type", "forwarded_from", "reply_to_message_id"):
                 if m.get(k):
                     data[k] = m[k]
@@ -249,7 +268,7 @@ def parse_phone_db(conn: sqlite3.Connection, tables: set, limit: int = 200_000):
                 idx = len(arts)
                 arts.append(art("chat.message", ts, f"{s}: {(body or '')[:120]}",
                                 {"chat": other, "sender": s, "text": body, "ts": ts, "app": app,
-                                 "direction": "out" if outgoing else "in"}, f"table=sms;id={rid}"))
+                                 "direction": "out" if outgoing else "in", **_utc(date, ts)}, f"table=sms;id={rid}"))
                 comms.append({"channel": "sms", "sender": s, "recipient": r, "ts": ts, "artifact_index": idx})
         elif "message" in tables and "handle" in tables and "chat_message_join" in tables:
             app = "iMessage/SMS (iOS)"
@@ -266,7 +285,7 @@ def parse_phone_db(conn: sqlite3.Connection, tables: set, limit: int = 200_000):
                 idx = len(arts)
                 arts.append(art("chat.message", ts, f"{s}: {(body or '')[:120]}",
                                 {"chat": other, "sender": s, "text": body, "ts": ts, "app": service or app,
-                                 "direction": "out" if from_me else "in"}, f"table=message;rowid={rid}"))
+                                 "direction": "out" if from_me else "in", **_utc(date, ts)}, f"table=message;rowid={rid}"))
                 comms.append({"channel": "sms", "sender": s, "recipient": r, "ts": ts, "artifact_index": idx})
         elif "messages" in tables and "key_remote_jid" in _cols(conn, "messages"):
             app = "WhatsApp"
@@ -283,7 +302,7 @@ def parse_phone_db(conn: sqlite3.Connection, tables: set, limit: int = 200_000):
                 s, r = (me, chat) if from_me else (other, me if not rres else f"group:{chat}")
                 idx = len(arts)
                 arts.append(art("chat.message", ts, f"{s}: {(body or '')[:120]}",
-                                {"chat": chat, "sender": s, "text": body, "ts": ts, "app": app},
+                                {"chat": chat, "sender": s, "text": body, "ts": ts, "app": app, **_utc(tsv, ts)},
                                 f"table=messages;id={rid}"))
                 comms.append({"channel": "chat", "sender": s, "recipient": r, "ts": ts, "artifact_index": idx})
         elif "message" in tables and "jid" in tables and "chat" in tables and \
@@ -305,7 +324,7 @@ def parse_phone_db(conn: sqlite3.Connection, tables: set, limit: int = 200_000):
                 r = (f"group:{chat}" if subj else _jid(cjid)) if from_me else (me if not subj else f"group:{chat}")
                 idx = len(arts)
                 arts.append(art("chat.message", ts, f"{s}: {(body or '')[:120]}",
-                                {"chat": chat, "sender": s, "text": body, "ts": ts, "app": app},
+                                {"chat": chat, "sender": s, "text": body, "ts": ts, "app": app, **_utc(tsv, ts)},
                                 f"table=message;id={rid}"))
                 comms.append({"channel": "chat", "sender": s, "recipient": r, "ts": ts, "artifact_index": idx})
     except sqlite3.Error:
@@ -313,6 +332,11 @@ def parse_phone_db(conn: sqlite3.Connection, tables: set, limit: int = 200_000):
     if not app:
         return None
     return arts, comms, {"app": app, "messages": len(arts)}
+
+
+def _utc(raw, ts) -> dict:
+    """Epoch-based phone database times are UTC by definition (raw value kept)."""
+    return tzs.stamp(raw, None, tzs.UTC) if ts is not None else {}
 
 
 def _jid(j) -> str:

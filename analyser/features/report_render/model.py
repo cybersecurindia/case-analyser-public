@@ -35,6 +35,7 @@ import io
 import json
 from datetime import timezone
 
+from analyser.core.audit_chain import report_statement
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
 
 from . import common as C
@@ -44,7 +45,8 @@ DEFAULT_MARKING = "CONFIDENTIAL \u2014 LAW ENFORCEMENT SENSITIVE"
 FORMATS = ("html", "pdf", "docx")
 INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence": True, "methodology": True,
                     "findings": True, "linked_data": True, "excerpts": True, "thumbnails": True,
-                    "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None}
+                    "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
+                    "exceptions": True}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -295,7 +297,7 @@ class _Builder:
             part = need[i:i + 900]
             for r in self.con.execute(
                     "SELECT id, evidence_id, parent_id, custodian_id, vpath, name, size, mime, category, ctime, mtime, "
-                    "atime, doc_time, md5, sha1, sha256, stored, thumb_sha256, is_dir "
+                    "atime, doc_time, md5, sha1, sha256, stored, thumb_sha256, is_dir, meta "
                     f"FROM items WHERE id IN ({','.join('?' * len(part))})", part):
                 self.items[r["id"]] = dict(r)
         return [self.items.get(int(i)) for i in ids if i is not None]
@@ -326,6 +328,52 @@ class _Builder:
     def human(self, t, date_only: bool = False) -> str:
         """Main-body date format in the report's display zone: '13 Mar 2024, 09:32 UTC'."""
         return C.fmt_human(t, self.tz, date_only)
+
+    # time basis of device-local timestamps (analyser/core/timezones.py)
+    _TIME_KEYS = ("ts_raw", "ts_local", "time_basis", "time_zone", "time_zone_source", "time_note")
+
+    @staticmethod
+    def basis_phrase(d: dict | None) -> str:
+        """'' for UTC sources; otherwise how the time was derived, for the zone label beside it."""
+        d = d if isinstance(d, dict) else {}
+        b, z = d.get("time_basis"), d.get("time_zone")
+        if b == "local_unknown":
+            return "device local time, zone unknown"
+        if b == "local_assumed":
+            return f"converted from device local time with {z} (assumed)"
+        if b == "local_detected":
+            return f"converted from device local time with {z} (detected)"
+        return ""
+
+    def human_rec(self, t, d: dict | None) -> str:
+        """Body date of a record in the display zone, with its basis when it was local time."""
+        if t is None:
+            return C.DASH
+        ph = self.basis_phrase(d)
+        return self.human(t) + (f" ({ph})" if ph else "")
+
+    def utc_rec(self, t, d: dict | None) -> str:
+        """Annex form: UTC + raw source value + basis."""
+        d = d if isinstance(d, dict) else {}
+        out = C.fmt_utc(t)
+        if d.get("time_basis") in ("local_unknown", "local_assumed", "local_detected", "utc") and d.get("ts_raw"):
+            out += f" [as recorded: {d['ts_raw']}; {self.basis_phrase(d) or 'UTC'}]"
+        return out
+
+    def time_rows(self, d: dict | None, raw_key: str = "ts_raw") -> list[dict]:
+        """Annex rows: value as recorded, time basis, DST note."""
+        d = d if isinstance(d, dict) else {}
+        b = d.get("time_basis")
+        if b not in ("utc", "local_unknown", "local_assumed", "local_detected"):
+            return []
+        from analyser.core import timezones as _tzs
+        rows = []
+        if d.get(raw_key):
+            rows.append({"k": "Time as recorded", "v": str(d[raw_key]), "mono": True})
+        rows.append({"k": "Time basis", "v": _tzs.describe(b, d.get("time_zone"))})
+        if d.get("time_note"):
+            rows.append({"k": "Time note", "v": str(d["time_note"])})
+        return rows
 
     def ev_label(self, ev_id) -> str:
         ev = self.evidence.get(ev_id)
@@ -563,6 +611,48 @@ class _Builder:
             "AND json_extract(params, '$.evidence_id')=?", (ev["id"],)).fetchone()[0]
         return done or ev.get("added_at")
 
+    def evidence_extra(self, ev: dict) -> list:
+        """Disk-image acquisition details + verification statement, and 'new items only' accounting."""
+        out: list = []
+        try:
+            from analyser.features.images import evidence_image_info
+            info = evidence_image_info(self.con, ev["id"])
+        except Exception:  # noqa: BLE001
+            info = None
+        if info:
+            acq = info.get("acquisition") or {}
+            rows = [{"k": "Evidence type", "v": f"Forensic disk image ({C.s((info.get('format') or '').upper())})"},
+                    {"k": "Image file", "v": C.s(info.get("image_path")), "mono": True}]
+            if len(info.get("segments") or []) > 1:
+                rows.append({"k": "Segments", "v": C.num(len(info["segments"]))})
+            rows.append({"k": "Media size", "v": C.size_text(info.get("media_size"))})
+            for k, label in (("case_number", "Acquisition case number"), ("evidence_number", "Evidence number"),
+                             ("examiner", "Acquired by"), ("acquisition_date", "Acquisition date"),
+                             ("acquiry_software", "Acquisition software"), ("software", "Acquisition software"),
+                             ("media_type", "Media type"), ("notes", "Acquisition notes")):
+                v = acq.get(k)
+                if v not in (None, "") and not isinstance(v, (dict, list)):
+                    rows.append({"k": label, "v": str(v)})
+            for algo, h in (info.get("stored_hashes") or {}).items():
+                rows.append({"k": f"Acquisition {algo.upper()}", "v": h, "mono": True})
+            if info.get("profile"):
+                rows.append({"k": "Processing profile", "v": str(info["profile"])})
+            rows.append({"k": "Verification", "v": C.s(info.get("verification_statement"))})
+            if info.get("verified_at"):
+                rows.append({"k": "Verified (UTC)", "v": C.fmt_utc(info.get("verified_at"))})
+            out.append({"t": "kv", "rows": rows})
+        try:
+            r = self.con.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM evidence_already_present "
+                                 "WHERE evidence_id=?", (ev["id"],)).fetchone()
+        except Exception:  # noqa: BLE001
+            r = (0, 0)
+        if r and r[0]:
+            out.append({"t": "p", "text": (
+                f"Processed as \u201cnew items only\u201d: {C.num(r[0])} file(s) ({C.size_text(r[1])}) found in this "
+                "source were already present in the case with the same SHA-256 and were recorded but not added "
+                "again. Files found = items added + already present."), "style": "muted"})
+        return out
+
     # ------------------------------------------------------------------ annex: evidence sources
     def evidence_section(self, tot: dict):
         info = self.info
@@ -583,6 +673,7 @@ class _Builder:
                 {"k": "Size", "v": C.size_text(ev.get("total_bytes"))},
                 {"k": "Manifest SHA-256", "v": C.s(ev.get("manifest_sha256")), "mono": True},
                 {"k": "Processed (UTC)", "v": C.fmt_utc(self.ev_done(ev))}]})
+            blocks += self.evidence_extra(ev)
         if self.inc["case_summary"]:
             kv = [{"k": "Case name", "v": C.s(info.get("name"))}, {"k": "Case number", "v": C.s(info.get("case_number"))},
                   {"k": "Agency", "v": C.s(info.get("agency"))}, {"k": "Unit", "v": C.s(info.get("unit"))}]
@@ -683,6 +774,7 @@ class _Builder:
             {"k": "Case created with", "v": f"{info.get('tool') or TOOL_NAME} {info.get('tool_version') or C.DASH}"},
             {"k": "Case schema version", "v": C.s(info.get("schema_version"))},
             {"k": "Report settings SHA-256", "v": settings_digest(self.settings), "mono": True},
+            {"k": "Audit log integrity", "v": report_statement(self.con, self.gen)["text"]},
         ]})
         blocks.append({"t": "subhead", "text": "Processing options per evidence source"})
         if not self.evidence:
@@ -730,8 +822,13 @@ class _Builder:
               f"Times in the annexes are shown in Coordinated Universal Time (UTC); the main body uses {self.tz_label}.",
               "File-system times (created, modified, accessed) are as recorded by the source file system or "
               "container; document times (for example email sent, EXIF date taken, document created) come from "
-              "the item\u2019s own metadata. Some sources (for example chat exports) record device-local time "
-              "without a zone; such times are reproduced as recorded."]
+              "the item\u2019s own metadata. Some sources (for example chat exports, or EXIF dates without an "
+              "offset) record device-local time without a zone. Each such time is labelled with its basis: "
+              "\u201cdevice local time, zone unknown\u201d (the clock reading is shown as if it were UTC), or converted "
+              "to UTC with the time zone assumed by the examiner or detected in the evidence (Windows registry, "
+              "EXIF offset, phone settings). The annexes give the value exactly as recorded beside the UTC time. "
+              "An ambiguous local time at a daylight-saving change is read as the earlier occurrence, and this is "
+              "noted beside it."]
         if self.tz_label != "UTC":
             tl.append(f"The report was generated on {C.fmt_in_zone(self.gen, self.tz, self.tz_label)}.")
         if self.tz_note:
@@ -780,6 +877,8 @@ class _Builder:
             if k == "sent_at" and v in (None, ""):
                 continue
             rows.append({"k": lab, "v": C.fmt_utc(v)})
+            if k == "doc_time" and v not in (None, ""):
+                rows += self.time_rows(_jl(it.get("meta"), {}) if it.get("meta") else {}, "doc_time_raw")
         ev = prov.get("evidence") if isinstance(prov.get("evidence"), dict) else None
         if ev:
             ev_txt = f"#{ev.get('id')} {ev.get('label') or ''}".strip()
@@ -809,12 +908,13 @@ class _Builder:
         return rows
 
     def record_rows(self, a: dict) -> list[dict]:
-        rows = [{"k": "Record type", "v": C.s(a.get("type"))}, {"k": "Record time", "v": C.fmt_utc(a.get("ts"))},
-                {"k": "Summary", "v": C.s(a.get("title"))}, {"k": "Locator", "v": C.s(a.get("locator")), "mono": True}]
         data = a.get("data") or {}
+        rows = [{"k": "Record type", "v": C.s(a.get("type"))}, {"k": "Record time", "v": C.fmt_utc(a.get("ts"))},
+                *self.time_rows(data),
+                {"k": "Summary", "v": C.s(a.get("title"))}, {"k": "Locator", "v": C.s(a.get("locator")), "mono": True}]
         n = 0
         for k, v in data.items():
-            if k in ("ts",) or v in (None, "", [], {}):
+            if k in ("ts",) or k in self._TIME_KEYS or v in (None, "", [], {}):
                 continue
             n += 1
             if n > MAX_RECORD_FIELDS:
@@ -892,8 +992,8 @@ class _Builder:
                 if att:
                     txt = (txt + " " if txt else "") + f"[attachment: {att}]"
                 ts = a.get("ts") if a.get("ts") is not None else d.get("ts")
-                human.append({"ts": self.human(ts), "sender": C.s(d.get("sender")), "text": txt})
-                tech.append({"ts": C.fmt_utc(ts), "sender": C.s(d.get("sender")), "text": txt})
+                human.append({"ts": self.human_rec(ts, d), "sender": C.s(d.get("sender")), "text": txt})
+                tech.append({"ts": self.utc_rec(ts, d), "sender": C.s(d.get("sender")), "text": txt})
                 if a["item_id"] not in src_items:
                     src_items.append(a["item_id"])
             first = arts[0]["data"] if arts else {}
@@ -1093,7 +1193,7 @@ class _Builder:
             tech += [{"t": "subhead", "text": "Record"}, {"t": "kv", "rows": self.record_rows(a)}]
             if readable and not (isinstance(f.get("excerpt"), dict) and f["excerpt"].get("type")):
                 label = str(a.get("type") or "record").replace(".", " ").replace("_", " ").capitalize()
-                when = f" \u00b7 {self.human(a.get('ts'))}" if a.get("ts") is not None else ""
+                when = f" \u00b7 {self.human_rec(a.get('ts'), a.get('data'))}" if a.get("ts") is not None else ""
                 if a.get("title"):
                     body.append({"t": "excerpt", "text": str(a["title"]), "lines": [],
                                  "caption": f"{label}{when}"})
@@ -1400,6 +1500,14 @@ class _Builder:
             "empty": "No finding-related audit entries."})
         return blocks
 
+    def exceptions_annex(self):
+        """Annex "Exceptions and reconciliation" (analyser/features/exceptions.py): readable layout = summary and
+        reconciliation, the full list is the separate processing exception report; detailed = full list inline."""
+        from analyser.features import exceptions as X
+        data = X.compute(self.case)
+        readable = self.layout == "readable"
+        return X.summary_blocks(data, full_list=not readable, list_cap=X.ANNEX_MAX_ROWS, compact=readable)
+
     def file_index(self):
         ids = sorted(self.refs)
         self.load_items(ids)
@@ -1423,7 +1531,8 @@ class _Builder:
     ANNEX_TITLES = {"provenance": "Provenance", "links": "Linked data",
                     "evidence": "Evidence sources and manifest hashes", "processing": "Processing settings",
                     "search-terms": "Search term report", "hash-hits": "Hash-set matches",
-                    "audit": "Audit summary", "file-index": "File index", "glossary": "Glossary"}
+                    "audit": "Audit summary", "file-index": "File index", "glossary": "Glossary",
+                    "exceptions": "Exceptions and reconciliation"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1438,7 +1547,8 @@ class _Builder:
             ("evidence", inc["evidence"]), ("processing", inc["methodology"]),
             ("search-terms", inc.get("search_terms") is not None), ("hash-hits", inc["hash_hits"]),
             ("audit", inc["audit_summary"]), ("file-index", True),
-            ("glossary", bool(self.settings.get("include_glossary", True)))) if on]
+            ("glossary", bool(self.settings.get("include_glossary", True))),
+            ("exceptions", bool(inc.get("exceptions", True)))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
         self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
         return body, annex
@@ -1480,7 +1590,8 @@ class _Builder:
             "evidence": lambda: self.evidence_section(tot), "processing": self.methodology,
             "search-terms": lambda: self.str_appendix(inc["search_terms"], self.annex["search-terms"]),
             "hash-hits": lambda: self.hash_appendix(self.annex["hash-hits"]),
-            "audit": self.audit_appendix, "file-index": self.file_index, "glossary": self.glossary}
+            "audit": self.audit_appendix, "file-index": self.file_index, "glossary": self.glossary,
+            "exceptions": self.exceptions_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

@@ -1,7 +1,8 @@
 import { Briefcase, HardDrive, ListChecks, Pencil, Settings2, TriangleAlert } from 'lucide-react';
 import { joinPath } from '../../lib/desktop';
 import { fmtBytes, fmtNum } from '../../lib/format';
-import { Button, Card, Chip, ListRow, StatNumber } from '../../ui';
+import { Badge, Button, Card, Chip, ListRow, StatNumber } from '../../ui';
+import { IMAGE_PROFILES } from '../../features/images';
 import type { KeywordList } from '../../api/types';
 import { IconTile, KV, Note, splitUnit } from '../bits';
 import { PRESETS, loadProfiles, optionsSummary, parsePasswords } from '../options';
@@ -16,10 +17,11 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
   const prof = [...PRESETS, ...loadProfiles()].find((p) => p.id === st.profileId);
   const lists = st.keywordLists.filter((l) => l.name.trim() && l.terms.trim());
   const totals = st.sources.reduce((a, s) => ({
-    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || 0), containers: a.containers + (s.scan?.containers.total || 0),
+    files: a.files + (s.scan?.files || 0), bytes: a.bytes + (s.scan?.bytes || s.image?.probe?.size || 0), containers: a.containers + (s.scan?.containers.total || 0),
     mail: a.mail + (s.scan?.containers.mail_stores || 0), partial: a.partial || !!s.scan?.partial,
   }), { files: 0, bytes: 0, containers: 0, mail: 0, partial: false });
   const pw = parsePasswords(st.passwords).length;
+  const nImg = st.sources.filter((s) => s.kind === 'image').length;
   const edit = (s: string, what: string) => <Button variant="ghost" size="sm" leadingIcon={<Pencil size={13} />} onClick={() => onEdit(s)} aria-label={`Edit ${what}`}>Edit</Button>;
   const [size, unit] = splitUnit(fmtBytes(totals.bytes));
 
@@ -32,7 +34,9 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
         title={mode === 'new' ? f.name : caseName}>
         <div className="pp-review__stats">
           <StatNumber size="xl" value={fmtNum(st.sources.length)} label={`evidence source${st.sources.length === 1 ? '' : 's'}`} />
-          <StatNumber size="xl" value={`${fmtNum(totals.files)}${totals.partial ? '+' : ''}`} label="files (pre-scan)" />
+          {nImg > 0 && nImg === st.sources.length
+            ? <StatNumber size="xl" value={fmtNum(nImg)} label={`disk image${nImg === 1 ? '' : 's'} (files counted while processing)`} />
+            : <StatNumber size="xl" value={`${fmtNum(totals.files)}${totals.partial ? '+' : ''}`} label={nImg ? `files (pre-scan) + ${nImg} disk image${nImg === 1 ? '' : 's'}` : 'files (pre-scan)'} />}
           <StatNumber size="xl" value={size} unit={unit} label="source data" />
           <StatNumber size="xl" value={fmtNum(totals.containers)} label={`containers${totals.mail ? ` · ${fmtNum(totals.mail)} mail store${totals.mail === 1 ? '' : 's'}` : ''}`} />
         </div>
@@ -77,8 +81,10 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
           {st.sources.map((s, i) => (
             <ListRow key={s.key}
               leading={<span className="pp-ordinal ui-tnum">{i + 1}</span>}
-              title={s.label || '(folder name)'}
-              metrics={s.scan ? [`${fmtNum(s.scan.files)}${s.scan.partial ? '+' : ''} files`, fmtBytes(s.scan.bytes), `${fmtNum(s.scan.containers.total)} containers`] : ['—']}
+              title={s.label || (s.kind === 'image' ? '(image name)' : '(folder name)')}
+              badge={s.kind === 'image' ? <Badge tone="lavender" size="sm">Disk image</Badge> : undefined}
+              metrics={s.kind === 'image' && s.image?.probe ? [s.image.probe.format.toUpperCase(), fmtBytes(s.image.probe.size), IMAGE_PROFILES.find((p) => p.id === s.image!.options.image_profile)?.name || '', s.image.options.verify_image ? 'verify' : 'no verify']
+                : s.scan ? [`${fmtNum(s.scan.files)}${s.scan.partial ? '+' : ''} files`, fmtBytes(s.scan.bytes), `${fmtNum(s.scan.containers.total)} containers`] : ['—']}
               secondary={<span className="ui-mono pp-path" title={s.path}>{s.path}</span>}
               tertiary={s.notes ? <span className="ui-muted" title={s.notes}>{s.notes}</span> : undefined}
               status={s.custodian || 'No custodian'}

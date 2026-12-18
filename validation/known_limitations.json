@@ -1,0 +1,10 @@
+[
+ {"area": "scope", "item": "Disk images (E01/raw/VMDK/VHD/QCOW2), file systems, deleted files", "level": "not validated", "detail": "Not covered by this validation suite; validate separately before relying on it."},
+ {"area": "scope", "item": "Acquisition, carving, password recovery", "level": "not performed", "detail": "Out of scope of the tool."},
+ {"area": "OCR", "item": "Text from scanned documents", "level": "engine dependent", "detail": "OCR is off in the default validation run; accuracy depends on the OCR engine, version and language data."},
+ {"area": "entities", "item": "Phone numbers, person names, places", "level": "heuristic", "detail": "Pattern / dictionary based; false positives and negatives possible. IBAN (mod-97) and card numbers (Luhn) are checksum-validated."},
+ {"area": "integrity", "item": "Audit log hash chain", "level": "tamper-evident", "detail": "Detects changes after sealing; a complete rewrite of the chain is detected only against a chain head kept outside the case folder. Rows before chaining are chained retroactively."},
+ {"area": "validation", "item": "Baseline expectations", "level": "regression", "detail": "Category counts, thread count, entity sets and keyword hits come from a reviewed earlier run, not from an independent implementation."},
+ {"area": "repeatability", "item": "Byte identity of case.db / pack files", "level": "not achieved", "detail": "Timestamps and storage order differ between runs; content identity is the acceptance criterion."},
+ {"area": "certificate", "item": "Section 63 BSA certificate template", "level": "draft template", "detail": "Statutory wording not reproduced; to be completed by the signers and reviewed by legal counsel."}
+]

@@ -1,0 +1,22 @@
+/* Exception report dialog (ReportsPageExceptions.tsx) */
+.fx-exc { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fx-exc__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 4px 0 2px; }
+.fx-exc__note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-sm);
+  background: var(--card-nested); color: var(--ink); font-size: 13px; line-height: 1.45; }
+.fx-exc__note svg { flex: none; margin-top: 2px; }
+.fx-exc__note.is-ok svg { color: var(--lime-strong, var(--lime)); }
+.fx-exc__note.is-alert { background: var(--red-soft); }
+.fx-exc__note.is-alert svg { color: var(--red); }
+.fx-exc__h { color: var(--ink-2); margin-top: 4px; }
+.fx-exc__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fx-exc__table th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12px; padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+.fx-exc__table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.fx-exc__res > span { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.fx-exc__table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.fx-exc__ev { font-weight: 500; overflow-wrap: anywhere; }
+.fx-exc__reasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fx-exc__reasons li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0;
+  border-bottom: 1px solid var(--line); }
+.fx-exc__rtitle { font-weight: 500; }
+.fx-exc__ract { grid-column: 1 / -1; }

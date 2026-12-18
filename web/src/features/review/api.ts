@@ -33,7 +33,7 @@ export interface CodingHistory {
   source: 'direct' | 'family' | 'duplicate'; source_item_id: number | null; batch_id: number | null;
 }
 export interface ItemCoding { item_id: number; values: Coding; history: CodingHistory[] }
-export type ReviewItem = ItemSummary & { coding: Coding; reviewed?: boolean; reviewed_by?: string | null; has_redactions?: boolean };
+export type ReviewItem = ItemSummary & { coding: Coding; reviewed?: boolean; reviewed_by?: string | null; has_redactions?: boolean; priority?: Priority };
 export interface ItemContext {
   item_id: number; family: ReviewItem[]; thread: ReviewItem[]; duplicates: ReviewItem[];
   batches: { id: number; name: string; reviewed: boolean }[]; redactions: number;
@@ -131,6 +131,62 @@ export const rapi = {
   nextNumber: (cid: string, prefix: string) => request<{ next: number }>('GET', `${c(cid)}/productions/next-number?prefix=${encodeURIComponent(prefix)}`),
   findingFolders: (cid: string) => request<{ id: number; name: string; parent_id: number | null; count: number }[]>('GET', `/cases/${encodeURIComponent(cid)}/findings/folders`),
 };
+
+// ---------------------------------------------------------------------------------------------- prioritised review
+// analyser/features/prioritise.py — scores are derived data: "AI-suggested priority, not a determination".
+export type PrioMode = 'relevance' | 'uncertainty';
+export type PrioReason = 'high_score' | 'uncertainty' | 'random' | 'training_sample';
+export interface PrioSettings { retrain_every: number; auto_retrain: boolean; uncertainty_every: number; mode: PrioMode; seed: number; C: number; min_each: number }
+export interface PrioModel {
+  id: number; version: number; trained_at: string | null; trained_by: string | null; trigger: 'manual' | 'auto'; positives: number; negatives: number;
+  documents: number; features: number; labels_sha256: string; model_sha256: string | null; cv_auc: number | null; cv_folds: number | null; seconds: number | null;
+  params?: Record<string, unknown>; metrics?: Record<string, unknown>;
+}
+export interface PrioProject {
+  id: number; name: string; field_key: string; field_id: number; field_label: string; positive: string; negatives: string[]; settings: PrioSettings;
+  active: boolean; created_at: string | null; created_by: string | null; positives: number; negatives_coded: number; coded: number; ready: boolean;
+  since_train: number; model: PrioModel | null; training: boolean; disclaimer: string;
+}
+export interface Priority { score: number | null; rank?: number | null; reason?: PrioReason }
+export interface PrioTerm { term: string; kind: string; weight: number; highlight: boolean }
+export interface PrioExplain {
+  project_id: number; project: string; field_key: string; positive: string; score: number; rank: number | null; model_version: number | null;
+  for: PrioTerm[]; against: PrioTerm[]; baseline: number; characters_share: number; note: string; disclaimer: string;
+}
+export interface ElusionEstimate {
+  elusion_rate: number; elusion_low: number; elusion_high: number; eluded: number; eluded_low: number; eluded_high: number;
+  recall: number | null; recall_low: number | null; recall_high: number | null;
+}
+export interface ElusionTest {
+  id: number; cutoff: number; population: number; found: number; sample_size: number; seed: number; batch_id: number | null; model_version: number | null;
+  created_at: string | null; created_by: string | null; reviewed: number; positives: number; complete: boolean; item_ids?: number[]; estimate: ElusionEstimate | null; note: string;
+}
+export interface PrioBin { from: number; to: number; uncoded: number; positive: number; negative: number }
+export interface PrioDashboard {
+  project: PrioProject; documents: number; coded: number; positives: number; negatives: number; ignored: number; uncoded: number;
+  histogram: PrioBin[]; estimate: { likely_relevant_uncoded: number; expected_relevant_uncoded: number; note: string } | null;
+  models: PrioModel[]; elusion: ElusionTest[]; by_day: { day: string; positive: number; coded: number }[]; disclaimer: string;
+}
+export interface PrioQueue { project: PrioProject; items: ReviewItem[]; coded: number; remaining: number; model_version: number | null; disclaimer: string }
+
+const pc = (cid: string) => `/cases/${encodeURIComponent(cid)}/prioritise`;
+export const papi = {
+  projects: (cid: string) => request<PrioProject[]>('GET', `${pc(cid)}/projects`),
+  project: (cid: string, id: number) => request<PrioProject>('GET', `${pc(cid)}/projects/${id}`),
+  create: (cid: string, b: { field_key: string; positive: string; negatives?: string[]; name?: string; settings?: Partial<PrioSettings> }) => request<PrioProject>('POST', `${pc(cid)}/projects`, b),
+  update: (cid: string, id: number, b: { name?: string; negatives?: string[]; settings?: Partial<PrioSettings>; active?: boolean }) => request<PrioProject>('PUT', `${pc(cid)}/projects/${id}`, b),
+  train: (cid: string, id: number, force = false) => request<{ job_id: number }>('POST', `${pc(cid)}/projects/${id}/train`, { force }),
+  queue: (cid: string, id: number, limit = 25) => request<PrioQueue>('GET', `${pc(cid)}/projects/${id}/queue?limit=${limit}`),
+  batch: (cid: string, id: number, b: { size: number; reviewer?: string; name?: string }) => request<Batch>('POST', `${pc(cid)}/projects/${id}/batch`, b),
+  dashboard: (cid: string, id: number) => request<PrioDashboard>('GET', `${pc(cid)}/projects/${id}/dashboard`),
+  elusion: (cid: string, id: number, b: { cutoff: number; sample_size: number; create_batch?: boolean; reviewer?: string }) => request<ElusionTest>('POST', `${pc(cid)}/projects/${id}/elusion`, b),
+  item: (cid: string, itemId: number, project?: number | null) => request<{ item_id: number; projects: PrioExplain[]; disclaimer: string }>('GET', `${pc(cid)}/items/${itemId}${project ? `?project=${project}` : ''}`),
+  scores: (cid: string, project: number, item_ids: number[]) => request<{ scores: Record<string, { score: number; rank: number | null }> }>('POST', `${pc(cid)}/scores`, { project_id: project, item_ids }),
+};
+export const REASON_LABEL: Record<PrioReason, string> = {
+  high_score: 'Highest score', uncertainty: 'Uncertainty sample', random: 'Random sample', training_sample: 'Training sample (random)',
+};
+export const fmtPct = (v: number | null | undefined, digits = 0) => (v == null ? '—' : `${(v * 100).toFixed(digits)}%`);
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const STATUS_LABEL: Record<BatchStatus, string> = { not_started: 'Not started', in_progress: 'In progress', completed: 'Completed' };

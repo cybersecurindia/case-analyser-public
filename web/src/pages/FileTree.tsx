@@ -20,6 +20,7 @@ import { copyItem, useItemMenu } from '../examine/itemMenu';
 import { usePublishSelection, usePublishStats } from '../examine/workbench';
 import { useShell } from '../examine/shell';
 import { overlayOpen } from './Analyse';
+import { FsFilterToggles, FsNodeLabel, FsRowStyles, fsNodeIcon, hasFsFlags, isDeleted, isListedOnly, isVolumeName, passesFsFilters, useFsFilters, type FsFlags } from '../features/images';
 import './ExaminerLists.css';
 
 const canExpand = (n: TreeNode) => (n.is_dir || n.is_container) && n.child_count > 0;
@@ -44,6 +45,7 @@ export default function FileTree() {
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const ctx = useContextMenu();
   const shell = useShell();
+  const [fsf, setFsf] = useFsFilters();
 
   const roots = useQuery({ queryKey: qk.sub(cid, 'tree', 'root'), queryFn: () => api.tree(cid) });
   useEffect(() => {
@@ -72,15 +74,15 @@ export default function FileTree() {
       const kids = kidsOf.get(n.id);
       if (!expanded.has(n.id) || !kids) children = [{ id: `load:${n.id}`, label: <span className="ax-tloading">Loading…</span>, disabled: true }];
       else {
-        const dirs = kids.filter((k) => k.is_dir || k.is_container);
+        const dirs = kids.filter((k) => (k.is_dir || k.is_container) && passesFsFilters(k as TreeNode & FsFlags, fsf));
         children = dirs.length ? dirs.map((k) => toNav(k, depth + 1)) : undefined;
       }
     }
     const open = expanded.has(n.id);
     return {
       id: `n:${n.id}`,
-      label: <span className="ax-tlabel" title={n.name}><span>{n.name}</span>{statusBadge(n.status)}</span>,
-      icon: depth === 0 ? <HardDrive /> : n.is_dir ? (open ? <FolderOpen /> : <Folder />) : <CategoryIcon category={n.category} size={16} boxed={false} />,
+      label: <FsNodeLabel n={n}><span className="ax-tlabel" title={isDeleted(n as TreeNode & FsFlags) ? `${n.name} (deleted)` : n.name}><span>{n.name}</span>{statusBadge(n.status)}</span></FsNodeLabel>,
+      icon: depth === 0 ? <HardDrive /> : fsNodeIcon(n) ?? (n.is_dir ? (open ? <FolderOpen /> : <Folder />) : <CategoryIcon category={n.category} size={16} boxed={false} />),
       count: n.child_count ? fmtNum(n.child_count) : undefined,
       children,
     };
@@ -88,8 +90,9 @@ export default function FileTree() {
   const navItems = (roots.data || []).map((r) => toNav(r, 0));
 
   const children = useQuery({ queryKey: qk.sub(cid, 'children', nodeId), queryFn: () => api.children(cid, nodeId!, 1, 1000), enabled: !!nodeId });
+  const allChildren = children.data?.items;
   const items = useMemo(() => {
-    const arr = [...(children.data?.items || [])];
+    const arr = (allChildren || []).filter((i) => passesFsFilters(i as ItemSummary & FsFlags, fsf));
     if (sort) {
       const key = (i: ItemSummary): string | number => sort.field === 'size' ? i.size ?? -1 : sort.field === 'name' ? i.name.toLowerCase() : sort.field === 'category' ? i.category : i.doc_time || i.mtime || '';
       arr.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (sort.dir === 'asc' ? 1 : -1); });
@@ -97,7 +100,14 @@ export default function FileTree() {
       arr.sort((a, b) => Number(b.is_dir || b.is_container) - Number(a.is_dir || a.is_container) || a.name.localeCompare(b.name));
     }
     return arr;
-  }, [children.data, sort]);
+  }, [allChildren, sort, fsf]);
+  // file-system toggles only where image evidence exists (flags present, or volume nodes in view)
+  const fsCounts = useMemo(() => {
+    const l = (allChildren || []) as (ItemSummary & FsFlags)[];
+    return { deleted: l.filter(isDeleted).length, listed: l.filter(isListedOnly).length };
+  }, [allChildren]);
+  const showFsToggles = (allChildren || []).some((i) => hasFsFlags(i) && (isDeleted(i as FsFlags) || isListedOnly(i as FsFlags)))
+    || [...kidsOf.values()].some((k) => k?.some((n) => isVolumeName(n.name) || isDeleted(n as TreeNode & FsFlags)));
 
   const pick = (id: number, item?: number | null) => {
     const p: Record<string, string> = { node: String(id) };
@@ -111,7 +121,7 @@ export default function FileTree() {
   usePublishSelection(checkedIds, itemId);
   usePublishStats({ results: children.data ? children.data.total : null, filters: 0 });
   const itemMenu = useItemMenu({ onOpen: selectItem, onBrowse: (c, sel) => pick(c, sel) });
-  const onOpen = (it: ItemSummary) => { if (it.is_dir || it.is_container) { pick(it.id); setExpanded((e) => new Set([...e, nodeId!, it.id])); } };
+  const onOpen = (it: ItemSummary) => { if (it.is_dir || it.is_container || it.child_count > 0) { pick(it.id); setExpanded((e) => new Set([...e, nodeId!, it.id])); } };
   const nodeMenu = (e: React.MouseEvent, n: TreeNode) => {
     const open = expanded.has(n.id);
     pick(n.id);
@@ -194,13 +204,14 @@ export default function FileTree() {
               {nodeId && <Button size="sm" variant="secondary" leadingIcon={<Filter size={14} />} onClick={() => nav(analyseHref(cid, { filters: { parent_id: nodeId } }))}>Open in Analyse</Button>}
             </span>
           </div>
+          {showFsToggles && <div className="img-fsbar"><FsFilterToggles value={fsf} onChange={setFsf} counts={fsCounts} /></div>}
         </header>
         {children.isLoading ? <SkeletonGroup className="ax-listskel">{Array.from({ length: 6 }, (_, i) => <div key={i} className="ax-skelrow"><Skeleton variant="rect" width={30} height={30} /><div className="ax-skelrow__lines"><Skeleton width="50%" /><Skeleton width="30%" /></div></div>)}</SkeletonGroup>
-          : !items.length ? <div className="ax-main__empty"><EmptyState icon={<FolderOpen />} title="Empty" description="This folder or container has no members." /></div> : (
-            <ResultsTable items={items} total={items.length} selected={itemId} checked={checked} showPath={false} aria-label="Folder contents"
+          : !items.length ? <div className="ax-main__empty">{allChildren?.length ? <EmptyState icon={<FolderOpen />} title="Hidden by filters" description={`All ${fmtNum(allChildren.length)} entries here are deleted or listed-only system files. Turn on “Show deleted” / “Show system files” to see them.`} /> : <EmptyState icon={<FolderOpen />} title="Empty" description="This folder or container has no members." />}</div> : (
+            <><FsRowStyles items={items} /><ResultsTable items={items} total={items.length} selected={itemId} checked={checked} showPath={false} aria-label="Folder contents"
               onSelect={selectItem} onOpen={onOpen}
               onCheck={(id) => setChecked((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-              onContextMenu={(e, it) => itemMenu(e, it)} />
+              onContextMenu={(e, it) => itemMenu(e, it)} /></>
           )}
         {checked.size > 0 && (
           <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">

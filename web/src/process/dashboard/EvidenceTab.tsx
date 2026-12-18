@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, HardDrive, History, Plus, ScrollText, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, HardDrive, History, Plus, RotateCw, ScrollText, TriangleAlert } from 'lucide-react';
 import { fmtBytes, fmtDate, fmtNum } from '../../lib/format';
 import { Button, Card, Chip, EmptyState, ListRow, TaskTree } from '../../ui';
-import type { ProcStatus } from '../api';
+import { isActive, type ProcEvidence, type ProcStatus } from '../api';
+import { ReprocessDialog } from './Reprocess';
+import { ImageEvidenceBadge, ImageEvidenceInfo, looksLikeImage } from '../../features/images';
 import { KV, RunBadge, STATUS_LABEL, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, type RunState } from '../bits';
 
 const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
@@ -16,6 +18,7 @@ const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
   extract_entities: (v) => (v === false ? 'no entities' : null),
   thumbnails: (v) => (v === false ? 'no thumbnails' : null),
   workers: (v) => (v ? `${v} workers` : null),
+  mode: (v) => (v === 'new_only' ? 'new items only' : null),
   use_external_tools: (v) => (v === false ? 'no external tools' : null),
 };
 
@@ -26,6 +29,7 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
   focus?: number | null;
 }) {
   const [open, setOpen] = useState<Record<number, boolean>>(() => (focus != null ? { [focus]: true } : {}));
+  const [reproc, setReproc] = useState<ProcEvidence | null>(null);
   const refs = useRef<Record<number, HTMLDivElement | null>>({});
   const jobs = new Map(status.jobs.map((j) => [j.id, j]));
 
@@ -51,13 +55,14 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
               const state = evState(e.status, j ? jobState(j, status.jobs) : null);
               const opts = Object.entries(e.options || {}).map(([k, v]) => OPT_LABEL[k]?.(v)).filter(Boolean) as string[];
               const reasons = st.by_status ? Object.entries(st.by_status).filter(([k, v]) => k !== 'ok' && v) : [];
+              const img = looksLikeImage(e);
               return (
                 <Fragment key={e.id}>
                   <ListRow ref={(el) => { refs.current[e.id] = el; }} selected={isOpen} onClick={() => setOpen((o) => ({ ...o, [e.id]: !o[e.id] }))}
                     aria-expanded={isOpen}
                     leading={<span className="pp-chev" aria-hidden="true">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>}
                     title={<>#{e.id} {e.label}</>}
-                    badge={<RunBadge state={state} />}
+                    badge={img === false ? <RunBadge state={state} /> : <span className="pp-chips"><RunBadge state={state} /><ImageEvidenceBadge cid={status.case.id} evidenceId={e.id} hint={img} /></span>}
                     metrics={[`${fmtNum(e.item_count || st.items)} items`, fmtBytes(e.total_bytes || st.source_bytes), fmtSecs(j?.elapsed)]}
                     secondary={<span className="ui-mono pp-path" title={e.source_root}>{e.source_root}</span>}
                     tertiary={e.custodian || <span className="ui-muted">No custodian</span>}
@@ -68,6 +73,9 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                       tone: (st.by_status?.corrupt || st.by_status?.error) ? 'alert' : 'warn',
                     } : undefined}
                   />
+                  {isOpen && img !== false && (
+                    <div className="img-evimage"><ImageEvidenceInfo cid={status.case.id} evidenceId={e.id} hint={img} /></div>
+                  )}
                   {isOpen && (
                     <div className="pp-evdetail">
                       <KV rows={[
@@ -76,6 +84,8 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                         ['Nested items', fmtNum(st.nested)],
                         ['Containers', fmtNum(st.containers)],
                         ['Duplicates', fmtNum(st.duplicates)],
+                        ...(e.already_present?.count ? [['Already in case', <span key="ap" title="Processed as “new items only”: files whose SHA-256 was already in the case were recorded, not added again. Found = added + already present.">
+                          {fmtNum(e.already_present.count)} file{e.already_present.count === 1 ? '' : 's'} not added ({fmtBytes(e.already_present.bytes)}) · found = {fmtNum((st.files || 0) + e.already_present.count)}</span>] as [string, JSX.Element]] : []),
                         ['Throughput', j?.items_per_sec != null ? `${fmtRate(j.items_per_sec)} items/s` : '—'],
                         ['Options', opts.length ? <span key="o" className="pp-chips">{opts.map((x) => <Chip key={x} tone="neutral" size="sm">{x}</Chip>)}</span> : 'defaults'],
                         ...(e.notes ? [['Notes', <span key="n" className="pp-pre">{e.notes}</span>] as [string, JSX.Element]] : []),
@@ -91,6 +101,8 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                         <div className="pp-inline">
                           {j && <Button size="sm" variant="secondary" leadingIcon={<ScrollText size={14} />} onClick={() => onLog(j.id)}>View log</Button>}
                           {problems > 0 && <Button size="sm" variant="secondary" leadingIcon={<TriangleAlert size={14} />} onClick={() => onIssues({ evidence_id: e.id })}>Problem items</Button>}
+                          <Button size="sm" variant="secondary" leadingIcon={<RotateCw size={14} />} disabled={e.status === 'running' || e.status === 'queued'}
+                            onClick={() => setReproc(e)}>Re-process…</Button>
                         </div>
                       </div>
                     </div>
@@ -102,14 +114,18 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
         )}
       </Card>
 
+      {reproc && <ReprocessDialog cid={status.case.id} ev={reproc} busy={status.jobs.some(isActive)} onClose={() => setReproc(null)} />}
+
       <Card padding="md" title="Processing jobs" subtitle="Newest first — click a job to open its log">
         {status.jobs.length === 0 ? <div className="ui-small ui-muted">No processing jobs yet.</div> : (
           <div className="pp-rows">
             {status.jobs.map((j) => {
               const ev = status.evidence.find((e) => e.id === j.evidence_id);
+              const p = (j.params || {}) as { reparse?: unknown; reprocess?: unknown; retry?: unknown };
+              const what = p.reparse ? 'Re-run parsers' : p.reprocess ? 'Re-process' : p.retry ? 'Retry' : null;
               return (
                 <ListRow key={j.id} dense onClick={() => onLog(j.id)}
-                  title={<>Job #{j.id} · {ev?.label || '—'}</>}
+                  title={<>Job #{j.id} · {what ? `${what}${ev ? ` · ${ev.label}` : ' · whole case'}` : ev?.label || '—'}</>}
                   badge={<RunBadge state={jobState(j, status.jobs)} />}
                   metrics={[j.phase || '—', fmtSecs(j.elapsed), `${fmtRate(j.items_per_sec)} items/s`]}
                   secondary={<span className="ui-tnum">{fmtDate(j.started_at)} → {j.finished_at ? fmtDate(j.finished_at) : 'running'}</span>}

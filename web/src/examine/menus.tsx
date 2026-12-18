@@ -5,13 +5,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
   LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
-  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, type LucideIcon,
+  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, Puzzle, Monitor, Smartphone, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
 import { bridge, useDesktop } from '../lib/desktop';
 import { saveNativeAs } from '../lib/files';
 import { setTzMode, useTzMode } from '../lib/format';
+import { openTimeZones } from '../features/tz';
 import { qk, useTheme } from '../lib/hooks';
 import { zoomIn, zoomOut, zoomReset } from '../lib/zoom';
 import { useDensity } from '../lib/density';
@@ -61,6 +62,9 @@ export const FEATURE2_VIEWS: ViewDef[] = [
   { to: 'review', label: 'Review', icon: ClipboardCheck, hint: 'Review sets and coding' },
   { to: 'portable', label: 'Portable case', icon: PackageOpen, hint: 'Export a self-contained, read-only copy of the case' },
   { to: 'takeout', label: 'Google Takeout', icon: Package, hint: 'Takeout products, person profile, journeys, activity, logins' },
+  { to: 'windows', label: 'Windows artifacts', icon: Monitor, hint: 'Registry, event logs, USB devices, program execution, file access' },
+  { to: 'phone', label: 'Phone extractions', icon: Smartphone, hint: 'Cellebrite UFDR: device, messages, calls, contacts, apps, accounts, Wi-Fi, locations' },
+  { to: 'custom-artifacts', label: 'Custom artifacts', icon: Puzzle, hint: 'Examiner-defined parsers for apps the built-in parsers do not know' },
 ];
 
 export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2];
@@ -185,7 +189,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         ...VIEWS.map(viewItem),
         SEP,
         ...FEATURE_VIEWS.filter((v) => ['findings', 'conversations', 'connections', 'locations', 'reports'].includes(v.to)).map(viewItem),
-        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable').map(viewItem),
+        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable' && v.to !== 'custom-artifacts' && v.to !== 'phone').map(viewItem),
         SEP,
         ...VIEWS2.map(viewItem),
         SEP,
@@ -197,6 +201,9 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { label: 'Timestamps', submenu: [
           { label: 'UTC', checked: tz === 'utc', onClick: () => setTzMode('utc') },
           { label: 'Local time', checked: tz === 'local', onClick: () => setTzMode('local') },
+          { label: 'Case time zone', checked: tz === 'case', disabled: !inCase, onClick: () => setTzMode('case') },
+          SEP,
+          { label: 'Time zones…', disabled: !inCase, onClick: () => cid && openTimeZones(cid) },
         ] },
         { label: 'Density', submenu: [
           { label: 'Compact', checked: density === 'compact', onClick: () => setDensity('compact') },
@@ -216,9 +223,12 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         featureItem('search-terms'),
         { label: 'Search term report (current results)', icon: <ListChecks size={14} />, disabled: !inCase || view !== 'analyse', onClick: () => go(strHref()) },
         featureItem('automation'),
+        { label: 'Exception report…', icon: <FileBadge size={14} />, hint: 'Items not fully processed + source reconciliation', disabled: !inCase, onClick: () => go('reports?exceptions=1') },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'portable')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'custom-artifacts')!), hint: undefined },
         SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
+        { label: 'Court readiness…', icon: <FileBadge size={14} />, hint: 'Integrity check, Section 63 certificate draft, validation report', disabled: !inCase, onClick: () => go('court') },
         { label: 'Audit log', icon: <ScrollText size={14} />, disabled: !inCase, onClick: () => go('audit') },
         SEP,
         { label: inCase ? 'Open in Case Processor' : 'Case Processor', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(caseInfo?.path) },

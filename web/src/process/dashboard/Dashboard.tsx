@@ -17,6 +17,7 @@ import type { IssueFilter } from './Panels';
 import EvidenceTab from './EvidenceTab';
 import IssuesTab from './IssuesTab';
 import LogTab from './LogTab';
+import { ParsersBanner } from './Reprocess';
 
 export type DashTab = 'processing' | 'evidence' | 'issues' | 'log';
 
@@ -158,6 +159,8 @@ export default function Dashboard({ cid, tab, go, focusEv, onFocusEv }: {
           </div>
         )}
       </div>
+
+      {s?.parsers && s.evidence.length > 0 && <ParsersBanner cid={cid} parsers={s.parsers} active={s.active} />}
 
       {!s ? (
         <SkeletonGroup label="Loading case…" className="pp-skelgrid">

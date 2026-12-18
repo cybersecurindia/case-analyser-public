@@ -17,6 +17,10 @@ import {
   ReviewPage, SearchTermReportPage,
 } from '../features';
 import { TakeoutPage } from '../features/takeout';
+import { CourtPage } from '../features/court';
+import { WindowsArtifactsPage } from '../features/windows';
+import { PhonePage } from '../features/phone';
+import { CustomArtifactsPage } from '../features/custom';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
@@ -102,6 +106,10 @@ export default function App() {
           <Route path="review" element={<ReviewPage />} />
           <Route path="review/*" element={<ReviewPage />} />
           <Route path="takeout" element={<TakeoutPage />} />
+          <Route path="court" element={<CourtPage />} />
+          <Route path="windows" element={<WindowsArtifactsPage />} />
+          <Route path="phone" element={<PhonePage />} />
+          <Route path="custom-artifacts" element={<CustomArtifactsPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

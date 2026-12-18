@@ -343,14 +343,15 @@ FINDING_HEADS = [
 ANNEX_HEADS = [
     "Annex A \u2014 Provenance", "Annex B \u2014 Linked data", "Annex C \u2014 Evidence sources and manifest hashes",
     "Annex D \u2014 Processing settings", "Annex E \u2014 Search term report", "Annex F \u2014 Hash-set matches",
-    "Annex G \u2014 Audit summary", "Annex H \u2014 File index", "Annex I \u2014 Glossary"]
+    "Annex G \u2014 Audit summary", "Annex H \u2014 File index", "Annex I \u2014 Glossary",
+    "Annex J \u2014 Exceptions and reconciliation"]
 
 
 def test_heading_order_identical_across_formats(built):
     data = built["data"]
     hh, dh, ph = html_headings(data["html"]), docx_headings(data["docx"]), pdf_headings(data["pdf"])
     assert hh == dh == ph
-    assert hh[0] == "Executive summary" and hh[-1] == "Annex I \u2014 Glossary"
+    assert hh[0] == "Executive summary" and hh[-1] == "Annex J \u2014 Exceptions and reconciliation"
     assert hh.index("1. Scope and method") < hh.index("2. Examiner notes") < hh.index("3. Findings") \
         < hh.index("Financial transactions") < hh.index("Financial transactions \u203a Hawala network") \
         < hh.index("Communications") < hh.index("Unfiled") < hh.index("Annex A \u2014 Provenance")
@@ -503,7 +504,7 @@ def test_detailed_layout_and_new_options(built):
     assert [x for x in hh if x.startswith("Annex")] == [
         "Annex A \u2014 Evidence sources and manifest hashes", "Annex B \u2014 Processing settings",
         "Annex C \u2014 Search term report", "Annex D \u2014 Hash-set matches", "Annex E \u2014 Audit summary",
-        "Annex F \u2014 File index"]
+        "Annex F \u2014 File index", "Annex G \u2014 Exceptions and reconciliation"]
     h = data["html"].decode("utf-8")
     body = h[h.index('id="sec-findings"'):h.index('id="sec-evidence"')]
     photo = _hashes(_jpeg(640, 480))
@@ -612,7 +613,8 @@ def test_settings_toggles(built):
     heads = [h[2] for h in iter_headings(m)]
     assert heads == ["Executive summary", "1. Findings", "Images", "F-001 \u2014 Photograph of the warehouse",
                      "Annex A \u2014 Provenance", "Annex B \u2014 Evidence sources and manifest hashes",
-                     "Annex C \u2014 File index", "Annex D \u2014 Glossary"]
+                     "Annex C \u2014 File index", "Annex D \u2014 Glossary",
+                     "Annex E \u2014 Exceptions and reconciliation"]
     h = render(m, "html").decode()
     assert "data:image/jpeg" not in h and "linked record" not in h and 'class="marking' not in h
     assert m["meta"]["generated_local"].endswith("UTC+05:30")
