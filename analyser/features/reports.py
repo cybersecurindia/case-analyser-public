@@ -1,7 +1,8 @@
 """Report builder (docs/FEATURES_B1.md §8): the examiner's findings -> court report in HTML, PDF and DOCX.
 
   POST /api/cases/{c}/reports                       {title, folders?, include, formats, examiner?,
-                                                     confidentiality?, timezone?} -> {job_id}
+                                                     confidentiality?, timezone?, layout?, summary_text?,
+                                                     include_glossary?} -> {job_id}
   GET  /api/cases/{c}/reports                       -> {total, items: Report[]}
   GET  /api/cases/{c}/reports/{id}                  -> Report
   GET  /api/cases/{c}/reports/{id}/files/{format}   download (re-verified against the recorded SHA-256)
@@ -9,6 +10,11 @@
 A background job builds one report model (analyser.features.report_render.model) and renders every requested
 format from it, writes `<case>/exports/report-<id>-<slug>.<ext>`, records sha256 + bytes in `reports.files` and
 audits `report.create` with the file hashes. Job phases: collect -> render-<format> ... -> done.
+
+Additive options: layout 'readable' (default: short main body, full provenance and linked data in annexes under
+the same reference numbers F-001 ...) | 'detailed' (provenance tables inline with each finding); timezone = display
+zone of the main body (default: the case time zone, else UTC; the zone is always printed); summary_text = the
+examiner's own executive-summary paragraph(s); include_glossary (default true).
 """
 from __future__ import annotations
 

@@ -53,4 +53,6 @@ def system_report() -> dict:
 
 @router.get("/system")
 def system():
-    return system_report()
+    from analyser.edition import edition_info
+    info = edition_info()
+    return {**system_report(), "edition": info["edition"], "edition_info": info}

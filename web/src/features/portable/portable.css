@@ -1,0 +1,38 @@
+/* Portable case page — layout only; colours, type and radii come from the design tokens. */
+.pc-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--grid-gap, var(--sp-5)); align-items: start; margin-top: var(--sp-6); }
+@media (max-width: 1180px) { .pc-grid { grid-template-columns: minmax(0, 1fr); } }
+.pc-col { display: flex; flex-direction: column; gap: var(--grid-gap, var(--sp-5)); min-width: 0; }
+.pc-verdict { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.pc-verdict__icon { flex: none; width: 40px; height: 40px; border-radius: var(--r-pill); display: grid; place-items: center; background: var(--fill); color: var(--ink); }
+.pc-verdict__icon[data-tone='ok'] { background: var(--lime); color: var(--btn-primary); }
+.pc-verdict__icon[data-tone='bad'] { background: var(--red-soft); color: var(--red-text); }
+.pc-verdict__text { font-size: var(--fs-body); line-height: 1.45; color: var(--ink); }
+.pc-verdict__sub { margin-top: 2px; color: var(--ink-2); font-size: var(--fs-small); line-height: var(--lh-small); }
+.pc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); margin: var(--sp-4) 0 0; padding: 0; }
+.pc-stat { background: var(--card-nested); border-radius: var(--r-inner, var(--r-sm)); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.pc-stat dt { font-size: var(--fs-micro); letter-spacing: var(--track-micro); text-transform: uppercase; color: var(--ink-2); }
+.pc-stat dd { margin: 4px 0 0; font-family: var(--font-display); font-size: var(--fs-title); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-stat dd small { font-family: var(--font-ui); font-size: var(--fs-small); color: var(--ink-2); margin-left: 4px; }
+.pc-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pc-rows li { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-top: 1px solid var(--line); min-width: 0; }
+.pc-rows li:first-child { border-top: 0; }
+.pc-rows__main { flex: 1; min-width: 0; }
+.pc-rows__name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-rows__sub { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--sp-4); margin: 0; font-size: var(--fs-small); }
+.pc-kv dt { color: var(--ink-2); }
+.pc-kv dd { margin: 0; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.pc-section { display: flex; flex-direction: column; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.pc-section:first-child { border-top: 0; padding-top: 0; }
+.pc-section__title { display: flex; align-items: baseline; gap: var(--sp-2); font-weight: 600; color: var(--ink); }
+.pc-section__num { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.pc-picks { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.pc-picks__row { display: flex; align-items: center; gap: var(--sp-2); justify-content: space-between; }
+.pc-picks__count { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pc-options { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pc-preview { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); background: var(--card-nested); font-size: var(--fs-small); color: var(--ink-2); min-height: 44px; }
+.pc-preview b { color: var(--ink); font-weight: 600; }
+.pc-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+.pc-notes { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: var(--fs-small); line-height: var(--lh-small); }
+.pc-notes--warn { color: var(--red-text); }
+.pc-help { color: var(--ink-2); font-size: var(--fs-small); line-height: var(--lh-small); margin: 0; }

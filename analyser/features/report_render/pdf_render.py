@@ -43,9 +43,9 @@ _CMAP: dict[str, frozenset] = {}
 _LOCK = threading.RLock()       # reportlab keeps per-font state: one PDF build at a time
 
 PAGE_W, PAGE_H = A4
-MX = 18 * mm                    # left/right margin
-MT = 24 * mm                    # top margin (header above)
-MB = 20 * mm                    # bottom margin (footer below)
+MX = 25 * mm                    # left/right margin
+MT = 27 * mm                    # top margin (header above)
+MB = 25 * mm                    # bottom margin (footer below)
 FRAME_W = PAGE_W - 2 * MX
 
 
@@ -181,100 +181,130 @@ def _styles() -> dict:
     S = {}
 
     def st(name, **kw):
-        base = dict(fontName=SANS, fontSize=9.2, leading=13.2, textColor=TXT, splitLongWords=1, spaceAfter=0)
+        base = dict(fontName=SANS, fontSize=10.5, leading=15.6, textColor=TXT, splitLongWords=1, spaceAfter=0)
         base.update(kw)
         S[name] = ParagraphStyle(name, **base)
         S[name + "+"] = ParagraphStyle(name + "+", parent=S[name], shaping=1)
 
-    st("body", spaceAfter=5)
-    st("lead", fontSize=9.5, leading=13.8, textColor=_hex("#3a4350"), spaceAfter=6)
-    st("muted", fontName=SANS_I, textColor=MUT, spaceAfter=5)
-    st("small", fontSize=7.6, leading=10.4, textColor=MUT, spaceAfter=5)
-    st("strong", fontName=SANS_B, spaceBefore=6, spaceAfter=2, keepWithNext=1)
-    st("bullet", leftIndent=11, bulletIndent=2, spaceAfter=2.5, bulletFontName=SANS, bulletColor=ACC)
-    st("h1", fontName=SANS_B, fontSize=16, leading=20, textColor=PRI, spaceAfter=12, keepWithNext=1)
-    st("h2", fontName=SANS_B, fontSize=12.5, leading=16, textColor=PRI, spaceBefore=14, spaceAfter=7,
+    st("body", spaceAfter=7)
+    st("lead", fontSize=11, leading=16.6, spaceAfter=8)
+    st("muted", fontName=SANS_I, textColor=MUT, spaceAfter=7)
+    st("small", fontSize=8.6, leading=12.4, textColor=MUT, spaceAfter=6)
+    st("strong", fontName=SANS_B, fontSize=10, leading=14, spaceBefore=10, spaceAfter=2, keepWithNext=1)
+    st("strongc", fontName=SANS_B, fontSize=10, leading=14, spaceBefore=0, spaceAfter=2, keepWithNext=1)
+    st("bullet", leftIndent=13, bulletIndent=2, spaceAfter=3.5, bulletFontName=SANS, bulletColor=MUT)
+    st("h1", fontName=SANS_B, fontSize=19, leading=24, textColor=PRI, spaceAfter=16, keepWithNext=1)
+    st("h2", fontName=SANS_B, fontSize=13.5, leading=18, textColor=PRI, spaceBefore=20, spaceAfter=8,
        keepWithNext=1)
-    st("h3", fontName=SANS_B, fontSize=10.8, leading=14, textColor=TXT, spaceBefore=2, spaceAfter=3,
-       keepWithNext=1, leftIndent=7)
-    st("sub", fontName=SANS_B, fontSize=7.4, leading=10, textColor=ACC, spaceBefore=7, spaceAfter=2.5,
+    st("h3", fontName=SANS_B, fontSize=11.5, leading=15.5, textColor=TXT, spaceBefore=10, spaceAfter=1.5,
        keepWithNext=1)
-    st("meta", fontSize=7.8, leading=11, textColor=MUT, spaceAfter=2, keepWithNext=1, leftIndent=7)
-    st("k", fontName=SANS_B, fontSize=7.8, leading=10.4, textColor=MUT)
-    st("v", fontSize=8.4, leading=11.2)
-    st("vm", fontName=MONO, fontSize=7.8, leading=10.6)
-    st("th", fontName=SANS_B, fontSize=7.4, leading=9.4, textColor=PRI)
-    st("thr", fontName=SANS_B, fontSize=7.4, leading=9.4, textColor=PRI, alignment=TA_RIGHT)
-    st("td", fontSize=7.6, leading=9.8)
-    st("tdr", fontSize=7.6, leading=9.8, alignment=TA_RIGHT)
-    st("tdm", fontName=MONO, fontSize=6.8, leading=9)
-    st("statv", fontName=SANS_B, fontSize=12.5, leading=15, textColor=PRI)
-    st("statk", fontSize=7.2, leading=9.2, textColor=MUT)
-    st("note", fontSize=8.2, leading=11.2)
-    st("comment", fontSize=9, leading=13, backColor=SHADE, borderColor=SHADE, borderWidth=0.1,
-       borderPadding=(5, 6, 6, 6), leftIndent=6, rightIndent=6, spaceBefore=3, spaceAfter=9)
-    st("quote", fontSize=9, leading=13.4, backColor=_hex("#fbfbf8"), borderColor=_hex("#d9d4c2"),
-       borderWidth=0.6, borderPadding=(5, 6, 6, 6), leftIndent=6, rightIndent=6, spaceBefore=4, spaceAfter=10)
-    st("chat_title", fontName=SANS_B, fontSize=8.2, leading=11, spaceAfter=2, keepWithNext=1)
-    st("chat_ts", fontSize=7, leading=9.4, textColor=MUT)
-    st("chat_snd", fontName=SANS_B, fontSize=7.8, leading=10)
-    st("chat_txt", fontSize=8.2, leading=10.8)
-    st("hex", fontName=MONO, fontSize=6.7, leading=8.6, spaceAfter=4)
-    st("caption", fontSize=7.4, leading=10, textColor=MUT, spaceBefore=2, spaceAfter=6)
+    st("sub", fontName=SANS_B, fontSize=10.5, leading=14.5, textColor=PRI, spaceBefore=11, spaceAfter=3,
+       keepWithNext=1)
+    st("subt", fontName=SANS_B, fontSize=7.6, leading=10.5, textColor=MUT, spaceBefore=9, spaceAfter=2,
+       keepWithNext=1)
+    st("sig", fontSize=9.2, leading=13, spaceAfter=5, keepWithNext=1)
+    st("source", fontSize=8.6, leading=12.6, textColor=MUT, spaceAfter=1.5)
+    st("ident", spaceAfter=6)
+    st("ref", fontName=SANS_B, fontSize=10.5, leading=14.5, spaceBefore=14, spaceAfter=4, keepWithNext=1)
+    st("k", fontSize=8.6, leading=12, textColor=MUT)
+    st("kd", fontName=SANS_B, fontSize=9.4, leading=13.4)
+    st("v", fontSize=9.2, leading=12.8)
+    st("vd", fontSize=9.6, leading=14)
+    st("vm", fontName=MONO, fontSize=8, leading=11.6)
+    st("th", fontName=SANS_B, fontSize=8.2, leading=11, textColor=MUT)
+    st("thr", fontName=SANS_B, fontSize=8.2, leading=11, textColor=MUT, alignment=TA_RIGHT)
+    st("td", fontSize=8.6, leading=12)
+    st("tdr", fontSize=8.6, leading=12, alignment=TA_RIGHT)
+    st("tdm", fontName=MONO, fontSize=7.4, leading=10.4)
+    st("statv", fontName=SANS_B, fontSize=17, leading=21, textColor=PRI)
+    st("statk", fontSize=8.4, leading=11.4, textColor=MUT)
+    st("note", fontSize=9.2, leading=13)
+    st("comment", spaceAfter=8)
+    st("quote", fontSize=10, leading=14.8)
+    st("chat_title", fontName=SANS_B, fontSize=9.2, leading=13, spaceAfter=3, keepWithNext=1)
+    st("chat_ts", fontSize=7.6, leading=10.6, textColor=MUT)
+    st("chat_snd", fontName=SANS_B, fontSize=9.2, leading=12.6)
+    st("chat_txt", fontSize=10, leading=14.2)
+    st("hex", fontName=MONO, fontSize=7, leading=9.4, spaceAfter=0)
+    st("caption", fontSize=8.2, leading=11.4, textColor=MUT, spaceBefore=0, spaceAfter=2)
+    st("more", fontName=SANS_I, fontSize=8.2, leading=11.4, textColor=MUT, spaceAfter=1)
+    st("fl_ref", fontName=SANS_B, fontSize=9.6, leading=13.4, textColor=ACC)
+    st("fl_title", fontName=SANS_B, fontSize=9.8, leading=13.6)
+    st("fl_line", fontSize=8.8, leading=12.4, textColor=MUT)
     st("kicker", fontName=SANS_B, fontSize=9, leading=12, textColor=ACC)
-    st("ctitle", fontName=SANS_B, fontSize=24, leading=29, textColor=PRI, spaceBefore=6, spaceAfter=4)
-    st("csub", fontSize=14, leading=18, textColor=MUT, spaceAfter=16)
-    st("cstate", fontSize=7.8, leading=11, textColor=MUT)
-    st("toctitle", fontName=SANS_B, fontSize=16, leading=20, textColor=PRI, spaceAfter=14)
-    st("hdr", fontSize=7.2, leading=9, textColor=MUT)
-    st("hdrr", fontSize=7.2, leading=9, textColor=MUT, alignment=TA_RIGHT)
-    st("mark", fontName=SANS_B, fontSize=7.4, leading=9, textColor=MARK, alignment=TA_CENTER)
+    st("ctitle", fontName=SANS_B, fontSize=28, leading=33, textColor=PRI, spaceBefore=10, spaceAfter=6)
+    st("csub", fontSize=15, leading=20, textColor=MUT, spaceAfter=18)
+    st("clabel", fontSize=7.4, leading=10, textColor=MUT)
+    st("cvalue", fontSize=12, leading=16.4)
+    st("cstate", fontSize=8, leading=11.6, textColor=MUT)
+    st("toctitle", fontName=SANS_B, fontSize=19, leading=24, textColor=PRI, spaceAfter=14)
+    st("hdr", fontSize=7.4, leading=9.4, textColor=MUT)
+    st("hdrr", fontSize=7.4, leading=9.4, textColor=MUT, alignment=TA_RIGHT)
+    st("mark", fontName=SANS_B, fontSize=6.8, leading=9, textColor=MARK, alignment=TA_CENTER)
     return S
+
+
+def _spaced(text: str) -> str:
+    """Letter-spaced capitals for small labels (cover field labels, marking)."""
+    return text.upper()
 
 
 # ------------------------------------------------------------------------------- flowables
 class Heading(Paragraph):
-    """Paragraph that registers a PDF outline entry / TOC entry and draws an underline or a left bar."""
+    """Paragraph that registers a PDF outline entry / TOC entry and optionally draws a hairline underneath."""
 
-    def __init__(self, text_markup, style, level, key, plain, toc_markup=None, rule=None, bar=None):
+    def __init__(self, text_markup, style, level, key, plain, toc_markup=None, rule=None, above=None):
         super().__init__(text_markup, style)
-        self._bm = (level, key, plain, toc_markup)
+        if key is not None:
+            self._bm = (level, key, plain, toc_markup)
         self._rule = rule
-        self._bar = bar
+        self._above = above          # (gap, width, colour): separator above, omitted at the top of a page
+        self._top = False
+
+    def wrap(self, aw, ah):
+        self._top = ah >= PAGE_H - MT - MB - 1
+        return super().wrap(aw, ah)
 
     def draw(self):
         super().draw()
-        c = self.canv
+        if self._above and not self._top:
+            gap, width, color = self._above
+            c = self.canv
+            c.saveState()
+            c.setStrokeColor(color)
+            c.setLineWidth(width)
+            c.line(0, self.height + gap, self.width, self.height + gap)
+            c.restoreState()
         if self._rule:
+            c = self.canv
             width, color = self._rule
             c.saveState()
             c.setStrokeColor(color)
             c.setLineWidth(width)
-            c.line(0, -3, self.width, -3)
-            c.restoreState()
-        if self._bar:
-            c.saveState()
-            c.setFillColor(self._bar)
-            c.rect(0, -1, 3, self.height + 1, stroke=0, fill=1)
+            c.line(0, -4, self.width, -4)
             c.restoreState()
 
 
 class _PageCounter(Flowable):
-    """Invisible indexing flowable: forces a second layout pass so 'Page X of Y' knows Y."""
+    """Invisible indexing flowable: forces further layout passes until 'Page X of Y' and the page references of
+    the executive summary are stable."""
 
     def __init__(self):
         super().__init__()
         self.last = None
         self.cur = None
+        self.last_map: dict = {}
+        self.cur_map: dict = {}
 
     def isIndexing(self):
         return 1
 
     def isSatisfied(self):
-        return self.cur is not None and self.cur == self.last
+        return self.cur is not None and self.cur == self.last and self.cur_map == self.last_map
 
     def beforeBuild(self):
         self.last, self.cur = self.cur, None
+        self.last_map, self.cur_map = self.cur_map, {}
 
     def afterBuild(self):
         pass
@@ -282,6 +312,8 @@ class _PageCounter(Flowable):
     def notify(self, kind, stuff):
         if kind == "PageCount":
             self.cur = stuff
+        elif kind == "PageMap":
+            self.cur_map[stuff[0]] = stuff[1]
 
     def wrap(self, aw, ah):
         return 0, 0
@@ -290,19 +322,44 @@ class _PageCounter(Flowable):
         pass
 
 
+class _PageRef(Flowable):
+    """Right-aligned page number of a bookmarked heading (known from the previous layout pass)."""
+
+    def __init__(self, counter, key, style):
+        super().__init__()
+        self.counter, self.key, self.style = counter, key, style
+
+    def wrap(self, aw, ah):
+        self.width, self.height = aw, self.style.leading
+        return aw, self.height
+
+    def draw(self):
+        pg = self.counter.last_map.get(self.key)
+        c = self.canv
+        c.setFont(self.style.fontName, self.style.fontSize)
+        c.setFillColor(self.style.textColor)
+        c.drawRightString(self.width, self.style.leading - self.style.fontSize, str(pg) if pg else "")
+
+
 class _Doc(BaseDocTemplate):
     def __init__(self, filename, counter, **kw):
         super().__init__(filename, **kw)
         self._counter = counter
 
     def afterFlowable(self, fl):
+        key = getattr(fl, "_dest", None)
+        if key:                                   # link target only (annex block of a finding)
+            self.canv.bookmarkPage(key, fit="XYZ", left=0, top=min(self.frame._y + fl.height + 6, PAGE_H))
+            self.notify("PageMap", (key, self.page))
+            return
         bm = getattr(fl, "_bm", None)
         if not bm:
             return
         level, key, plain, toc_markup = bm
-        top = self.frame._y + fl.height + 4
+        top = self.frame._y + fl.height + 6
         self.canv.bookmarkPage(key, fit="XYZ", left=0, top=min(top, PAGE_H))
         self.canv.addOutlineEntry(plain, key, level, closed=level >= 1)
+        self.notify("PageMap", (key, self.page))
         if toc_markup is not None:
             self.notify("TOCEntry", (level, toc_markup, self.page, key))
 
@@ -320,12 +377,28 @@ class _FixedTS:
         self.tzname = "UTC"
 
 
+_PAD0 = [("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+         ("RIGHTPADDING", (-1, 0), (-1, -1), 0)]
+
+
 # ------------------------------------------------------------------------------- renderer
 class _R:
-    def __init__(self, model: dict):
+    def __init__(self, model: dict, counter=None):
         self.m = model
         self.meta = model["meta"]
         self.S = _styles()
+        self.counter = counter
+        self._dests = set()
+        for sec in model["sections"]:
+            self._collect_dests(sec["blocks"])
+            self._dests.add(sec["anchor"])
+
+    def _collect_dests(self, blocks):
+        for b in blocks:
+            if b["t"] in ("finding", "refblock", "heading"):
+                self._dests.add(b["anchor"])
+            if b["t"] in ("finding", "refblock"):
+                self._collect_dests(b["blocks"])
 
     def P(self, text, style="body", base=None):
         st = self.S[style]
@@ -333,20 +406,22 @@ class _R:
         return Paragraph(mk, self.S[style + "+"] if deva else st)
 
     # --- simple blocks
-    def kv(self, rows, key_w=38 * mm, width=FRAME_W):
+    def kv(self, rows, key_w=38 * mm, width=FRAME_W, defs=False):
         if not rows:
             return Spacer(1, 0)
+        if defs:
+            key_w = 46 * mm
         data = []
         for r in rows:
-            data.append([self.P(r["k"], "k"), self.P(r["v"], "vm" if r.get("mono") else "v")])
+            data.append([self.P(r["k"], "kd" if defs else "k"),
+                         self.P(r["v"], "vm" if r.get("mono") else ("vd" if defs else "v"))])
         t = Table(data, colWidths=[key_w, width - key_w], hAlign="LEFT", splitInRow=1)
+        pad = 5 if defs else 3
         t.setStyle(TableStyle([
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BACKGROUND", (0, 0), (0, -1), SHADE),
             ("LINEBELOW", (0, 0), (-1, -1), 0.4, ROWLINE),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 2.6), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.2),
-        ]))
+            ("TOPPADDING", (0, 0), (-1, -1), pad), ("BOTTOMPADDING", (0, 0), (-1, -1), pad + 0.6),
+        ] + _PAD0))
         return t
 
     def table(self, b):
@@ -359,13 +434,11 @@ class _R:
         data = [head]
         cmds = [
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BACKGROUND", (0, 0), (-1, 0), HEAD),
-            ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE),
-            ("LINEBELOW", (0, 1), (-1, -1), 0.3, ROWLINE),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ROWALT]),
-            ("LEFTPADDING", (0, 0), (-1, -1), 3.2), ("RIGHTPADDING", (0, 0), (-1, -1), 3.2),
-            ("TOPPADDING", (0, 0), (-1, -1), 2.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.8),
-        ]
+            ("LINEBELOW", (0, 0), (-1, 0), 0.7, RULE),
+            ("LINEBELOW", (0, 1), (-1, -1), 0.4, ROWLINE),
+            ("TOPPADDING", (0, 0), (-1, -1), 3.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.8),
+        ] + _PAD0
+        last = len(cols) - 1
         for ci, c in enumerate(cols):
             st = self.S["tdm" if c.get("mono") else ("tdr" if c.get("align") == "right" else "td")]
             cmds.append(("FONT", (ci, 1), (ci, -1), st.fontName, st.fontSize, st.leading))
@@ -376,7 +449,7 @@ class _R:
             cells = []
             for ci, (c, v) in enumerate(zip(cols, row)):
                 v = "" if v is None else str(v)
-                avail = widths[ci] - 6.4
+                avail = widths[ci] - (0 if ci == last else 8) - 0.5
                 st = self.S["tdm" if c.get("mono") else ("tdr" if c.get("align") == "right" else "td")]
                 if c.get("hash") and C.is_hash(v) and pdfmetrics.stringWidth(v, st.fontName, st.fontSize) > avail:
                     split = None
@@ -397,10 +470,10 @@ class _R:
             data.append(cells)
         t = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
         t.setStyle(TableStyle(cmds))
-        return [t, Spacer(1, 6)]
+        return [t, Spacer(1, 9)]
 
     def stats(self, items):
-        n = 4
+        n = max(1, min(4, len(items)))
         cells, row = [], []
         cw = FRAME_W / n
         for k, v in items:
@@ -412,122 +485,195 @@ class _R:
             row += [""] * (n - len(row))
             cells.append(row)
         t = Table(cells, colWidths=[cw] * n, hAlign="LEFT")
-        cmds = [("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-                ("GRID", (0, 0), (-1, -1), 3, colors.white)]
-        for ri, r in enumerate(cells):
-            for ci, cval in enumerate(r):
-                if cval != "":
-                    cmds.append(("BACKGROUND", (ci, ri), (ci, ri), SHADE))
-        t.setStyle(TableStyle(cmds))
-        return [t, Spacer(1, 8)]
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                               ("LINEABOVE", (0, 0), (-1, 0), 0.5, ROWLINE),
+                               ("LINEBELOW", (0, -1), (-1, -1), 0.5, ROWLINE)] + _PAD0))
+        return [Spacer(1, 2), t, Spacer(1, 6)]
 
     def note(self, text, tone):
         t = Table([[self.P(text, "note")]], colWidths=[FRAME_W], hAlign="LEFT")
-        bar = ACC if tone != "warn" else _hex("#b26a00")
-        bg = _hex("#eef4fb") if tone != "warn" else _hex("#fdf6ea")
-        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("LINEBEFORE", (0, 0), (0, -1), 2.5, bar),
-                               ("LEFTPADDING", (0, 0), (-1, -1), 7), ("TOPPADDING", (0, 0), (-1, -1), 4),
-                               ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
-        return [t, Spacer(1, 6)]
+        warn = tone == "warn"
+        cmds = [("LINEBEFORE", (0, 0), (0, -1), 2.2, _hex("#b26a00") if warn else ACC),
+                ("LEFTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+        if warn:
+            cmds.append(("BACKGROUND", (0, 0), (-1, -1), _hex("#fdf6ea")))
+        t.setStyle(TableStyle(cmds))
+        return [t, Spacer(1, 7)]
+
+    def _quoted(self, rows, widths, row_gap=0.0):
+        """Shaded block with a left bar (verbatim material); one table row per line so it splits across pages."""
+        t = Table(rows, colWidths=widths, hAlign="LEFT", splitInRow=1)
+        cmds = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("BACKGROUND", (0, 0), (-1, -1), SHADE),
+                ("LINEBEFORE", (0, 0), (0, -1), 2.2, RULE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 11), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), row_gap), ("BOTTOMPADDING", (0, 0), (-1, -1), row_gap),
+                ("TOPPADDING", (0, 0), (-1, 0), 6), ("BOTTOMPADDING", (0, -1), (-1, -1), 7)]
+        if row_gap:
+            cmds.append(("LINEBELOW", (0, 0), (-1, -2), 0.8, colors.white))
+        t.setStyle(TableStyle(cmds))
+        return t
+
+    def tail(self, b):
+        out = []
+        if b.get("more"):
+            out.append(self.P(b["more"], "more"))
+        if b.get("caption"):
+            out.append(self.P(b["caption"], "caption"))
+        return out
+
+    def excerpt(self, b):
+        lines = C.safe_text(b["text"]).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        rows = [[self.P(x if x.strip() else "\u00a0", "quote")] for x in lines] or [[self.P("\u00a0", "quote")]]
+        out = [self._quoted(rows, [FRAME_W]), Spacer(1, 4)] + self.tail(b)
+        if b.get("lines"):
+            out += [Spacer(1, 3), self.kv(b["lines"])]
+        out.append(Spacer(1, 7))
+        return out
 
     def chat(self, b):
         out = [self.P(b["title"], "chat_title")]
-        rows = [[self.P(x["ts"], "chat_ts"), self.P(x["sender"], "chat_snd"), self.P(x["text"], "chat_txt")]
+        rows = [[[self.P(x["sender"], "chat_snd"), self.P(x["ts"], "chat_ts")], self.P(x["text"], "chat_txt")]
                 for x in b["lines"]]
         if rows:
-            t = Table(rows, colWidths=[35 * mm, 27 * mm, FRAME_W - 62 * mm], hAlign="LEFT", splitInRow=1)
-            t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
-                                   ("LINEBELOW", (0, 0), (-1, -1), 0.3, ROWLINE),
-                                   ("BACKGROUND", (0, 0), (-1, -1), _hex("#fbfbf8")),
-                                   ("LINEBEFORE", (0, 0), (0, -1), 2.5, _hex("#8a7f5a")),
-                                   ("LEFTPADDING", (0, 0), (-1, -1), 5), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
-                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
-            out += [t, Spacer(1, 4)]
-        out.append(self.kv(b["hash_lines"]))
+            out += [self._quoted(rows, [45 * mm, FRAME_W - 45 * mm], row_gap=4), Spacer(1, 4)]
+        out += self.tail(b)
+        if b.get("hash_lines"):
+            out += [Spacer(1, 3), self.kv(b["hash_lines"])]
+        out.append(Spacer(1, 7))
+        return out
+
+    def hexdump(self, b):
+        out = []
+        if b["rows"]:
+            # one table row per block of 32 dump lines: splits cleanly across pages
+            lines = [C.hex_line(r) for r in b["rows"]]
+            rows = [[Preformatted("\n".join(lines[i:i + 32]), self.S["hex"])] for i in range(0, len(lines), 32)]
+            out += [self._quoted(rows, [FRAME_W]), Spacer(1, 4)]
+        out += self.tail(b)
+        if b.get("note"):
+            out.append(self.P(b["note"], "small"))
+        if b.get("hash_lines"):
+            out += [Spacer(1, 3), self.kv(b["hash_lines"])]
+        out.append(Spacer(1, 7))
         return out
 
     def image(self, b):
         w, h = float(b["w"] or 1), float(b["h"] or 1)
-        maxw, maxh = 62 * mm, 62 * mm
+        maxw, maxh = 70 * mm, 62 * mm
         sc = min(maxw / w, maxh / h)
         img = Image(io.BytesIO(b["jpeg"]), width=w * sc, height=h * sc, hAlign="LEFT")
-        frame = Table([[img]], colWidths=[w * sc + 6], hAlign="LEFT")
-        frame.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, RULE), ("LEFTPADDING", (0, 0), (-1, -1), 3),
-                                   ("RIGHTPADDING", (0, 0), (-1, -1), 3), ("TOPPADDING", (0, 0), (-1, -1), 3),
-                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
-        return [KeepTogether([frame, self.P(b["caption"], "caption")])]
+        frame = Table([[img]], colWidths=[w * sc + 1], hAlign="LEFT")
+        frame.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, RULE), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                   ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+        return [KeepTogether([frame, Spacer(1, 4), self.P(b["caption"], "caption")]), Spacer(1, 6)]
 
-    def blocks(self, blocks, in_finding=False):
+    def rich(self, b):
+        style = b.get("style") or "body"
+        st = self.S[style if style in self.S else "body"]
+        out, any_deva = [], False
+        for p in b["parts"]:
+            base = MONO if p.get("mono") else (SANS_B if p.get("bold") else SANS)
+            mk, deva = markup(p["text"], base)
+            any_deva = any_deva or deva
+            if base != SANS:
+                mk = f'<font name="{base}"' + (' size="8"' if p.get("mono") else "") + f">{mk}</font>"
+            color = p.get("color") or (C.COLOR_MUTED if p.get("muted") else None)
+            if p.get("bold") and not color and style == "source":
+                color = C.COLOR_TEXT
+            if color:
+                mk = f'<font color="{color}">{mk}</font>'
+            if p.get("href") and p["href"] in self._dests:
+                mk = f'<a href="#{p["href"]}" color="{C.COLOR_ACCENT}">{mk}</a>'
+            out.append(mk)
+        return Paragraph("".join(out), self.S[st.name + "+"] if any_deva else st)
+
+    def findings_list(self, b):
+        widths = [17 * mm, FRAME_W - 31 * mm, 14 * mm]
+        data = [[self.P("Ref", "th"), self.P("Finding", "th"), self.P("Page", "thr")]]
+        for r in b["rows"]:
+            mk, deva = markup(r["ref"], SANS_B)
+            ref = Paragraph(f'<a href="#{r["anchor"]}">{mk}</a>' if r["anchor"] in self._dests else mk,
+                            self.S["fl_ref"])
+            cell = [self.P(r["title"], "fl_title")]
+            if r.get("line"):
+                cell.append(self.P(r["line"], "fl_line"))
+            data.append([ref, cell, _PageRef(self.counter, r["anchor"], self.S["tdr"])])
+        t = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.7, RULE),
+                               ("LINEBELOW", (0, 1), (-1, -1), 0.4, ROWLINE),
+                               ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)] + _PAD0))
+        return [t, Spacer(1, 9)]
+
+    def blocks(self, blocks, tech=False):
+        """tech: annex / technical context (small upper-case sub-headings instead of body sub-headings)."""
         out = []
+        prev = None
         for b in blocks:
             t = b["t"]
             if t == "p":
                 st = b.get("style") or "normal"
                 out.append(self.P(b["text"], {"normal": "body"}.get(st, st)))
             elif t == "subhead":
-                out.append(self.P(b["text"].upper(), "sub"))
+                out.append(self.P(b["text"].upper(), "subt") if tech else self.P(b["text"], "sub"))
             elif t == "heading":
                 mk, deva = markup(b["text"], SANS_B)
                 st = self.S["h2+" if deva else "h2"]
                 toc = mk if self._in_toc(b["anchor"]) else None
-                out.append(CondPageBreak(40 * mm))
-                out.append(Heading(mk, st, b["level"] - 1, b["anchor"], b["text"], toc, rule=(0.6, RULE)))
+                out.append(CondPageBreak(60 * mm))
+                out.append(Heading(mk, st, b["level"] - 1, b["anchor"], b["text"], toc, rule=(0.5, RULE)))
             elif t == "kv":
-                out += [self.kv(b["rows"]), Spacer(1, 6)]
+                out += [self.kv(b["rows"], defs=b.get("style") == "defs"), Spacer(1, 8)]
             elif t == "stats":
                 out += self.stats(b["items"])
             elif t == "list":
                 for x in b["items"]:
                     mk, deva = markup(x, SANS)
                     out.append(Paragraph(mk, self.S["bullet+" if deva else "bullet"], bulletText="\u2022"))
-                out.append(Spacer(1, 4))
+                out.append(Spacer(1, 5))
             elif t == "table":
                 out += self.table(b)
             elif t == "note":
                 out += self.note(b["text"], b.get("tone"))
-            elif t == "meta":
-                color = C.SIGNIFICANCE.get(b["sig"], ("", C.COLOR_ACCENT))[1]
-                mk, deva = markup(b["text"], SANS)
-                badge = (f'<font name="{SANS_B}" color="#ffffff" backColor="{color}">&nbsp;'
-                         f'{b["sig_label"].upper()}&nbsp;</font>&nbsp;&nbsp;')
-                out.append(Paragraph(badge + mk, self.S["meta+" if deva else "meta"]))
+            elif t == "rich":
+                out.append(self.rich(b))
             elif t == "comment":
-                out.append(self.P(b["text"], "comment"))
+                for para in b["text"].split("\n\n"):
+                    if para.strip():
+                        out.append(self.P(para.strip(), "comment"))
             elif t == "excerpt":
-                out.append(self.P(b["text"], "quote"))
-                out += [self.kv(b["lines"]), Spacer(1, 6)]
+                out += self.excerpt(b)
             elif t == "chat":
                 out += self.chat(b)
-                out.append(Spacer(1, 6))
             elif t == "hex":
-                if b["rows"]:
-                    # one table row per block of 32 dump lines: splits cleanly across pages
-                    lines = [C.hex_line(r) for r in b["rows"]]
-                    rows = [[Preformatted("\n".join(lines[i:i + 32]), self.S["hex"])] for i in range(0, len(lines), 32)]
-                    box = Table(rows, colWidths=[FRAME_W], hAlign="LEFT")
-                    box.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), SHADE),
-                                             ("BOX", (0, 0), (-1, -1), 0.4, ROWLINE),
-                                             ("LEFTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 1),
-                                             ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-                                             ("TOPPADDING", (0, 0), (-1, 0), 4), ("BOTTOMPADDING", (0, -1), (-1, -1), 3)]))
-                    out += [box, Spacer(1, 3)]
-                if b.get("note"):
-                    out.append(self.P(b["note"], "small"))
-                out += [self.kv(b["hash_lines"]), Spacer(1, 6)]
+                out += self.hexdump(b)
             elif t == "image":
                 out += self.image(b)
+            elif t == "findings_list":
+                out += self.findings_list(b)
+            elif t == "refblock":
+                out.append(CondPageBreak(42 * mm))
+                mk, deva = markup(b["title"], SANS_B)
+                p = Heading(f'<font color="{C.COLOR_PRIMARY}">{b["ref"]}</font>&nbsp;&nbsp;&nbsp;{mk}',
+                            self.S["ref+" if deva else "ref"], 0, None, "", above=(6, 0.6, RULE))
+                p._dest = b["anchor"]
+                out.append(p)
+                if b.get("note"):
+                    out.append(self.P(b["note"], "small"))
+                out += self.blocks(b["blocks"], True)
+                out.append(Spacer(1, 8))
             elif t == "finding":
                 mk, deva = markup(b["heading"], SANS_B)
                 st = self.S["h3+" if deva else "h3"]
                 toc = mk if self._in_toc(b["anchor"]) else None
-                color = _hex(C.SIGNIFICANCE.get(b["sig"], ("", C.COLOR_ACCENT))[1])
-                out.append(CondPageBreak(55 * mm))
-                out.append(Heading(mk, st, b["level"] - 1, b["anchor"], b["heading"], toc, bar=color))
-                out += self.blocks(b["blocks"], True)
-                out.append(Spacer(1, 4))
-                out.append(HRFlowable(width="100%", thickness=0.5, color=RULE, spaceBefore=2, spaceAfter=10))
+                out.append(CondPageBreak(58 * mm))
+                out.append(Heading(mk, st, b["level"] - 1, b["anchor"], b["heading"], toc,
+                                   above=(9, 0.4, ROWLINE) if prev == "finding" else None))
+                out += self.blocks(b["blocks"], self.m.get("layout") == "detailed")
+                out.append(Spacer(1, 10))
+            prev = t
         return out
 
     def _in_toc(self, anchor) -> bool:
@@ -539,73 +685,92 @@ class _R:
         total = doc._counter.last
         canv.saveState()
         if m.get("marking"):
-            p = self.P(m["marking"], "mark")
-            w, h = p.wrap(FRAME_W, 20)
-            p.drawOn(canv, MX, PAGE_H - 10 * mm - h + 6)
-            p = self.P(m["marking"], "mark")
-            w, h = p.wrap(FRAME_W, 20)
-            p.drawOn(canv, MX, 6 * mm)
+            for y in (PAGE_H - 11 * mm, 7.5 * mm):
+                p = self.P(m["marking"], "mark")
+                w, h = p.wrap(FRAME_W, 20)
+                p.drawOn(canv, MX, y)
+        canv.setStrokeColor(ROWLINE)
+        canv.setLineWidth(0.4)
         if not cover:
             left = self.P(m["case_name"], "hdr")
             right = self.P(m["report_code"] + " \u00b7 " + m["title"], "hdrr")
-            lw, lh = left.wrap(FRAME_W * 0.48, 20)
-            rw, rh = right.wrap(FRAME_W * 0.5, 20)
-            y = PAGE_H - 17 * mm
-            left.drawOn(canv, MX, y)
-            right.drawOn(canv, MX + FRAME_W * 0.5, y)
-            canv.setStrokeColor(RULE)
-            canv.setLineWidth(0.5)
-            canv.line(MX, y - 2.5, PAGE_W - MX, y - 2.5)
-        canv.setStrokeColor(RULE)
-        canv.setLineWidth(0.5)
-        fy = 13 * mm
-        canv.line(MX, fy + 9, PAGE_W - MX, fy + 9)
-        left = self.P(f"{m['report_code']} \u00b7 generated {m['generated_utc']} \u00b7 {m['tool_line']}", "hdr")
-        left.wrap(FRAME_W * 0.7, 20)
-        left.drawOn(canv, MX, fy)
-        pg = f"Page {doc.page} of {total if total else doc.page}"
-        right = self.P(pg, "hdrr")
-        right.wrap(FRAME_W * 0.3, 20)
-        right.drawOn(canv, MX + FRAME_W * 0.7, fy)
+            left.wrap(FRAME_W * 0.44, 20)
+            right.wrap(FRAME_W * 0.54, 20)
+            y = PAGE_H - 18.5 * mm
+            if left.blPara is not None and len(getattr(left.blPara, "lines", [])) <= 1:
+                left.drawOn(canv, MX, y)
+            right.wrap(FRAME_W * 0.54, 20)
+            if len(getattr(right.blPara, "lines", [])) <= 1:
+                right.drawOn(canv, MX + FRAME_W * 0.46, y)
+            canv.line(MX, y - 3.5, PAGE_W - MX, y - 3.5)
+            fy = 14 * mm
+            canv.line(MX, fy + 11, PAGE_W - MX, fy + 11)
+            left = self.P(f"{m['report_code']} \u00b7 generated {m['generated_human']} \u00b7 {m['tool_line']}", "hdr")
+            left.wrap(FRAME_W * 0.72, 20)
+            left.drawOn(canv, MX, fy)
+            pg = f"Page {doc.page} of {total if total else doc.page}"
+            right = self.P(pg, "hdrr")
+            right.wrap(FRAME_W * 0.28, 20)
+            right.drawOn(canv, MX + FRAME_W * 0.72, fy)
         canv.restoreState()
+
+    def cover(self, cv):
+        story = [Spacer(1, 48 * mm), self.P(_spaced(cv["kicker"]), "kicker"), self.P(cv["title"], "ctitle"),
+                 self.P(cv["subtitle"], "csub"),
+                 HRFlowable(width="100%", thickness=0.6, color=RULE, spaceBefore=0, spaceAfter=18)]
+        cells = [[self.P(_spaced(f["k"]), "clabel"), Spacer(1, 1.5), self.P(f["v"], "cvalue")] for f in cv["fields"]]
+        if cells:
+            if len(cells) % 2:
+                cells.append("")
+            rows = [cells[i:i + 2] for i in range(0, len(cells), 2)]
+            t = Table(rows, colWidths=[FRAME_W / 2] * 2, hAlign="LEFT")
+            t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                   ("BOTTOMPADDING", (0, 0), (-1, -1), 18), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                   ("RIGHTPADDING", (0, 0), (-1, -1), 14)]))
+            story.append(t)
+        story.append(TopPadder(self.P(cv["statement"], "cstate")))
+        return story
+
+    def section(self, sec):
+        mk, deva = markup(sec["heading"], SANS_B)
+        toc = mk if self._in_toc(sec["anchor"]) else None
+        return [Heading(mk, self.S["h1+" if deva else "h1"], 0, sec["anchor"], sec["heading"], toc)] \
+            + self.blocks(sec["blocks"], bool(sec.get("appendix")))
 
     def story(self, counter):
         m, story = self.m, []
+        self.counter = counter
         self._toc_anchors = {t["anchor"] for t in m.get("toc_entries") or []}
         story.append(counter)
         cv = m.get("cover")
         if cv:
-            story.append(Spacer(1, 18 * mm))
-            story.append(HRFlowable(width="100%", thickness=4, color=PRI, spaceBefore=0, spaceAfter=10))
-            story.append(self.P(cv["kicker"].upper(), "kicker"))
-            story.append(self.P(cv["title"], "ctitle"))
-            story.append(self.P(cv["subtitle"], "csub"))
-            story.append(self.kv(cv["rows"], key_w=40 * mm, width=FRAME_W))
-            story.append(TopPadder(self.P(cv["statement"], "cstate")))
-            story.append(NextPageTemplate("body"))
-            story.append(PageBreak())
+            story += self.cover(cv)
+            story += [NextPageTemplate("body"), PageBreak()]
+        for sec in m["sections"]:
+            if sec.get("front"):
+                story += self.section(sec)
+                story += [NextPageTemplate("body"), PageBreak()]
         if m.get("toc"):
             story.append(self.P("Contents", "toctitle"))
             toc = TableOfContents(dotsMinLevel=0)
             toc.levelStyles = [
-                ParagraphStyle("toc0", fontName=SANS_B, fontSize=9.6, leading=13, textColor=PRI, leftIndent=0,
-                               firstLineIndent=0, spaceBefore=4, shaping=1),
-                ParagraphStyle("toc1", fontName=SANS, fontSize=8.8, leading=13, textColor=TXT, leftIndent=12,
-                               firstLineIndent=0, shaping=1),
-                ParagraphStyle("toc2", fontName=SANS, fontSize=8.2, leading=12, textColor=MUT, leftIndent=24,
+                ParagraphStyle("toc0", fontName=SANS_B, fontSize=10.5, leading=15, textColor=PRI, leftIndent=0,
+                               firstLineIndent=0, spaceBefore=7, shaping=1),
+                ParagraphStyle("toc1", fontName=SANS, fontSize=10, leading=15, textColor=TXT, leftIndent=14,
+                               firstLineIndent=0, spaceBefore=2, shaping=1),
+                ParagraphStyle("toc2", fontName=SANS, fontSize=9.2, leading=13.6, textColor=MUT, leftIndent=28,
                                firstLineIndent=0, shaping=1),
             ]
             story.append(toc)
-            story.append(NextPageTemplate("body"))
-            story.append(PageBreak())
-        for i, sec in enumerate(m["sections"]):
-            if i > 0:
+            story += [NextPageTemplate("body"), PageBreak()]
+        first = True
+        for sec in m["sections"]:
+            if sec.get("front"):
+                continue
+            if not first:
                 story.append(PageBreak())
-            mk, deva = markup(sec["heading"], SANS_B)
-            toc = mk if self._in_toc(sec["anchor"]) else None
-            story.append(Heading(mk, self.S["h1+" if deva else "h1"], 0, sec["anchor"], sec["heading"], toc,
-                                 rule=(1.4, PRI)))
-            story += self.blocks(sec["blocks"])
+            first = False
+            story += self.section(sec)
         return story
 
 
@@ -613,8 +778,8 @@ def render_pdf(model: dict) -> bytes:
     register_fonts()
     m = model["meta"]
     with _LOCK:
-        r = _R(model)
         counter = _PageCounter()
+        r = _R(model, counter)
         fd, tmp = tempfile.mkstemp(suffix=".pdf", prefix="report-")
         os.close(fd)
         try:

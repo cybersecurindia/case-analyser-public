@@ -1,15 +1,15 @@
 .ui-stepper { display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 0; padding: 0; list-style: none; }
 .ui-stepper__step { display: flex; align-items: center; }
-.ui-stepper__link { width: 28px; height: 0; border-top: 1.5px dashed var(--line-strong); margin: 0 6px; }
+.ui-stepper__link { width: calc(28px * var(--dz-h)); height: 0; border-top: 1.5px dashed var(--line-strong); margin: 0 6px; }
 .ui-stepper__step.is-done + .ui-stepper__step .ui-stepper__link { border-top-style: solid; border-color: var(--lime); }
 .ui-stepper__pill {
-  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px 0 7px; border: 0;
-  border-radius: var(--r-pill); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; background: transparent; color: var(--ink);
+  display: inline-flex; align-items: center; gap: calc(10px * var(--dz-s1)); height: calc(44px * var(--dz-h)); padding: 0 calc(18px * var(--dz-s2)) 0 7px; border: 0;
+  border-radius: var(--r-pill); font: inherit; font-size: calc(14px * var(--dz-t1)); font-weight: 500; white-space: nowrap; background: transparent; color: var(--ink);
 }
 button.ui-stepper__pill { cursor: pointer; }
 button.ui-stepper__pill:hover { background: var(--fill-2); }
 .ui-stepper__mark {
-  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  width: calc(30px * var(--dz-h)); height: calc(30px * var(--dz-h)); border-radius: 50%; display: grid; place-items: center; flex: none;
   font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .ui-stepper__text { display: flex; flex-direction: column; line-height: 1.15; }

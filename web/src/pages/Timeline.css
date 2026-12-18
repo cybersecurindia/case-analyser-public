@@ -1,14 +1,14 @@
 /* Timeline screen (pages/Timeline.tsx). Tokens only. */
-.tl-chartcard { gap: 20px; }
-.tl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.tl-chartcard { gap: calc(20px * var(--dz-s2)); }
+.tl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(20px * var(--dz-s2)); flex-wrap: wrap; }
 .tl-hero { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tl-range { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-small); }
 .tl-range__per { color: var(--ink-2); }
-.tl-presets { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tl-presets { display: flex; align-items: center; gap: calc(12px * var(--dz-s1)); flex-wrap: wrap; }
 
 .tl-plot {
   position: relative;
-  padding: 12px 14px 6px 4px;
+  padding: calc(12px * var(--dz-s1)) calc(14px * var(--dz-s1)) 6px 4px;
   border-radius: var(--r-inner);
   background: var(--card-nested);
   min-height: 120px;
@@ -33,14 +33,14 @@
 .tl-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--ink-2); }
 
 .tl-events .ui-card__action { margin: 0; }
-.tl-days { display: flex; flex-direction: column; gap: 18px; }
+.tl-days { display: flex; flex-direction: column; gap: calc(18px * var(--dz-s2)); }
 .tl-day { display: flex; flex-direction: column; gap: 4px; }
-.tl-day__head { display: flex; align-items: center; gap: 10px; padding: 0 4px 6px; border-bottom: 1.5px dashed var(--line-strong); }
-.tl-day__title { font-family: var(--font-display); font-size: 16px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
-.tl-rows { margin: 0 -10px; }
+.tl-day__head { display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); padding: 0 4px 6px; border-bottom: 1.5px dashed var(--line-strong); }
+.tl-day__title { font-family: var(--font-display); font-size: calc(16px * var(--dz-t2)); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tl-rows { margin: 0 calc(-10px * var(--dz-s1)); }
 .tl-row .ui-row__title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-time {
-  display: inline-grid; place-items: center; min-width: 74px; height: 28px; padding: 0 10px;
+  display: inline-grid; place-items: center; min-width: 74px; height: calc(28px * var(--dz-h)); padding: 0 calc(10px * var(--dz-s1));
   border-radius: var(--r-pill); background: var(--fill); color: var(--ink);
   font-size: 12.5px; font-weight: 500;
 }

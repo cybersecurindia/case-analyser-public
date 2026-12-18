@@ -5,7 +5,7 @@ order. The model is a pure function of (case state, settings, report id, generat
 for the same inputs gives the same result, which makes the rendered files reproducible.
 
 Block types (``t``):
-  p        {text, style: normal|muted|small|lead}
+  p        {text, style: normal|muted|small|lead|strong|strongc (strong, continuing a run of strong lines)}
   subhead  {text}
   heading  {level 2|3, anchor, text}                          (in TOC / outline)
   kv       {rows: [{k, v, mono}]}
@@ -19,7 +19,14 @@ Block types (``t``):
   chat     {title, lines: [{ts, sender, text}], hash_lines}
   hex      {rows: [{offset, hex, ascii}], hash_lines, note}
   image    {jpeg: bytes, w, h, caption}
-  finding  {anchor, heading, level 3, sig, sig_label, blocks: [...]}
+  finding  {anchor, heading, level 3, ref, sig, sig_label, blocks: [...]}
+  rich     {style: sig|source|ident, parts: [{text, bold?, mono?, muted?, color?, href?}]}   (one mixed-format line)
+  findings_list {rows: [{ref, title, line, sig, sig_label, anchor}]}   (executive summary; page refs in PDF/DOCX)
+  refblock {anchor, ref, title, note, blocks: [...]}           (annex block of one finding; not a TOC heading)
+
+Layouts (settings.layout): "readable" (default) keeps the main body short - narrative, capped excerpt, one source
+line - and moves the full provenance/linked-data tables to annexes under the same reference number (F-001 ...);
+"detailed" prints those tables inline with each finding. Excerpt/chat/hex blocks may carry `caption` and `more`.
 """
 from __future__ import annotations
 
@@ -38,6 +45,12 @@ FORMATS = ("html", "pdf", "docx")
 INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence": True, "methodology": True,
                     "findings": True, "linked_data": True, "excerpts": True, "thumbnails": True,
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None}
+LAYOUTS = ("readable", "detailed")
+MAX_SUMMARY_CHARS = 6000
+BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
+BODY_CHAT_LINES = 12
+BODY_HEX_ROWS = 8
+KEY_FINDINGS_MAX = 40
 MAX_EXCERPT_CHARS = 50_000
 MAX_HEX_BYTES = 4096
 MAX_HASH_ROWS = 5000
@@ -114,8 +127,18 @@ def normalise_settings(body: dict | None) -> dict:
     tz = str(tz).strip() if tz not in (None, "") else None
     if tz and C.resolve_tz(tz)[0] is None:
         raise SettingsError(f"Unknown time zone: {tz}")
+    layout = str(body.get("layout") or "readable").strip().lower()
+    if layout not in LAYOUTS:
+        raise SettingsError(f"Unsupported report layout: {layout}")
+    st = body.get("summary_text")
+    if st is not None and not isinstance(st, str):
+        raise SettingsError("summary_text must be a string")
+    st = (st or "").replace("\r\n", "\n").replace("\r", "\n").strip()[:MAX_SUMMARY_CHARS] or None
+    glossary = body.get("include_glossary")
+    glossary = True if glossary is None else bool(glossary)
     return {"title": title, "folders": fl, "include": inc, "formats": fm, "examiner": examiner,
-            "confidentiality": marking, "timezone": tz}
+            "confidentiality": marking, "timezone": tz, "layout": layout, "summary_text": st,
+            "include_glossary": glossary}
 
 
 def validate_against_case(con, settings: dict) -> None:
@@ -241,11 +264,15 @@ class _Builder:
         self.evidence = {r["id"]: dict(r) for r in self.con.execute("SELECT * FROM evidence ORDER BY id")}
         self.items: dict[int, dict] = {}
         self.refs: dict[int, list[str]] = {}
-        self.sections: list[dict] = []
-        self.toc: list[dict] = []
-        self.sec_no = 0
-        self.app_no = 0
         self.finding_no = 0
+        self.layout = settings.get("layout") or "readable"
+        self.annex: dict[str, str] = {}        # annex key -> letter (see plan())
+        self.body_no: dict[str, str] = {}
+        self.flist: list[dict] = []            # one row per finding (executive summary list)
+        self.prov_blocks: list[dict] = []      # Annex "Provenance": one refblock per finding
+        self.link_blocks: list[dict] = []      # Annex "Linked data"
+        self.sig_count = {k: 0 for k in C.SIG_ORDER}
+        self.verif = {"ok": 0, "none": 0, "mismatch": 0}
         tzname = settings.get("timezone") or self.info.get("timezone") or "UTC"
         tz, label = C.resolve_tz(tzname)
         self.tz_note = None
@@ -296,19 +323,9 @@ class _Builder:
         r = self.con.execute("SELECT id, type, value, display FROM entities WHERE id=?", (int(eid),)).fetchone()
         return dict(r) if r else None
 
-    def add_section(self, key: str, title: str, blocks: list, appendix: bool = False) -> dict:
-        if appendix:
-            letter = chr(ord("A") + self.app_no)
-            self.app_no += 1
-            heading, number = f"Appendix {letter} \u2014 {title}", letter
-        else:
-            self.sec_no += 1
-            heading, number = f"{self.sec_no}. {title}", str(self.sec_no)
-        sec = {"anchor": f"sec-{key}", "number": number, "title": title, "heading": heading, "level": 1,
-               "appendix": appendix, "blocks": blocks}
-        self.sections.append(sec)
-        self.toc.append({"level": 1, "anchor": sec["anchor"], "text": heading})
-        return sec
+    def human(self, t, date_only: bool = False) -> str:
+        """Main-body date format in the report's display zone: '13 Mar 2024, 09:32 UTC'."""
+        return C.fmt_human(t, self.tz, date_only)
 
     def ev_label(self, ev_id) -> str:
         ev = self.evidence.get(ev_id)
@@ -330,128 +347,266 @@ class _Builder:
             "case_name": info.get("name") or "Case", "case_number": info.get("case_number") or None,
             "agency": agency, "offence": info.get("offence") or None, "examiner": examiner,
             "generated_at": self.gen, "generated_utc": C.fmt_utc(self.gen), "generated_local": local,
+            "generated_human": self.human(self.gen),
             "timezone_label": self.tz_label, "tool": TOOL_NAME, "tool_version": TOOL_VERSION,
             "tool_line": f"{TOOL_NAME} {TOOL_VERSION}", "marking": self.settings.get("confidentiality") or "",
-            "settings_sha256": settings_digest(self.settings),
+            "settings_sha256": settings_digest(self.settings), "layout": self.layout,
             "lang": "en",
         }
 
     def cover(self, meta: dict) -> dict:
-        rows = [
-            {"k": "Case name", "v": C.s(meta["case_name"])},
-            {"k": "Case number", "v": C.s(meta["case_number"])},
-            {"k": "Agency / unit", "v": C.s(meta["agency"])},
-        ]
-        if meta.get("offence"):
-            rows.append({"k": "Offence", "v": meta["offence"]})
-        rows += [
-            {"k": "Examiner", "v": C.s(meta["examiner"])},
-            {"k": "Generated (UTC)", "v": meta["generated_utc"]},
-        ]
-        if meta["generated_local"]:
-            rows.append({"k": "Generated (local time)", "v": meta["generated_local"]})
-        rows += [
-            {"k": "Times in this report", "v": "UTC unless stated otherwise"},
-            {"k": "Tool", "v": meta["tool_line"]},
-            {"k": "Report ID", "v": meta["report_code"], "mono": True},
-        ]
+        fields = []
+        for k, v in (("Case number", meta["case_number"]), ("Agency / unit", meta["agency"]),
+                     ("Offence", meta.get("offence")), ("Examiner", meta["examiner"]),
+                     ("Date of report", meta["generated_human"]), ("Report reference", meta["report_code"])):
+            if v:
+                fields.append({"k": k, "v": str(v)})
         return {
             "kicker": "Digital forensic examination report",
             "title": meta["title"],
             "subtitle": meta["case_name"],
-            "rows": rows,
-            "statement": ("This report was generated by the examination software from the case database. Hash values "
-                          "identify each original item; the SHA-256 of every output file of this report is recorded "
-                          "in the case audit trail (action \u201creport.create\u201d)."),
+            "fields": fields,
+            "statement": (f"Produced with {meta['tool_line']} from the case database on {meta['generated_utc']}. "
+                          "Hash values identify each original item; the SHA-256 of every output file of this "
+                          "report is recorded in the case audit trail (action \u201creport.create\u201d)."),
         }
 
-    # ------------------------------------------------------------------ 1. case summary
-    def case_summary(self):
-        con, info = self.con, self.info
+    # ------------------------------------------------------------------ totals
+    def totals(self) -> dict:
+        con = self.con
         tot = con.execute(
             "SELECT COALESCE(SUM(is_dir=0),0), COALESCE(SUM(is_dir=0 AND is_container=0),0), "
             "COALESCE(SUM(is_container=1 AND is_dir=0),0), COALESCE(SUM(is_dir=1),0), "
             "COALESCE(SUM(CASE WHEN is_dir=0 AND archive_depth=0 THEN size END),0), COALESCE(SUM(is_duplicate=1),0), "
             "COALESCE(SUM(CASE WHEN is_dir=0 AND archive_depth>0 THEN 1 END),0) FROM items").fetchone()
-        n_email = con.execute("SELECT COUNT(*) FROM emails").fetchone()[0]
-        n_chat = con.execute("SELECT COUNT(*) FROM artifacts WHERE type='chat.message'").fetchone()[0]
-        n_art = con.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0]
-        n_ent = con.execute("SELECT COUNT(*) FROM entities").fetchone()[0]
-        n_ocr = con.execute("SELECT COUNT(*) FROM items WHERE meta LIKE '%\"pages_ocr\"%'").fetchone()[0]
+        hh = {r[0]: r[1] for r in con.execute(
+            "SELECT category, COUNT(DISTINCT item_id) FROM hash_hits GROUP BY category")}
+        return {
+            "items": tot[0], "containers": tot[2], "folders": tot[3], "bytes": tot[4], "duplicates": tot[5],
+            "extracted": tot[6],
+            "emails": con.execute("SELECT COUNT(*) FROM emails").fetchone()[0],
+            "chats": con.execute("SELECT COUNT(*) FROM artifacts WHERE type='chat.message'").fetchone()[0],
+            "artifacts": con.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0],
+            "entities": con.execute("SELECT COUNT(*) FROM entities").fetchone()[0],
+            "ocr_docs": con.execute("SELECT COUNT(*) FROM items WHERE meta LIKE '%\"pages_ocr\"%'").fetchone()[0],
+            "findings_case": con.execute("SELECT COUNT(*) FROM findings").fetchone()[0],
+            "known_bad": hh.get("known_bad", 0), "alert": hh.get("alert", 0),
+        }
+
+    # ------------------------------------------------------------------ executive summary (front matter)
+    def executive_summary(self, tot: dict) -> list:
+        info = self.info
         blocks: list = []
-        if info.get("description"):
+        if self.settings.get("summary_text"):
+            for para in str(self.settings["summary_text"]).split("\n\n"):
+                if para.strip():
+                    blocks.append({"t": "p", "text": para.strip(), "style": "lead"})
+        elif info.get("description"):
             blocks.append({"t": "p", "text": info["description"], "style": "lead"})
-        kv = [
-            {"k": "Case name", "v": C.s(info.get("name"))},
-            {"k": "Case number", "v": C.s(info.get("case_number"))},
-            {"k": "Agency", "v": C.s(info.get("agency"))},
-            {"k": "Unit", "v": C.s(info.get("unit"))},
-        ]
-        if info.get("offence"):
-            kv.append({"k": "Offence", "v": info["offence"]})
-        kv += [
-            {"k": "Examiner", "v": C.s(self.settings.get("examiner") or info.get("examiner") or self.actor)},
-            {"k": "Case created", "v": C.fmt_utc(info.get("created_at"))},
-        ]
-        if info.get("notes"):
-            kv.append({"k": "Case notes", "v": info["notes"]})
-        blocks.append({"t": "kv", "rows": kv})
-        blocks.append({"t": "subhead", "text": "Case contents"})
-        blocks.append({"t": "stats", "items": [
-            ["Evidence sources", C.num(len(self.evidence))], ["Custodians", C.num(len(self.cust))],
-            ["Items (files and embedded)", C.num(tot[0])], ["Extracted from containers", C.num(tot[6])],
-            ["Containers", C.num(tot[2])], ["Folders", C.num(tot[3])],
-            ["Original data size", C.human_size(tot[4])], ["Duplicate items", C.num(tot[5])],
-            ["Emails", C.num(n_email)], ["Chat messages", C.num(n_chat)],
-            ["Parsed records (artifacts)", C.num(n_art)], ["Extracted identifiers", C.num(n_ent)],
-            ["Documents with OCR text", C.num(n_ocr)],
-        ]})
+        n_ev = len(self.evidence)
+        custs = sorted({self.cust.get(ev.get("custodian_id")) for ev in self.evidence.values()} - {None})
+        case = info.get("name") or "the case"
+        if info.get("case_number"):
+            case += f" (case number {info['case_number']})"
+        what = f"This report concerns {case}. "
+        if n_ev:
+            what += (f"{C.plural(n_ev, 'evidence source')} {'was' if n_ev == 1 else 'were'} examined"
+                     + (f", attributed to {C.plural(len(custs), 'custodian')} ({', '.join(custs[:6])}"
+                        + (" and others" if len(custs) > 6 else "") + ")" if custs else "")
+                     + f", containing {C.num(tot['items'])} files and embedded items ({C.human_size(tot['bytes'])})")
+            extra = [x for x in ((f"{C.num(tot['emails'])} emails" if tot["emails"] else None),
+                                 (f"{C.num(tot['chats'])} chat messages" if tot["chats"] else None)) if x]
+            what += (", including " + " and ".join(extra) if extra else "") + ". "
+        else:
+            what += "No evidence sources have been added to the case. "
+        fs = self.flist
+        if self.inc["findings"]:
+            what += (f"The examiner recorded {C.plural(len(fs), 'finding')} in this report"
+                     + (f", of which {C.num(self.sig_count['key'])} "
+                        f"{'is' if self.sig_count['key'] == 1 else 'are'} marked Key." if fs else "."))
+        blocks.append({"t": "subhead", "text": "What was examined"})
+        blocks.append({"t": "p", "text": what.strip()})
+        stats = [["Evidence sources", C.num(n_ev)], ["Items examined", C.num(tot["items"])]]
+        if self.inc["findings"]:
+            stats += [["Findings in this report", C.num(len(fs))], ["Key findings", C.num(self.sig_count["key"])]]
+        else:
+            stats += [["Emails", C.num(tot["emails"])], ["Chat messages", C.num(tot["chats"])]]
+        blocks.append({"t": "stats", "items": stats})
+        if self.inc["findings"]:
+            blocks.append({"t": "subhead", "text": "Findings by significance"})
+            meaning = {"key": "Central to the matters examined", "supporting": "Corroborates other findings",
+                       "review": "Requires further assessment"}
+            blocks.append({"t": "table", "columns": [
+                {"label": "Significance", "w": 22}, {"label": "Meaning", "w": 58},
+                {"label": "Findings", "w": 20, "align": "right"}],
+                "rows": [[C.SIGNIFICANCE[k][0], meaning[k], C.num(self.sig_count[k])] for k in C.SIG_ORDER],
+                "empty": ""})
+            if tot["known_bad"] or tot["alert"]:
+                letter = self.annex.get("hash-hits")
+                blocks.append({"t": "p", "text": (
+                    f"Hash-set screening: {C.plural(tot['known_bad'], 'item')} matched a known-bad hash set and "
+                    f"{C.plural(tot['alert'], 'item')} matched an alert set"
+                    + (f" (Annex {letter})." if letter else "."))})
+            keys = [x for x in fs if x["sig"] == "key"]
+            blocks.append({"t": "subhead", "text": "Key findings"})
+            if not keys:
+                blocks.append({"t": "p", "style": "muted", "text": (
+                    "No finding in this report is marked Key." if fs else "No findings were selected for this report.")})
+            else:
+                blocks.append({"t": "findings_list", "rows": keys[:KEY_FINDINGS_MAX]})
+                if len(keys) > KEY_FINDINGS_MAX:
+                    blocks.append({"t": "p", "style": "small", "text": (
+                        f"The first {KEY_FINDINGS_MAX} of {C.num(len(keys))} key findings are listed; all appear in "
+                        "the Findings section.")})
+        blocks.append({"t": "subhead", "text": "How to read this report"})
+        how = ("The main body is written to be read from start to finish. Each finding has a reference number "
+               "(for example F-001)")
+        if self.layout == "readable" and "provenance" in self.annex:
+            how += ("; the annexes give the complete technical record under the same number \u2014 file "
+                    "fingerprints (hash values), locations and timestamps \u2014 so that every statement can be "
+                    "checked independently")
+        how += f". Times in the main body are shown in {self.zone_phrase()}."
+        if "glossary" in self.annex:
+            how += f" Technical terms are explained in Annex {self.annex['glossary']}."
+        blocks.append({"t": "p", "text": how})
         return blocks
 
-    def findings_stats(self, groups) -> list:
-        sig = {k: 0 for k in C.SIG_ORDER}
-        n = links = 0
-        for g in groups:
-            for f in g["findings"]:
-                n += 1
-                sig[f.get("significance") if f.get("significance") in sig else "supporting"] += 1
-                links += len(f.get("links") or [])
-        total_case = self.con.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
-        hh = {r[0]: r[1] for r in self.con.execute(
-            "SELECT category, COUNT(DISTINCT item_id) FROM hash_hits GROUP BY category")}
-        return [{"t": "subhead", "text": "Findings"}, {"t": "stats", "items": [
-            ["Findings in this report", C.num(n)], ["Findings in case", C.num(total_case)],
-            ["Key", C.num(sig["key"])], ["Supporting", C.num(sig["supporting"])],
-            ["For review", C.num(sig["review"])], ["Folders in this report", C.num(len(groups))],
-            ["Linked data rows", C.num(links)],
-            ["Known-bad hash matches", C.num(hh.get("known_bad", 0))],
-            ["Alert hash matches", C.num(hh.get("alert", 0))],
-        ]}]
+    def zone_phrase(self) -> str:
+        if self.tz_label == "UTC":
+            return "Coordinated Universal Time (UTC)"
+        return f"the time zone {self.tz_label}, with the offset from UTC stated beside each time"
 
-    # ------------------------------------------------------------------ 2. evidence
-    def evidence_section(self):
-        rows = []
-        for ev in self.evidence.values():
-            done = self.con.execute(
-                "SELECT MAX(finished_at) FROM jobs WHERE kind='ingest' AND status='done' "
-                "AND json_extract(params, '$.evidence_id')=?", (ev["id"],)).fetchone()[0]
-            when = C.fmt_utc(done or ev.get("added_at"))
-            status = ev.get("status") or ""
-            label = f"#{ev['id']} {ev['label']}" + ("" if status in ("done", "") else f" ({status})")
-            rows.append([label, C.s(self.cust.get(ev.get("custodian_id"))), C.s(ev.get("source_root")),
-                         C.num(ev.get("item_count")), C.size_text(ev.get("total_bytes")),
-                         C.s(ev.get("manifest_sha256")), when])
-        return [
+    # ------------------------------------------------------------------ 1. scope and method (plain language)
+    def scope_section(self, tot: dict) -> list:
+        from analyser.ingest.options import DEFAULTS
+        ax = self.annex
+        evs = list(self.evidence.values())
+        blocks: list = [{"t": "subhead", "text": "What was examined"}]
+        if not evs:
+            blocks.append({"t": "p", "text": "No evidence sources have been added to the case.", "style": "muted"})
+        else:
+            items = []
+            for ev in evs[:12]:
+                cu = self.cust.get(ev.get("custodian_id"))
+                done = self.ev_done(ev)
+                items.append(f"{ev['label']}" + (f" \u2014 custodian {cu}" if cu else "")
+                             + f": {C.plural(ev.get('item_count') or 0, 'item')}, "
+                             + f"{C.human_size(ev.get('total_bytes') or 0)}"
+                             + (f", processed {self.human(done, date_only=True)}" if done else ""))
+            if len(evs) > 12:
+                items.append(f"\u2026 and {C.plural(len(evs) - 12, 'further source')}"
+                             + (f", listed in Annex {ax['evidence']}" if "evidence" in ax else ""))
+            blocks.append({"t": "list", "items": items})
+        opts = []
+        for ev in evs:
+            o = dict(DEFAULTS)
+            o.update({k: v for k, v in (_jl(ev.get("options"), {}) or {}).items() if v is not None})
+            opts.append(o)
+        how = ("The examination software read every file without changing it, calculated digital fingerprints "
+               "(hash values) that identify each file uniquely, and indexed the contents so that they could be "
+               "searched and reviewed. ")
+        if opts and all(o.get("expand_archives") for o in opts):
+            how += ("Archives, mailboxes and similar containers were opened and each file inside was examined "
+                    "individually. ")
+        elif any(o.get("expand_archives") for o in opts):
+            how += "Archives and mailboxes were opened for some sources and recorded unopened for others. "
+        elif opts:
+            how += "Archives and mailboxes were recorded as single files and were not opened. "
+        if tot["ocr_docs"]:
+            how += (f"Text in {C.plural(tot['ocr_docs'], 'scanned document')} was made searchable by optical "
+                    "character recognition (OCR). ")
+        if "processing" in ax:
+            how += f"The exact settings are recorded in Annex {ax['processing']}."
+        blocks += [{"t": "subhead", "text": "How the evidence was processed"}, {"t": "p", "text": how.strip()}]
+        if self.inc["findings"]:
+            who = self.settings.get("examiner") or self.info.get("examiner") or self.actor
+            sel = ("The findings in this report were selected (\u201cbookmarked\u201d) by the examiner"
+                   + (f", {who}," if who else "") + " during the review of the evidence. Each finding is marked "
+                   "Key (central to the matters examined), Supporting (corroborating) or For review (requires "
+                   "further assessment). The narrative under each finding is the examiner\u2019s own.")
+            blocks += [{"t": "subhead", "text": "How the findings were selected"}, {"t": "p", "text": sel}]
+            if self.layout == "readable" and "provenance" in ax:
+                ver = ("Each finding names its source file and a shortened SHA-256 fingerprint. Annex "
+                       f"{ax['provenance']} gives, under the same reference number, the complete fingerprints (MD5, "
+                       "SHA-1 and SHA-256), the file\u2019s location within the evidence and its timestamps, so that "
+                       "another examiner can locate the same file and confirm that it is unchanged.")
+            else:
+                ver = ("Each finding is accompanied by its provenance: the complete fingerprints (MD5, SHA-1 and "
+                       "SHA-256), the file\u2019s location within the evidence and its timestamps, so that another "
+                       "examiner can locate the same file and confirm that it is unchanged.")
+            v = self.verif
+            n = v["ok"] + v["mismatch"]
+            if n:
+                ver += (f" {C.plural(n, 'quoted excerpt')} {'was' if n == 1 else 'were'} re-checked against the hash "
+                        "recorded when the finding was created: "
+                        + ("all matched." if not v["mismatch"] else
+                           f"{C.num(v['mismatch'])} did NOT match (marked in the finding concerned)."))
+            blocks += [{"t": "subhead", "text": "How the findings can be verified"}, {"t": "p", "text": ver}]
+        tm = (f"Times in the main body are shown in {self.zone_phrase()}, in the form "
+              f"\u201c{self.human(self.gen)}\u201d. The annexes give times in UTC in the form YYYY-MM-DD HH:MM:SS. "
+              "Times are those recorded by the source device or file; a device clock that was set incorrectly "
+              "produces incorrect times.")
+        if self.tz_note:
+            tm += " " + self.tz_note
+        blocks += [{"t": "subhead", "text": "Dates and times"}, {"t": "p", "text": tm}]
+        blocks += [{"t": "subhead", "text": "Limitations"}, {"t": "p", "text": (
+            "Automatically derived data \u2014 text recognised in scanned pages, extracted identifiers such as "
+            "telephone numbers and account numbers, and suggested links between items \u2014 assists the "
+            "examination but is not itself original evidence. Any reliance on it should be confirmed against the "
+            "original items, which are identified by their hash values. "
+            "Pictures are shown as reduced-size previews.")}]
+        return blocks
+
+    def ev_done(self, ev: dict):
+        done = self.con.execute(
+            "SELECT MAX(finished_at) FROM jobs WHERE kind='ingest' AND status='done' "
+            "AND json_extract(params, '$.evidence_id')=?", (ev["id"],)).fetchone()[0]
+        return done or ev.get("added_at")
+
+    # ------------------------------------------------------------------ annex: evidence sources
+    def evidence_section(self, tot: dict):
+        info = self.info
+        blocks: list = [
             {"t": "p", "text": "Evidence sources added to the case. The manifest SHA-256 is computed over the sorted "
                               "list of relative path, size and SHA-256 of every original file of the source and "
-                              "allows the source to be re-verified independently."},
-            {"t": "table", "columns": [
-                {"label": "Evidence", "w": 13}, {"label": "Custodian", "w": 10},
-                {"label": "Source path", "w": 18, "mono": True}, {"label": "Items", "w": 6, "align": "right"},
-                {"label": "Size", "w": 11, "align": "right"}, {"label": "Manifest SHA-256", "w": 28, "mono": True,
-                                                                "hash": True},
-                {"label": "Processed (UTC)", "w": 14}],
-             "rows": rows, "empty": "No evidence sources have been added."}]
+                              "allows the source to be re-verified independently."}]
+        if not self.evidence:
+            blocks.append({"t": "p", "text": "No evidence sources have been added.", "style": "muted"})
+        for ev in self.evidence.values():
+            status = ev.get("status") or ""
+            label = f"Evidence #{ev['id']} \u2014 {ev['label']}" + ("" if status in ("done", "") else f" ({status})")
+            blocks.append({"t": "p", "text": label, "style": "strong"})
+            blocks.append({"t": "kv", "rows": [
+                {"k": "Custodian", "v": C.s(self.cust.get(ev.get("custodian_id")))},
+                {"k": "Source path", "v": C.s(ev.get("source_root")), "mono": True},
+                {"k": "Items", "v": C.num(ev.get("item_count"))},
+                {"k": "Size", "v": C.size_text(ev.get("total_bytes"))},
+                {"k": "Manifest SHA-256", "v": C.s(ev.get("manifest_sha256")), "mono": True},
+                {"k": "Processed (UTC)", "v": C.fmt_utc(self.ev_done(ev))}]})
+        if self.inc["case_summary"]:
+            kv = [{"k": "Case name", "v": C.s(info.get("name"))}, {"k": "Case number", "v": C.s(info.get("case_number"))},
+                  {"k": "Agency", "v": C.s(info.get("agency"))}, {"k": "Unit", "v": C.s(info.get("unit"))}]
+            if info.get("offence"):
+                kv.append({"k": "Offence", "v": info["offence"]})
+            kv += [{"k": "Examiner", "v": C.s(self.settings.get("examiner") or info.get("examiner") or self.actor)},
+                   {"k": "Case created (UTC)", "v": C.fmt_utc(info.get("created_at"))}]
+            if info.get("notes"):
+                kv.append({"k": "Case notes", "v": info["notes"]})
+            blocks += [{"t": "subhead", "text": "Case record"}, {"t": "kv", "rows": kv}]
+            blocks += [{"t": "subhead", "text": "Case contents"}, {"t": "kv", "rows": [
+                {"k": k, "v": v} for k, v in (
+                    ("Evidence sources", C.num(len(self.evidence))), ("Custodians", C.num(len(self.cust))),
+                    ("Items (files and embedded)", C.num(tot["items"])),
+                    ("Extracted from containers", C.num(tot["extracted"])), ("Containers", C.num(tot["containers"])),
+                    ("Folders", C.num(tot["folders"])), ("Original data size", C.human_size(tot["bytes"])),
+                    ("Duplicate items", C.num(tot["duplicates"])), ("Emails", C.num(tot["emails"])),
+                    ("Chat messages", C.num(tot["chats"])), ("Parsed records (artifacts)", C.num(tot["artifacts"])),
+                    ("Extracted identifiers", C.num(tot["entities"])),
+                    ("Documents with OCR text", C.num(tot["ocr_docs"])),
+                    ("Findings in case", C.num(tot["findings_case"])),
+                    ("Known-bad hash matches", C.num(tot["known_bad"])),
+                    ("Alert hash matches", C.num(tot["alert"])))]}]
+        return blocks
 
     # ------------------------------------------------------------------ 3. methodology
     def describe_options(self, raw: dict) -> list[str]:
@@ -532,12 +687,23 @@ class _Builder:
         blocks.append({"t": "subhead", "text": "Processing options per evidence source"})
         if not self.evidence:
             blocks.append({"t": "p", "text": "No evidence sources have been added.", "style": "muted"})
+        grouped: list[tuple[list[str], list[str]]] = []      # sources with identical settings are listed once
         for ev in self.evidence.values():
             opts = _jl(ev.get("options"), {}) or {}
             cu = self.cust.get(ev.get("custodian_id"))
             who = f" (custodian {cu})" if cu else ""
-            blocks.append({"t": "p", "text": f"Evidence #{ev['id']} \u2014 {ev['label']}{who}", "style": "strong"})
-            blocks.append({"t": "list", "items": self.describe_options(opts)})
+            name = f"Evidence #{ev['id']} \u2014 {ev['label']}{who}"
+            desc = self.describe_options(opts)
+            for names, d in grouped:
+                if d == desc:
+                    names.append(name)
+                    break
+            else:
+                grouped.append(([name], desc))
+        for names, desc in grouped:
+            for i, name in enumerate(names):
+                blocks.append({"t": "p", "text": name, "style": "strong" if i == 0 else "strongc"})
+            blocks.append({"t": "list", "items": desc})
         blocks.append({"t": "subhead", "text": "Optical character recognition (OCR)"})
         blocks.append({"t": "list", "items": self.ocr_usage()})
         blocks.append({"t": "subhead", "text": "Hash algorithms and integrity"})
@@ -549,7 +715,7 @@ class _Builder:
               "Excerpt hashes are SHA-256 values over the exact UTF-8 text (or the exact bytes) of the excerpt; they "
               "were re-computed and compared when this report was generated."]
         if self.con.execute("SELECT 1 FROM hash_hits LIMIT 1").fetchone():
-            hl.append("Item hashes were compared with the hash sets listed in the hash-set appendix.")
+            hl.append("Item hashes were compared with the hash sets listed in the hash-set annex.")
         vr = self.con.execute("SELECT finished_at, result FROM jobs WHERE kind='verify' AND status='done' "
                               "ORDER BY finished_at DESC, id DESC LIMIT 1").fetchone()
         if vr and vr[0] and vr[0] <= self.gen:
@@ -560,13 +726,14 @@ class _Builder:
                       f"objects checked, {C.num(res.get('ok'))} correct, {C.num(nf)} failed.")
         blocks.append({"t": "list", "items": hl})
         blocks.append({"t": "subhead", "text": "Time"})
-        tl = ["All times in this report are shown in Coordinated Universal Time (UTC) unless stated otherwise.",
+        tl = ["Times in the annexes are shown in Coordinated Universal Time (UTC)." if self.tz_label == "UTC" else
+              f"Times in the annexes are shown in Coordinated Universal Time (UTC); the main body uses {self.tz_label}.",
               "File-system times (created, modified, accessed) are as recorded by the source file system or "
               "container; document times (for example email sent, EXIF date taken, document created) come from "
               "the item\u2019s own metadata. Some sources (for example chat exports) record device-local time "
               "without a zone; such times are reproduced as recorded."]
         if self.tz_label != "UTC":
-            tl.append(f"The report generation time is additionally stated in {self.tz_label}.")
+            tl.append(f"The report was generated on {C.fmt_in_zone(self.gen, self.tz, self.tz_label)}.")
         if self.tz_note:
             tl.append(self.tz_note)
         blocks.append({"t": "list", "items": tl})
@@ -574,8 +741,9 @@ class _Builder:
         blocks.append({"t": "p", "text": (
             "Derived data \u2014 OCR text, entity (identifier) extraction, identity merging and near-duplicate "
             "detection \u2014 is analytical: it is produced automatically to assist the examination, is not itself "
-            "original evidence, and is verified against the original items, which are identified in this report by "
-            "their hash values and preserved unaltered in the case store.")})
+            "original evidence. It should be confirmed against the original items before it is relied on; the "
+            "original items are identified in this report by their hash values and preserved unaltered in the "
+            "case store.")})
         blocks.append({"t": "subhead", "text": "Presentation"})
         blocks.append({"t": "list", "items": [
             "Excerpts are reproduced verbatim. In the PDF edition, characters that the embedded fonts cannot "
@@ -656,10 +824,31 @@ class _Builder:
             rows.append({"k": str(k).replace("_", " ").capitalize(), "v": sv[:4000]})
         return rows
 
-    def excerpt_blocks(self, f: dict, ex: dict, it: dict | None) -> list:
+    def excerpt_parts(self, f: dict, ex: dict, it: dict | None, ref: str) -> dict | None:
+        """{'full': [blocks], 'body': [blocks], 'annex': [blocks]} for an excerpt.
+        full  - everything inline (detailed layout);
+        body  - capped, human dates, no hash lines (readable main body);
+        annex - hash lines and, when the body was capped, the complete excerpt (provenance annex)."""
         typ = ex.get("type")
         recorded = ex.get("sha256") or (f.get("provenance") or {}).get("excerpt_sha256")
-        out: list = []
+        where = f"Annex {self.annex.get('provenance', 'A')}, ref {ref}"
+        in_body = {"k": "Excerpt text", "v": "Reproduced in full in the main body."}
+
+        def status(now):
+            st = "none" if not recorded else ("ok" if str(recorded).lower() == str(now).lower() else "mismatch")
+            self.verif[st] += 1
+            return st
+
+        def caption(st, what="Verbatim excerpt"):
+            return what + {"ok": " \u00b7 integrity check passed", "none": "", "mismatch": ""}[st]
+
+        def warn(st):
+            if st != "mismatch":
+                return []
+            return [{"t": "note", "tone": "warn", "text": (
+                "Integrity check FAILED: this excerpt no longer matches the hash recorded when the finding was "
+                f"created. Details: {where}.")}]
+
         if typ == "text":
             text = ex.get("text")
             start, end = ex.get("start"), ex.get("end")
@@ -669,6 +858,7 @@ class _Builder:
                     text = C.utf16_slice(r[0], int(start), int(end))
             text = text or ""
             now = C.sha256_text(text)
+            st = status(now)
             lines = [{"k": "Location", "v": (f"characters {C.num(start)}\u2013{C.num(end)} (UTF-16 offsets) of the "
                                              "item\u2019s indexed text") if start is not None else C.DASH},
                      {"k": "Length", "v": f"{C.num(len(text))} characters"},
@@ -679,11 +869,20 @@ class _Builder:
                 shown = text[:MAX_EXCERPT_CHARS]
                 lines.append({"k": "Note", "v": f"Only the first {C.num(MAX_EXCERPT_CHARS)} characters are reproduced; "
                                                 "the hash covers the complete excerpt."})
-            out.append({"t": "excerpt", "text": shown, "lines": lines})
-        elif typ == "chat":
+            full = [{"t": "excerpt", "text": shown, "lines": lines}]
+            if len(shown) > BODY_EXCERPT_CHARS:
+                body = [{"t": "excerpt", "text": shown[:BODY_EXCERPT_CHARS], "lines": [], "caption": caption(st),
+                         "more": (f"The excerpt continues: the first {C.num(BODY_EXCERPT_CHARS)} of "
+                                  f"{C.num(len(text))} characters are shown here. Full text: {where}.")}]
+                annex = full
+            else:
+                body = [{"t": "excerpt", "text": shown, "lines": [], "caption": caption(st)}]
+                annex = [{"t": "kv", "rows": lines + [in_body]}]
+            return {"full": full, "body": body + warn(st), "annex": annex}
+        if typ == "chat":
             ids = [int(x) for x in (ex.get("artifact_ids") or []) if x is not None]
             arts = [a for a in (self.artifact(x) for x in ids) if a]
-            chat_lines = []
+            human, tech = [], []
             src_items = []
             for a in arts:
                 d = a["data"]
@@ -692,24 +891,38 @@ class _Builder:
                 att = d.get("attachment") or d.get("file") or d.get("photo")
                 if att:
                     txt = (txt + " " if txt else "") + f"[attachment: {att}]"
-                chat_lines.append({"ts": C.fmt_utc(a.get("ts") if a.get("ts") is not None else d.get("ts")),
-                                   "sender": C.s(d.get("sender")), "text": txt})
+                ts = a.get("ts") if a.get("ts") is not None else d.get("ts")
+                human.append({"ts": self.human(ts), "sender": C.s(d.get("sender")), "text": txt})
+                tech.append({"ts": C.fmt_utc(ts), "sender": C.s(d.get("sender")), "text": txt})
                 if a["item_id"] not in src_items:
                     src_items.append(a["item_id"])
             first = arts[0]["data"] if arts else {}
             title = " \u2014 ".join(x for x in (first.get("chat"), first.get("app")) if x) or "Conversation"
-            hl = [{"k": "Messages", "v": f"{C.num(len(chat_lines))} (record ids {', '.join(map(str, ids)) or C.DASH})"}]
+            hl = [{"k": "Messages", "v": f"{C.num(len(tech))} (record ids {', '.join(map(str, ids)) or C.DASH})"}]
             stored = ex.get("text")
+            st = "none"
             if isinstance(stored, str):
                 now = C.sha256_text(stored)
+                st = status(now)
                 hl.append({"k": "SHA-256 (UTF-8)", "v": now, "mono": True})
                 hl.append({"k": "Verification", "v": self._verif(recorded, now)})
             elif recorded:
                 hl.append({"k": "SHA-256 (recorded)", "v": recorded, "mono": True})
-            out.append({"t": "chat", "title": title, "lines": chat_lines, "hash_lines": hl})
             for iid in src_items:
-                self.ref(iid, f"F{self.finding_no}")
-        elif typ == "hex":
+                self.ref(iid, ref)
+            full = [{"t": "chat", "title": title, "lines": tech, "hash_lines": hl}]
+            cap = caption(st, "Messages reproduced verbatim")
+            if len(human) > BODY_CHAT_LINES:
+                body = [{"t": "chat", "title": title, "lines": human[:BODY_CHAT_LINES], "hash_lines": [],
+                         "caption": cap,
+                         "more": (f"{C.plural(len(human) - BODY_CHAT_LINES, 'further message')} not shown here. "
+                                  f"Full conversation excerpt: {where}.")}]
+                annex = full
+            else:
+                body = [{"t": "chat", "title": title, "lines": human, "hash_lines": [], "caption": cap}]
+                annex = [{"t": "kv", "rows": hl + [dict(in_body, k="Messages text")]}]
+            return {"full": full, "body": body + warn(st), "annex": annex}
+        if typ == "hex":
             off = int(ex.get("offset") or 0)
             ln = max(0, int(ex.get("length") or 0))
             data = b""
@@ -727,7 +940,9 @@ class _Builder:
                     err = f"Content could not be read: {type(e).__name__}"
             now = hashlib.sha256(data).hexdigest() if data else None
             hl = [{"k": "Byte range", "v": f"offset {C.num(off)} (0x{off:x}), {C.num(ln)} bytes"}]
+            st = "none"
             if now:
+                st = status(now)
                 hl.append({"k": "SHA-256 (bytes)", "v": now, "mono": True})
                 hl.append({"k": "Verification", "v": self._verif(recorded, now)})
             elif recorded:
@@ -736,8 +951,19 @@ class _Builder:
             if data and len(data) > MAX_HEX_BYTES:
                 note = (f"Only the first {C.num(MAX_HEX_BYTES)} bytes are reproduced; the hash covers the complete "
                         "selection.")
-            out.append({"t": "hex", "rows": C.hexdump(data[:MAX_HEX_BYTES], off), "hash_lines": hl, "note": note})
-        return out
+            rows = C.hexdump(data[:MAX_HEX_BYTES], off)
+            full = [{"t": "hex", "rows": rows, "hash_lines": hl, "note": note}]
+            cap = caption(st, f"Bytes {C.num(off)}\u2013{C.num(off + ln)} of the file, shown in hexadecimal")
+            if len(rows) > BODY_HEX_ROWS:
+                body = [{"t": "hex", "rows": rows[:BODY_HEX_ROWS], "hash_lines": [], "note": None, "caption": cap,
+                         "more": (f"The first {C.num(BODY_HEX_ROWS * 16)} of {C.num(ln)} bytes are shown here. "
+                                  f"Full selection: {where}.")}]
+                annex = full
+            else:
+                body = [{"t": "hex", "rows": rows, "hash_lines": [], "note": err, "caption": cap}]
+                annex = [{"t": "kv", "rows": hl + [dict(in_body, k="Bytes")]}]
+            return {"full": full, "body": body + warn(st), "annex": annex}
+        return None
 
     @staticmethod
     def _verif(recorded, now) -> str:
@@ -747,7 +973,7 @@ class _Builder:
             return "Matches the hash recorded when the finding was created."
         return f"MISMATCH \u2014 recorded {recorded}"
 
-    def image_block(self, it: dict) -> dict | None:
+    def image_block(self, it: dict, short: bool) -> dict | None:
         th = it.get("thumb_sha256")
         if not th:
             return None
@@ -764,11 +990,15 @@ class _Builder:
                     data = buf.getvalue()
         except Exception:  # noqa: BLE001 - unreadable thumbnail: omit
             return None
-        cap = (f"Thumbnail of item #{it['id']} {it.get('name') or ''} \u2014 a reduced-size preview (derived data); "
-               f"the original is identified by SHA-256 {it.get('sha256') or C.DASH}.")
+        if short:
+            cap = f"Reduced-size preview of {it.get('name') or 'item #' + str(it['id'])}."
+        else:
+            cap = (f"Thumbnail of item #{it['id']} {it.get('name') or ''} \u2014 a reduced-size preview (derived "
+                   f"data); the original is identified by SHA-256 {it.get('sha256') or C.DASH}.")
         return {"t": "image", "jpeg": data, "w": w, "h": h, "caption": cap}
 
-    def link_rows(self, links: list[dict]) -> list[list[str]]:
+    def link_rows(self, links: list[dict], ref: str) -> tuple[list[list[str]], str]:
+        """(table rows, one-line summary) for the included links of a finding."""
         order = {k: i for i, k in enumerate(C.LINK_KINDS)}
         links = sorted(links, key=lambda x: (x.get("source") == "examiner", order.get(x.get("kind"), 99),
                                              x.get("id") or 0))
@@ -780,7 +1010,9 @@ class _Builder:
         self.load_items([lk.get("item_id") for lk in links] +
                         [a["item_id"] for a in art_cache.values() if a])
         rows = []
+        counts: dict[str, int] = {}
         for lk in links:
+            counts[lk.get("kind")] = counts.get(lk.get("kind"), 0) + 1
             kind = C.LINK_LABELS.get(lk.get("kind"), C.s(lk.get("kind")))
             if lk.get("source") == "examiner":
                 kind += " (examiner)"
@@ -797,117 +1029,259 @@ class _Builder:
                     label = f"{e['type']}: {e.get('display') or e['value']}"
             it = self.items.get(int(iid)) if iid is not None else None
             if it is not None:
-                self.ref(it["id"], f"F{self.finding_no} link")
+                self.ref(it["id"], f"{ref} link")
             rows.append([kind, C.s(label), f"#{it['id']} {it['name']}" if it else C.DASH,
                          C.s(it["vpath"]) if it else C.DASH, C.s(it.get("sha256")) if it else C.DASH])
-        return rows
+        parts = []
+        for k in sorted(counts, key=lambda k: (-counts[k], order.get(k, 99))):
+            one, many = C.LINK_NOUNS.get(k, (str(k), str(k)))
+            parts.append(f"{C.num(counts[k])} {one if counts[k] == 1 else many}")
+        summary = f"{C.plural(len(rows), 'linked record')}: {', '.join(parts)}"
+        return rows, summary
+
+    LINK_COLS_FULL = [{"label": "Link", "w": 12}, {"label": "Description", "w": 21}, {"label": "Item", "w": 14},
+                      {"label": "Virtual path", "w": 23, "mono": True},
+                      {"label": "SHA-256", "w": 30, "mono": True, "hash": True}]
+    LINK_COLS_ANNEX = [{"label": "Link", "w": 14}, {"label": "Description", "w": 31}, {"label": "Item", "w": 22},
+                       {"label": "SHA-256", "w": 33, "mono": True, "hash": True}]
 
     def finding_block(self, f: dict) -> dict:
         self.finding_no += 1
         n = self.finding_no
+        ref = C.finding_ref(n)
+        readable = self.layout == "readable"
+        ax = self.annex
         prov = f.get("provenance") or {}
         sig = f.get("significance") if f.get("significance") in C.SIGNIFICANCE else "supporting"
+        self.sig_count[sig] += 1
         title = " ".join(str(f.get("title") or "").split()) or f"Finding {f.get('id')}"
-        heading = f"Finding {n} \u2014 {title}"
+        heading = f"{ref} \u2014 {title}"
+        fid = f.get("id")
         iid = f.get("item_id") or prov.get("item_id")
         a = self.artifact(f.get("artifact_id")) if f.get("artifact_id") is not None else None
         if iid is None and a:
             iid = a["item_id"]
         it = self.item(iid)
         if it is not None:
-            self.ref(it["id"], f"F{n}")
+            self.ref(it["id"], ref)
         kind = {"item": "Item", "artifact": "Record", "entity": "Identifier", "excerpt": "Excerpt"}.get(
             f.get("target_kind"), C.s(f.get("target_kind")))
-        meta = f"{kind} \u00b7 finding ID {f.get('id')}"
+        ex0 = f.get("excerpt") if isinstance(f.get("excerpt"), dict) else {}
+        word = {"chat": "Conversation excerpt", "text": "Text excerpt", "hex": "Data excerpt"}.get(ex0.get("type"))
+        if not word:
+            word = {"artifact": "Record", "entity": "Identifier"}.get(f.get("target_kind")) \
+                or (it or {}).get("category") or prov.get("category") or kind
+        comment = str(f.get("comment") or "").strip()
+        body: list = [{"t": "rich", "style": "sig", "parts": [
+            {"text": C.SIGNIFICANCE[sig][0], "bold": True, "color": C.SIGNIFICANCE[sig][1]},
+            {"text": f" \u00b7 {word}", "muted": True}]}]
+        if comment:
+            body.append({"t": "comment", "text": comment})
+        # ---- technical record (provenance annex / inline in the detailed layout)
+        tech: list = []
+        frows = [{"k": "Finding", "v": f"{ref} (finding ID {fid}) \u2014 {kind}, significance {C.SIGNIFICANCE[sig][0]}"}]
         if f.get("updated_at") and f.get("updated_by"):
-            meta += f" \u00b7 last edited {C.fmt_utc(f['updated_at'])} by {f['updated_by']}"
-        blocks: list = [{"t": "meta", "sig": sig, "sig_label": C.SIGNIFICANCE[sig][0], "text": meta}]
-        if f.get("comment") and str(f["comment"]).strip():
-            blocks.append({"t": "subhead", "text": "Examiner comment"})
-            blocks.append({"t": "comment", "text": str(f["comment"]).strip()})
-        if it is not None or prov.get("vpath") or prov.get("sha256"):
-            blocks.append({"t": "subhead", "text": "Provenance"})
-            blocks.append({"t": "kv", "rows": self.provenance_rows(f, prov, it)})
+            frows.append({"k": "Last edited", "v": f"{C.fmt_utc(f['updated_at'])} by {f['updated_by']}"})
+        has_prov = it is not None or bool(prov.get("vpath")) or bool(prov.get("sha256"))
+        if has_prov:
+            tech.append({"t": "kv", "rows": frows + self.provenance_rows(f, prov, it)})
+        else:
+            frows.append({"k": "Bookmarked", "v": C.fmt_utc(prov.get("captured_at") or f.get("created_at"))
+                          + (f" by {f['created_by']}" if f.get("created_by") else "")})
+            tech.append({"t": "kv", "rows": frows})
         if a:
-            blocks.append({"t": "subhead", "text": "Record"})
-            blocks.append({"t": "kv", "rows": self.record_rows(a)})
+            tech += [{"t": "subhead", "text": "Record"}, {"t": "kv", "rows": self.record_rows(a)}]
+            if readable and not (isinstance(f.get("excerpt"), dict) and f["excerpt"].get("type")):
+                label = str(a.get("type") or "record").replace(".", " ").replace("_", " ").capitalize()
+                when = f" \u00b7 {self.human(a.get('ts'))}" if a.get("ts") is not None else ""
+                if a.get("title"):
+                    body.append({"t": "excerpt", "text": str(a["title"]), "lines": [],
+                                 "caption": f"{label}{when}"})
+        ent_line = None
         if f.get("entity_id") is not None:
             e = self.entity(f["entity_id"])
             if e:
                 n_items, n_cust = self.con.execute(
                     "SELECT COUNT(DISTINCT h.item_id), COUNT(DISTINCT i.custodian_id) FROM entity_hits h "
                     "JOIN items i ON i.id=h.item_id WHERE h.entity_id=?", (e["id"],)).fetchone()
-                blocks.append({"t": "subhead", "text": "Identifier"})
-                blocks.append({"t": "kv", "rows": [
+                occurs = f"{C.plural(n_items, 'item')}, {C.plural(n_cust, 'custodian')}"
+                tech += [{"t": "subhead", "text": "Identifier"}, {"t": "kv", "rows": [
                     {"k": "Type", "v": C.s(e["type"])}, {"k": "Value", "v": C.s(e["value"]), "mono": True},
-                    {"k": "Displayed as", "v": C.s(e.get("display"))},
-                    {"k": "Occurs in", "v": f"{C.num(n_items)} item(s), {C.num(n_cust)} custodian(s)"},
-                    {"k": "Bookmarked", "v": C.fmt_utc(prov.get("captured_at") or f.get("created_at"))
-                     + (f" by {f['created_by']}" if f.get("created_by") else "")}]})
+                    {"k": "Displayed as", "v": C.s(e.get("display"))}, {"k": "Occurs in", "v": occurs}]}]
+                ent_line = (f"identifier of type {e['type']}, found in {C.plural(n_items, 'item')} of "
+                            f"{C.plural(n_cust, 'custodian')}")
+                if readable:
+                    body.append({"t": "rich", "style": "ident", "parts": [
+                        {"text": f"{str(e['type']).upper() if len(str(e['type'])) <= 4 else str(e['type']).capitalize()}"
+                                 ": ", "muted": True},
+                        {"text": C.s(e.get("display") or e["value"]), "bold": True}]})
         ex = f.get("excerpt")
         if self.inc["excerpts"] and isinstance(ex, dict) and ex.get("type"):
-            eb = self.excerpt_blocks(f, ex, it)
-            if eb:
-                blocks.append({"t": "subhead", "text": "Excerpt"})
-                blocks += eb
+            parts = self.excerpt_parts(f, ex, it, ref)
+            if parts:
+                tech.append({"t": "subhead", "text": "Excerpt"})
+                tech += parts["annex"] if readable else parts["full"]
+                if readable:
+                    body += parts["body"]
         if self.inc["thumbnails"] and it is not None:
-            img = self.image_block(it)
+            img = self.image_block(it, short=readable)
             if img:
-                blocks.append({"t": "subhead", "text": "Picture"})
-                blocks.append(img)
+                if readable:
+                    body.append(img)
+                    tech += [{"t": "subhead", "text": "Picture"}, {"t": "p", "style": "small", "text": (
+                        "The picture in the main body is a reduced-size preview generated by the examination "
+                        "software (derived data); the original picture is identified by the SHA-256 above.")}]
+                else:
+                    tech += [{"t": "subhead", "text": "Picture"}, img]
+        link_rows, link_summary = ([], "")
         if self.inc["linked_data"] and f.get("links"):
-            rows = self.link_rows(f["links"])
-            blocks.append({"t": "subhead", "text": f"Linked data ({C.num(len(rows))})"})
-            blocks.append({"t": "table", "columns": [
-                {"label": "Link", "w": 12}, {"label": "Description", "w": 21}, {"label": "Item", "w": 14},
-                {"label": "Virtual path", "w": 23, "mono": True},
-                {"label": "SHA-256", "w": 30, "mono": True, "hash": True}], "rows": rows, "empty": ""})
-        return {"t": "finding", "anchor": f"finding-{f.get('id')}", "heading": heading, "level": 3,
-                "sig": sig, "sig_label": C.SIGNIFICANCE[sig][0], "blocks": blocks, "number": n}
+            link_rows, link_summary = self.link_rows(f["links"], ref)
+        if readable:
+            href = f"prov-{fid}" if "provenance" in ax else None
+            parts = [{"text": "Source: ", "bold": True}]
+            if has_prov:
+                name = prov.get("name") or (it or {}).get("name") or C.DASH
+                cust = prov.get("custodian")
+                if isinstance(cust, dict):
+                    cust = cust.get("name")
+                if not cust and it and it.get("custodian_id") is not None:
+                    cust = self.cust.get(it["custodian_id"])
+                ev = prov.get("evidence") if isinstance(prov.get("evidence"), dict) else None
+                evl = (ev or {}).get("label") or (self.evidence.get((it or {}).get("evidence_id")) or {}).get("label")
+                parts.append({"text": str(name)})
+                origin = ", ".join(str(x) for x in (cust, evl) if x)
+                if origin:
+                    parts.append({"text": f" \u2014 {origin}"})
+                sha = prov.get("sha256") or (it or {}).get("sha256")
+                if sha:
+                    parts += [{"text": " \u2014 SHA-256 "}, {"text": C.short_hash(sha), "mono": True}]
+            else:
+                parts.append({"text": ent_line or "no source file is attached to this finding"})
+            if href:
+                parts += [{"text": " \u2014 "}, {"text": f"Annex {ax['provenance']}, ref {ref}", "href": href}]
+            body.append({"t": "rich", "style": "source", "parts": parts})
+            if link_rows:
+                parts = [{"text": link_summary}]
+                if "links" in ax:
+                    parts += [{"text": " \u2014 listed in "},
+                              {"text": f"Annex {ax['links']}, ref {ref}", "href": f"links-{fid}"}]
+                body.append({"t": "rich", "style": "source", "parts": parts})
+                self.link_blocks.append({"t": "refblock", "anchor": f"links-{fid}", "ref": ref, "title": title,
+                                         "note": link_summary, "blocks": [
+                                             {"t": "table", "columns": self.LINK_COLS_ANNEX, "empty": "",
+                                              "rows": [[r[0], r[1], r[2], r[4]] for r in link_rows]}]})
+            self.prov_blocks.append({"t": "refblock", "anchor": f"prov-{fid}", "ref": ref, "title": title,
+                                     "note": None, "blocks": tech})
+        else:
+            if has_prov or len(tech) > 1:
+                body.append({"t": "subhead", "text": "Provenance"})
+            body += tech
+            if link_rows:
+                body.append({"t": "subhead", "text": f"Linked data ({C.num(len(link_rows))})"})
+                body.append({"t": "table", "columns": self.LINK_COLS_FULL, "rows": link_rows, "empty": ""})
+        self.flist.append({"ref": ref, "title": title, "line": C.first_sentence(comment), "sig": sig,
+                           "sig_label": C.SIGNIFICANCE[sig][0], "anchor": f"finding-{fid}"})
+        return {"t": "finding", "anchor": f"finding-{fid}", "heading": heading, "level": 3, "ref": ref,
+                "sig": sig, "sig_label": C.SIGNIFICANCE[sig][0], "blocks": body, "number": n}
 
-    def findings_section(self, groups, sec_number: str):
-        blocks: list = [{"t": "p", "text": (
-            "Findings were bookmarked by the examiner and are grouped in folders. Each finding carries a provenance "
-            "snapshot taken when it was created; hash values are those of the original items. Significance: "
-            "Key \u2014 central to the matters examined; Supporting \u2014 corroborating; For review \u2014 requires "
-            "further assessment.")}]
+    def findings_section(self, groups):
+        blocks: list = []
         if not any(g["findings"] for g in groups):
             blocks.append({"t": "p", "text": "No findings were selected for this report.", "style": "muted"})
             return blocks
-        depth_of = {}
-        parents = {r[0]: r[1] for r in self.con.execute("SELECT id, parent_id FROM finding_folders")}
-        for fid in parents:
-            d, p, seen = 0, parents.get(fid), set()
-            while p is not None and p in parents and p not in seen:
-                seen.add(p)
-                d += 1
-                p = parents.get(p)
-            depth_of[fid] = d
-        counters: list[int] = []
+        blocks.append({"t": "p", "text": (
+            "The findings are grouped in the examiner\u2019s folders. Each is marked Key, Supporting or For review "
+            "and is followed by the examiner\u2019s narrative"
+            + (" and one line naming its source." if self.layout == "readable"
+               else " and its provenance; hash values are those of the original items."))})
+        folders = {r[0]: (r[1], r[2]) for r in self.con.execute("SELECT id, parent_id, name FROM finding_folders")}
         total = sum(len(g["findings"]) for g in groups)
         for g in groups:
             folder = g["folder"]
-            depth = depth_of.get(folder.get("id"), 0) if folder.get("id") is not None else 0
-            counters = counters[:depth + 1]
-            while len(counters) < depth + 1:
-                counters.append(0)
-            counters[depth] += 1
-            number = sec_number + "." + ".".join(str(c) for c in counters)
+            names = [str(folder.get("name"))]
+            p, seen = folders.get(folder.get("id"), (None, None))[0], set()
+            while p is not None and p in folders and p not in seen:
+                seen.add(p)
+                names.insert(0, str(folders[p][1]))
+                p = folders[p][0]
             anchor = f"folder-{folder.get('id') if folder.get('id') is not None else 'unfiled'}"
-            text = f"{number} {folder.get('name')}"
-            blocks.append({"t": "heading", "level": 2, "anchor": anchor, "text": text})
-            self.toc.append({"level": 2, "anchor": anchor, "text": text})
+            blocks.append({"t": "heading", "level": 2, "anchor": anchor, "text": " \u203a ".join(names)})
             if folder.get("description"):
                 blocks.append({"t": "p", "text": str(folder["description"]), "style": "lead"})
             if not g["findings"]:
                 blocks.append({"t": "p", "text": "No findings in this folder.", "style": "muted"})
             for f in g["findings"]:
-                fb = self.finding_block(f)
-                blocks.append(fb)
-                if total <= TOC_FINDINGS_MAX:
-                    self.toc.append({"level": 3, "anchor": fb["anchor"], "text": fb["heading"]})
+                blocks.append(self.finding_block(f))
                 self.progress("collect", self.finding_no, total)
         return blocks
+
+    def provenance_annex(self) -> list:
+        return [{"t": "p", "text": (
+            "The complete technical record of each finding, under the reference number used in the main body: "
+            "location within the evidence, size, MD5, SHA-1 and SHA-256 of the original item, timestamps, and "
+            "the hash and verification result of each excerpt. Times are UTC (YYYY-MM-DD HH:MM:SS).")}] \
+            + (self.prov_blocks or [{"t": "p", "text": "No findings were selected for this report.",
+                                     "style": "muted"}])
+
+    def links_annex(self) -> list:
+        fi = self.annex.get("file-index")
+        return [{"t": "p", "text": (
+            "Records linked to each finding (only links the examiner kept included). Each linked item is identified "
+            "by its item number and SHA-256"
+            + (f"; its full path is given in Annex {fi} under the same item number." if fi else "."))}] \
+            + (self.link_blocks or [{"t": "p", "text": "No linked data is recorded for the findings in this report.",
+                                     "style": "muted"}])
+
+    def glossary(self) -> list:
+        terms = [
+            ("Audit trail", "The case\u2019s own log of every action taken by examiners and by the software, with date, "
+                            "time and user. It shows who did what, and when."),
+            ("Container", "A file that holds other files \u2014 for example a ZIP archive or a mailbox. The files "
+                          "inside are examined individually."),
+            ("Custodian", "The person to whom an evidence source is attributed, for example the user of a seized "
+                          "laptop or telephone."),
+            ("Duplicate", "A file whose content is identical to another file in the case (same SHA-256), whatever "
+                          "its name or location."),
+            ("Evidence source", "One body of data added to the case, such as a forensic image of a disk, a telephone "
+                                "extraction or a folder of files."),
+            ("Excerpt", "A passage, group of messages or range of bytes quoted from an item. Its own hash is "
+                        "recorded so that any later change to the quotation would be detected."),
+            ("Hash (digital fingerprint)", "A short code calculated from the complete content of a file. The same "
+                                           "content always gives the same code, and changing even one character "
+                                           "gives a different one, so a matching hash shows that a file is "
+                                           "unchanged."),
+            ("Hash set", "A list of hashes of already-known files, used to recognise them automatically \u2014 "
+                         "either known unlawful or suspicious files, or known harmless system files."),
+            ("Identifier", "A value such as a telephone number, email address, bank account number or web address "
+                           "that the software recognised in the text of an item."),
+            ("Linked data", "Other items connected to a finding, for example the rest of a conversation, the email "
+                            "an attachment came from, or other files containing the same account number."),
+            ("Locator", "The exact place inside a file where a record or excerpt was found, for example a line "
+                        "number or character position."),
+            ("Manifest", "A list of every file in an evidence source with its size and hash. The hash of the "
+                         "manifest itself identifies the whole source."),
+            ("MD5, SHA-1, SHA-256", "Three standard methods of calculating a hash. SHA-256 is the strongest and is "
+                                    "the main identifier in this report; MD5 and SHA-1 are given so that results "
+                                    "can be compared with other forensic tools."),
+            ("Metadata", "Information about a file rather than its content: its name, size, dates, author, the "
+                         "device that created it, and similar."),
+            ("OCR", "Optical character recognition: software that reads the text in a scanned page or picture so "
+                    "that it can be searched. The result can contain reading errors and is always checked against "
+                    "the original image."),
+            ("Provenance", "The record of where an item came from: the evidence source, its location within that "
+                           "source, its hashes and its dates."),
+            ("Thumbnail", "A small preview of a picture generated by the software. It is for display only; the "
+                          "original picture is preserved unaltered."),
+            ("Timestamp", "A date and time recorded by a device or stored in a file, such as when a file was "
+                          "created or modified, or when a message was sent."),
+            ("UTC", "Coordinated Universal Time, the international reference time. Indian Standard Time, for "
+                    "example, is UTC+05:30."),
+            ("Virtual path", "The location of an item as shown by the examination software, starting from the "
+                             "evidence source and passing through any containers, for example "
+                             "ev1:/Mail/inbox.mbox!/message.eml."),
+        ]
+        return [{"t": "p", "text": "Plain-language explanations of the technical terms used in this report."},
+                {"t": "kv", "style": "defs", "rows": [{"k": k, "v": v} for k, v in terms]}]
 
     # ------------------------------------------------------------------ appendices
     def str_appendix(self, list_id: int, letter: str):
@@ -984,7 +1358,7 @@ class _Builder:
             "i.id LIMIT ?", (MAX_HASH_ROWS,)).fetchall()
         out = []
         for r in rows:
-            self.ref(r[4], f"App. {letter}")
+            self.ref(r[4], f"Annex {letter}")
             setn = r[0] + (f" ({r[3]})" if r[3] else "")
             out.append([setn, C.HASH_CATEGORY_LABELS.get(r[1], C.s(r[1])), f"#{r[4]} {r[5]}",
                         C.s((r[2] or "").upper().replace("SHA", "SHA-")), C.s(r[6])])
@@ -1018,9 +1392,9 @@ class _Builder:
             blocks.append({"t": "note", "tone": "info", "text": f"The first {C.num(MAX_AUDIT_ROWS)} entries are "
                                                                   "listed; the complete trail is in the case."})
         blocks.append({"t": "table", "columns": [
-            {"label": "#", "w": 6, "align": "right"}, {"label": "Time (UTC)", "w": 20}, {"label": "Examiner", "w": 13},
-            {"label": "Action", "w": 15, "mono": True}, {"label": "Target", "w": 8},
-            {"label": "Detail", "w": 38, "mono": True}],
+            {"label": "#", "w": 6, "align": "right"}, {"label": "Time (UTC)", "w": 17}, {"label": "Examiner", "w": 12},
+            {"label": "Action", "w": 19, "mono": True}, {"label": "Target", "w": 11},
+            {"label": "Detail", "w": 35, "mono": True}],
             "rows": [[str(r[0]), C.fmt_utc(r[1]), C.s(r[2]), r[3], C.s(r[4]), C.compact_json(r[5]) or C.DASH]
                      for r in fr],
             "empty": "No finding-related audit entries."})
@@ -1037,16 +1411,41 @@ class _Builder:
             rows.append([str(iid), C.s(it["vpath"]), C.s(it.get("sha256")), ", ".join(self.refs[iid])])
         return [{"t": "p", "text": (
             "Every item referenced in this report (finding targets, linked data, conversation sources and hash-set "
-            "matches) with its virtual path and SHA-256. References: F = finding number; \u201clink\u201d = linked "
-            "data of that finding; App. = appendix.")},
+            "matches) with its virtual path and SHA-256. Referenced in: F-nnn = that finding; \u201clink\u201d = "
+            "linked data of that finding; Annex = the annex named.")},
             {"t": "table", "columns": [
                 {"label": "Item", "w": 8, "align": "right"}, {"label": "Virtual path", "w": 42, "mono": True},
                 {"label": "SHA-256", "w": 34, "mono": True, "hash": True}, {"label": "Referenced in", "w": 16}],
              "rows": rows, "empty": "No items are referenced in this report."}]
 
     # ------------------------------------------------------------------ build
+    BODY_TITLES = {"scope": "Scope and method", "notes": "Examiner notes", "findings": "Findings"}
+    ANNEX_TITLES = {"provenance": "Provenance", "links": "Linked data",
+                    "evidence": "Evidence sources and manifest hashes", "processing": "Processing settings",
+                    "search-terms": "Search term report", "hash-hits": "Hash-set matches",
+                    "audit": "Audit summary", "file-index": "File index", "glossary": "Glossary"}
+
+    def plan(self):
+        """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
+        main body can refer to annexes."""
+        inc = self.inc
+        readable = self.layout == "readable"
+        body = [k for k, on in (("scope", inc["methodology"]), ("notes", bool(inc.get("notes"))),
+                                ("findings", inc["findings"])) if on]
+        annex = [k for k, on in (
+            ("provenance", inc["findings"] and readable),
+            ("links", inc["findings"] and inc["linked_data"] and readable),
+            ("evidence", inc["evidence"]), ("processing", inc["methodology"]),
+            ("search-terms", inc.get("search_terms") is not None), ("hash-hits", inc["hash_hits"]),
+            ("audit", inc["audit_summary"]), ("file-index", True),
+            ("glossary", bool(self.settings.get("include_glossary", True)))) if on]
+        self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
+        self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
+        return body, annex
+
     def build(self) -> dict:
         inc = self.inc
+        body_keys, annex_keys = self.plan()
         meta = self.meta()
         self.progress("collect", 0, 0)
         groups = load_findings(self.con, self.settings.get("folders")) if inc["findings"] else []
@@ -1067,39 +1466,53 @@ class _Builder:
                 if g["findings"] and g["folder"].get("id") is not None:
                     keep_anc |= ancestors(g["folder"]["id"])
             groups = [g for g in groups if g["findings"] or (g["folder"].get("id") in keep_anc)]
-        if inc["case_summary"]:
-            blocks = self.case_summary()
-            if inc["findings"]:
-                blocks += self.findings_stats(groups)
-            self.add_section("summary", "Case summary", blocks)
-        if inc["evidence"]:
-            self.add_section("evidence", "Evidence sources", self.evidence_section())
-        if inc["methodology"]:
-            self.add_section("methodology", "Methodology", self.methodology())
-        if inc.get("notes"):
-            self.add_section("notes", "Examiner notes", [{"t": "p", "text": para.strip()} for para in
-                                                         str(inc["notes"]).split("\n\n") if para.strip()])
+        tot = self.totals()
+        content: dict[str, list] = {}
         if inc["findings"]:
-            sec = self.add_section("findings", "Findings", [])
-            sec["blocks"] = self.findings_section(groups, sec["number"])
-        if inc.get("search_terms") is not None:
-            letter = chr(ord("A") + self.app_no)
-            sec = self.add_section("search-terms", "Search term report", [], appendix=True)
-            sec["blocks"] = self.str_appendix(inc["search_terms"], letter)
-        if inc["hash_hits"]:
-            letter = chr(ord("A") + self.app_no)
-            sec = self.add_section("hash-hits", "Hash-set matches", [], appendix=True)
-            sec["blocks"] = self.hash_appendix(letter)
-        if inc["audit_summary"]:
-            self.add_section("audit", "Audit summary", self.audit_appendix(), appendix=True)
-        self.add_section("file-index", "File index", self.file_index(), appendix=True)
+            content["findings"] = self.findings_section(groups)        # first: fills references and annex blocks
+        if "scope" in self.body_no:
+            content["scope"] = self.scope_section(tot)
+        if "notes" in self.body_no:
+            content["notes"] = [{"t": "p", "text": para.strip()} for para in str(inc["notes"]).split("\n\n")
+                                if para.strip()]
+        builders = {
+            "provenance": self.provenance_annex, "links": self.links_annex,
+            "evidence": lambda: self.evidence_section(tot), "processing": self.methodology,
+            "search-terms": lambda: self.str_appendix(inc["search_terms"], self.annex["search-terms"]),
+            "hash-hits": lambda: self.hash_appendix(self.annex["hash-hits"]),
+            "audit": self.audit_appendix, "file-index": self.file_index, "glossary": self.glossary}
+        for k in annex_keys:
+            if k != "file-index":
+                content[k] = builders[k]()
+        content["file-index"] = self.file_index()                      # last: needs every reference
+        sections: list[dict] = []
+        if inc["case_summary"]:
+            sections.append({"anchor": "sec-summary", "number": None, "title": "Executive summary",
+                             "heading": "Executive summary", "level": 1, "appendix": False, "front": True,
+                             "blocks": self.executive_summary(tot)})
+        for k in body_keys:
+            t = self.BODY_TITLES[k]
+            sections.append({"anchor": f"sec-{k}", "number": self.body_no[k], "title": t,
+                             "heading": f"{self.body_no[k]}. {t}", "level": 1, "appendix": False, "front": False,
+                             "blocks": content[k]})
+        for k in annex_keys:
+            t = self.ANNEX_TITLES[k]
+            sections.append({"anchor": f"sec-{k}", "number": self.annex[k], "title": t,
+                             "heading": f"Annex {self.annex[k]} \u2014 {t}", "level": 1, "appendix": True,
+                             "front": False, "blocks": content[k]})
+        toc = []
+        n_find = len(self.flist)
+        for level, anchor, text in iter_headings({"sections": sections}):
+            if level < 3 or n_find <= TOC_FINDINGS_MAX:
+                toc.append({"level": level, "anchor": anchor, "text": text})
         return {
-            "version": 1,
+            "version": 2,
+            "layout": self.layout,
             "meta": meta,
             "cover": self.cover(meta) if inc["cover"] else None,
             "toc": bool(inc["toc"]),
-            "toc_entries": self.toc,
-            "sections": self.sections,
+            "toc_entries": toc,
+            "sections": sections,
         }
 
 

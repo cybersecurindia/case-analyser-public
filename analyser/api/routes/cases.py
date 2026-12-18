@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from analyser import runtime
 from analyser.core.case import Case, list_cases
 from analyser.core.categories import GROUPS
+from analyser.edition import LICENCE_MESSAGE, case_flags, licence_ok
 
 from ..insights import overview
 from ..state import actor_of, pid_alive, state_of
@@ -30,7 +31,8 @@ def case_summary(c: Case, cid: str | None = None) -> dict:
     info = c.info()
     n, b = c.db.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE is_dir=0").fetchone()
     return {"id": cid or c.id, "path": c.path, "name": info.get("name", c.id), "description": info.get("description", ""),
-            "examiner": info.get("examiner", ""), "created_at": iso(info.get("created_at")), "items": n, "bytes": b}
+            "examiner": info.get("examiner", ""), "created_at": iso(info.get("created_at")), "items": n, "bytes": b,
+            **case_flags(c.db)}   # read_only, portable_of, self_contained (analyser/edition.py)
 
 
 @router.get("/cases")
@@ -43,6 +45,15 @@ def get_cases(request: Request):
         if c.get("error"):
             d["error"] = c["error"]
         d["path"] = c.get("path")
+        if not c.get("error"):
+            try:
+                cc = Case(c["path"], readonly=True)
+                try:
+                    d.update(case_flags(cc.db))
+                finally:
+                    cc.close()
+            except Exception:  # noqa: BLE001
+                pass
         out.append(d)
     for cid, path in list(st.registered.items()):
         try:
@@ -151,6 +162,8 @@ def spawn_ingest(case_path: str, job_id: int) -> int:
 
 @router.post("/cases/{c}/evidence")
 def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
+    if not licence_ok():          # licensing hook (analyser/edition.py) - ingest is a Case Processor function
+        raise HTTPException(403, LICENCE_MESSAGE)
     st = state_of(request)
     path = os.path.abspath(os.path.expanduser((body.path or "").strip().strip('"')))
     if not body.path or not os.path.exists(path):
@@ -163,6 +176,11 @@ def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
     with st.rw(c) as case:
         ev_id, job_id = add_evidence(case, path, label, (body.custodian or "").strip() or None,
                                      body.options or {}, actor_of(request))
+        if (body.options or {}).get("store_natives") is False:
+            # advanced "index only" option: the case then depends on the source folder -> NOT self-contained
+            case.set_info("self_contained", "0")
+            case.audit("case.not_self_contained", actor=actor_of(request), target=f"ev{ev_id}",
+                       detail={"reason": "evidence added with store_natives=false (index only)"})
         case_path = case.path
         # One writer per case: if an ingest is already running (or claimed), this job stays queued and the
         # running ingest process picks it up when it finishes (analyser/ingest/job.py run_job).

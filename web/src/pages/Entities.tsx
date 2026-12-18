@@ -15,11 +15,13 @@ import { CategoryIcon } from '../components/CategoryIcon';
 import { statusBadge } from '../components/ResultsTable';
 import { useEntityMenu, useItemMenu } from '../examine/itemMenu';
 import '../components/DetailPane.css';
+import { PII_ENTITY_LABELS } from '../lib/entityLabels';
 import './ExaminerLists.css';
 
 export const ENTITY_LABELS: Record<string, string> = {
   person: 'People', email: 'Email addresses', phone: 'Phone numbers', url: 'URLs', domain: 'Domains', ip: 'IP addresses',
   iban: 'IBANs', card: 'Card numbers', btc: 'Bitcoin', eth: 'Ethereum',
+  ...PII_ENTITY_LABELS, // features/pii/labels.ts when present (lib/entityLabels.ts)
 };
 const ENTITY_ICON: Record<string, JSX.Element> = {
   person: <User />, email: <AtSign />, phone: <Phone />, url: <Link2 />, domain: <Globe />, ip: <Network />, iban: <Landmark />, card: <CreditCard />, btc: <Bitcoin />, eth: <Waypoints />,

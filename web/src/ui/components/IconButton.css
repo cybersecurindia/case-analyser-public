@@ -1,5 +1,5 @@
 .ui-iconbtn {
-  --_size: 40px;
+  --_size: var(--btn-h);
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -13,8 +13,8 @@
   cursor: pointer;
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
-.ui-iconbtn--sm { --_size: 32px; }
-.ui-iconbtn--lg { --_size: 44px; }
+.ui-iconbtn--sm { --_size: calc(var(--ctl-h-sm) + 2px); }
+.ui-iconbtn--lg { --_size: calc(44px * var(--dz-h)); }
 .ui-iconbtn:disabled { opacity: 0.4; cursor: default; }
 .ui-iconbtn:active:not(:disabled) { transform: scale(0.95); }
 

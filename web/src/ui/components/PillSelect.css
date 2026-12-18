@@ -1,9 +1,9 @@
 .ui-pillselect {
-  display: inline-flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px 0 18px;
-  border: 0; border-radius: 14px; font: inherit; font-size: 15px; font-weight: 450; cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: calc(10px * var(--dz-s1)); height: calc(42px * var(--dz-h)); padding: 0 calc(14px * var(--dz-s1)) 0 calc(18px * var(--dz-s2));
+  border: 0; border-radius: calc(14px * var(--dz-r)); font: inherit; font-size: calc(15px * var(--dz-t1)); font-weight: 450; cursor: pointer; white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
-.ui-pillselect--sm { height: 32px; padding: 0 10px 0 14px; font-size: 13.5px; border-radius: 11px; gap: 6px; }
+.ui-pillselect--sm { height: calc(32px * var(--dz-h)); padding: 0 calc(10px * var(--dz-s1)) 0 calc(14px * var(--dz-s1)); font-size: calc(13.5px * var(--dz-t0)); border-radius: 11px; gap: 6px; }
 .ui-pillselect--outline { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.25px var(--line-strong); }
 .ui-pillselect--outline:hover, .ui-pillselect--outline.is-open { box-shadow: inset 0 0 0 1.25px var(--ink-3); }
 .ui-pillselect--soft { background: var(--fill); color: var(--ink); }
@@ -15,7 +15,7 @@
 .ui-pillselect.is-open .ui-pillselect__chev { transform: rotate(180deg); }
 .ui-popover.ui-pillselect__pop { min-width: 160px; padding: 6px; }
 .ui-pillselect__list { outline: none; display: flex; flex-direction: column; gap: 2px; }
-.ui-pillselect__opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 12px; border-radius: 10px; cursor: pointer; }
+.ui-pillselect__opt { display: flex; align-items: center; justify-content: space-between; gap: calc(12px * var(--dz-s1)); height: calc(36px * var(--dz-h)); padding: 0 calc(12px * var(--dz-s1)); border-radius: 10px; cursor: pointer; }
 .ui-pillselect__opt.is-active { background: var(--fill); }
 .ui-pillselect__list:focus-visible .ui-pillselect__opt.is-active { box-shadow: inset 0 0 0 2px var(--focus); }
 .ui-pillselect__opt[aria-selected='true'] { font-weight: 600; }

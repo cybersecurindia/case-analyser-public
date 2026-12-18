@@ -3,7 +3,7 @@
   z-index: var(--z-tooltip);
   min-width: 0;
   max-width: 280px;
-  padding: 7px 11px;
+  padding: 7px calc(11px * var(--dz-s1));
   border-radius: 10px;
   background: var(--btn-primary);
   color: var(--btn-primary-ink);

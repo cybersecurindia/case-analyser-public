@@ -30,4 +30,9 @@ ARTIFACT_TYPES = {
     "log.event": "Log",
 }
 
-ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person"]
+ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person",
+                # names (analyser/extract/names.py)
+                "org", "place",
+                # Indian identifiers (analyser/extract/pii_in.py)
+                "aadhaar", "aadhaar_vid", "pan", "gstin", "tan", "cin", "ifsc", "upi", "bank_account", "passport",
+                "voter_id", "driving_licence", "vehicle", "pincode", "imei"]

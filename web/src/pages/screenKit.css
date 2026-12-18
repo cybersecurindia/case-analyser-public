@@ -1,36 +1,36 @@
 /* Shared layout for the Examiner analysis screens (screenKit.tsx). Tokens only. */
 .xs-page {
   min-height: 100%;
-  padding: 28px 32px 40px;
+  padding: calc(28px * var(--dz-s2)) calc(32px * var(--dz-s2)) calc(40px * var(--dz-s2));
   background: var(--canvas);
   color: var(--ink);
   display: flex;
   flex-direction: column;
   gap: var(--grid-gap);
 }
-.xs-page--fill { height: 100%; min-height: 0; padding-bottom: 24px; overflow: hidden; }
+.xs-page--fill { height: 100%; min-height: 0; padding-bottom: calc(24px * var(--dz-s2)); overflow: hidden; }
 .xs-page > * { max-width: 1680px; width: 100%; }
 
-.xs-head { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 4px 4px 6px; }
+.xs-head { display: flex; align-items: flex-end; gap: calc(20px * var(--dz-s2)); flex-wrap: wrap; padding: 4px 4px 6px; }
 .xs-head__titles { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 6px; }
-.xs-head__row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.xs-head__row { display: flex; align-items: center; gap: calc(14px * var(--dz-s1)); flex-wrap: wrap; }
 .xs-head__title { margin: 0; }
 .xs-head__sub { margin: 0; color: var(--ink-2); font-size: var(--fs-body); max-width: 760px; }
-.xs-head__actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.xs-head__actions { display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); flex-wrap: wrap; }
 
-.xs-label { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
+.xs-label { display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); color: var(--ink-2); }
 .xs-label__right { margin-left: auto; font-size: var(--fs-small); color: var(--ink-2); }
 
-.xs-pager { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: var(--fs-small); color: var(--ink-2); padding: 4px 4px 0; }
-.xs-pager__nav { display: inline-flex; align-items: center; gap: 10px; }
+.xs-pager { display: flex; align-items: center; justify-content: space-between; gap: calc(16px * var(--dz-s2)); font-size: var(--fs-small); color: var(--ink-2); padding: 4px 4px 0; }
+.xs-pager__nav { display: inline-flex; align-items: center; gap: calc(10px * var(--dz-s1)); }
 
 .xs-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-small); color: var(--ink-2); font-weight: 500; }
 .xs-field__label { color: var(--ink); }
 .xs-field__hint { color: var(--ink-2); font-weight: 400; }
 .xs-input {
   width: 100%;
-  height: 40px;
-  padding: 0 14px;
+  height: calc(40px * var(--dz-h));
+  padding: 0 calc(14px * var(--dz-s1));
   border: 0;
   border-radius: var(--r-sm);
   background: var(--card);
@@ -45,17 +45,17 @@
 .xs-input::placeholder { color: var(--ink-3); }
 .xs-input:hover { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .xs-input:focus-visible, .xs-input:focus { box-shadow: inset 0 0 0 2px var(--focus); }
-.xs-textarea { height: auto; min-height: 160px; padding: 12px 14px; resize: vertical; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; }
+.xs-textarea { height: auto; min-height: 160px; padding: calc(12px * var(--dz-s1)) calc(14px * var(--dz-s1)); resize: vertical; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; }
 
 .xs-hash { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
 .xs-hash__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); user-select: text; }
-.xs-hash .ui-iconbtn { --_size: 26px; flex: none; }
+.xs-hash .ui-iconbtn { --_size: calc(26px * var(--dz-h)); flex: none; }
 
 /* cards in a CSS grid */
 .xs-grid { display: grid; gap: var(--grid-gap); align-items: start; }
 .xs-stack { display: flex; flex-direction: column; gap: var(--grid-gap); min-width: 0; }
 .xs-muted { color: var(--ink-2); }
-.xs-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.xs-row { display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); min-width: 0; }
 .xs-grow { flex: 1; min-width: 0; }
 .xs-spin { animation: xs-spin 0.9s linear infinite; }
 @keyframes xs-spin { to { transform: rotate(360deg); } }

@@ -15,7 +15,7 @@
   flex: none;
 }
 .ui-badge--sm { height: 18px; padding: 0 6px; font-size: 10.5px; gap: 4px; }
-.ui-badge--pill { border-radius: var(--r-pill); padding: 0 10px; }
+.ui-badge--pill { border-radius: var(--r-pill); padding: 0 calc(10px * var(--dz-s1)); }
 .ui-badge--sm.ui-badge--pill { padding: 0 8px; }
 .ui-badge--caps { text-transform: uppercase; letter-spacing: 0.06em; }
 .ui-badge svg { width: 12px; height: 12px; }

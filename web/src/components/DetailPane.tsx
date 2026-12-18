@@ -15,7 +15,7 @@ import {
   Badge, Button, Chip, EmptyState, IconButton, MenuButton, PillTabs, Skeleton, SkeletonGroup, cx,
 } from '../ui';
 import type { MenuEntry, PillTab } from '../ui';
-import { BookmarkButton, ConversationPanel, FindingBadge, HashBadge, ItemFindingsPanel, ThreadPanel } from '../features';
+import { BookmarkButton, ConversationPanel, FindSimilarButton, FindingBadge, HashBadge, ItemFindingsPanel, ThreadPanel } from '../features';
 import type { BookmarkTarget } from '../features';
 import { CategoryIcon, CategoryTile } from './CategoryIcon';
 import TagPicker from './TagPicker';
@@ -558,6 +558,7 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
         <div className="dp-actions ax-dp__actions">
           <span className="ax-bookmark"><BookmarkButton caseId={cid} target={itemTarget} defaultTitle={title} /></span>
           <TagPicker itemIds={[d.id]} />
+          {isImage(d) && <FindSimilarButton caseId={cid} itemId={d.id} compact />}
           {container && <Button size="sm" variant="secondary" leadingIcon={<FolderOpen size={14} />} onClick={() => onOpenContainer(d.id)}>Open ({fmtNum(d.child_count)})</Button>}
           {parent && <Button size="sm" variant="ghost" leadingIcon={<CornerUpLeft size={14} />} onClick={() => onSelect(parent.id)} title="Select parent">Parent</Button>}
           {d.family_id && onFilter && d.family.length > 0 && <Button size="sm" variant="ghost" leadingIcon={<Users size={14} />} onClick={() => onFilter({ family_id: d.family_id! })}>Family</Button>}

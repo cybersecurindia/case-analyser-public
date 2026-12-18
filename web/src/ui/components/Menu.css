@@ -1,6 +1,6 @@
 .ui-menu { min-width: 220px; padding: 6px; }
 .ui-menu__item {
-  display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px 12px 7px 10px;
+  display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); min-height: calc(38px * var(--dz-h)); padding: calc(7px * var(--dz-s2)) calc(12px * var(--dz-s1)) calc(7px * var(--dz-s2)) calc(10px * var(--dz-s1));
   border-radius: 12px; cursor: pointer; color: var(--ink); outline: none; user-select: none;
 }
 .ui-menu__item:hover, .ui-menu__item:focus-visible { background: var(--fill); }
@@ -16,5 +16,5 @@
 .ui-menu__desc { font-size: 12px; color: var(--ink-2); }
 .ui-menu__kbd { font: 500 11.5px/1 var(--font-ui); color: var(--ink-2); padding: 4px 6px; border-radius: 6px; background: var(--fill); }
 .ui-menu__sep { height: 1px; margin: 5px 8px; background: var(--line); }
-.ui-menu__label { padding: 8px 12px 4px; font-size: var(--fs-micro); letter-spacing: var(--track-micro); text-transform: uppercase; font-weight: 600; color: var(--ink-2); }
+.ui-menu__label { padding: 8px calc(12px * var(--dz-s1)) 4px; font-size: var(--fs-micro); letter-spacing: var(--track-micro); text-transform: uppercase; font-weight: 600; color: var(--ink-2); }
 .ui-ctxmenu { display: contents; }

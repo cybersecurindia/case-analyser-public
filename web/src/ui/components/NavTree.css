@@ -1,13 +1,13 @@
-.ui-navtree { --_row: 40px; display: flex; flex-direction: column; gap: 18px; min-width: 0; color: var(--ink); }
+.ui-navtree { --_row: calc(40px * var(--dz-h)); display: flex; flex-direction: column; gap: calc(18px * var(--dz-s2)); min-width: 0; color: var(--ink); }
 .ui-navtree ul { margin: 0; padding: 0; list-style: none; }
 .ui-navtree__list { display: flex; flex-direction: column; gap: 2px; }
 .ui-navtree__seclabel {
-  padding: 6px 12px 8px; font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
+  padding: 6px calc(12px * var(--dz-s1)) 8px; font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2);
 }
 .ui-navtree__row {
-  position: relative; display: flex; align-items: center; gap: 12px; min-height: var(--_row); padding: 0 12px;
+  position: relative; display: flex; align-items: center; gap: calc(12px * var(--dz-s1)); min-height: var(--_row); padding: 0 calc(12px * var(--dz-s1));
   border-radius: 12px; cursor: pointer; outline: none; user-select: none;
-  font-size: 15px; color: var(--ink);
+  font-size: calc(15px * var(--dz-t1)); color: var(--ink);
   transition: background-color var(--dur-1) var(--ease);
 }
 .ui-navtree__row:hover { background: color-mix(in srgb, var(--fill) 70%, transparent); }
@@ -24,8 +24,8 @@
 .ui-navtree__chev.is-open { transform: none; }
 
 /* connector lines (vertical from the parent icon, rounded elbow into each child) */
-.ui-navtree__group { position: relative; margin: 2px 0 4px 22px !important; padding-left: 14px !important; display: flex; flex-direction: column; gap: 2px; }
-.ui-navtree__group.no-icon { margin-left: 14px !important; }
+.ui-navtree__group { position: relative; margin: 2px 0 4px calc(22px * var(--dz-s2)) !important; padding-left: calc(14px * var(--dz-s1)) !important; display: flex; flex-direction: column; gap: 2px; }
+.ui-navtree__group.no-icon { margin-left: calc(14px * var(--dz-s1)) !important; }
 .ui-navtree__li.is-child { position: relative; }
 .ui-navtree__li.is-child::before {
   content: ''; position: absolute; left: -14px; top: -2px; width: 11px; height: calc(var(--_row) / 2 + 2px);

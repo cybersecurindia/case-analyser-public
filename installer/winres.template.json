@@ -1,0 +1,45 @@
+{
+  "RT_GROUP_ICON": { "APP": { "0000": "../../packaging/icons/setup.ico" } },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": { "name": "CaseAnalyser.Setup", "version": "@FILEVER@" },
+        "description": "@PRODUCT@ Setup",
+        "minimum-os": "win10",
+        "execution-level": "as invoker",
+        "ui-access": false,
+        "auto-elevate": false,
+        "dpi-awareness": "system",
+        "disable-theming": false,
+        "disable-window-filtering": false,
+        "high-resolution-scrolling-aware": false,
+        "ultra-high-resolution-scrolling-aware": false,
+        "long-path-aware": true,
+        "printer-driver-isolation": false,
+        "gdi-scaling": false,
+        "segment-heap": false,
+        "use-common-controls-v6": false
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": { "file_version": "@FILEVER@", "product_version": "@FILEVER@" },
+        "info": {
+          "0409": {
+            "Comments": "Downloads and installs @PRODUCT@ for the current user. No administrator rights needed.",
+            "CompanyName": "Case Analyser",
+            "FileDescription": "@PRODUCT@ Setup",
+            "FileVersion": "@VERSION@",
+            "InternalName": "@EXENAME@",
+            "LegalCopyright": "",
+            "OriginalFilename": "@EXENAME@.exe",
+            "ProductName": "@PRODUCT@",
+            "ProductVersion": "@VERSION@"
+          }
+        }
+      }
+    }
+  }
+}

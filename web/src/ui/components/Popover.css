@@ -6,12 +6,12 @@
   max-height: min(480px, calc(100vh - 16px));
   overflow: auto;
   padding: 6px;
-  border-radius: 18px;
+  border-radius: calc(18px * var(--dz-r));
   background: var(--card);
   color: var(--ink);
   box-shadow: var(--shadow-pop), inset 0 0 0 1px var(--line);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: calc(14px * var(--dz-t1));
   animation: ui-pop-in var(--dur-2) var(--ease-out);
 }
 @keyframes ui-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }

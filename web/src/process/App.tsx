@@ -3,8 +3,9 @@
 // Also: ?new=1 (new-case wizard), ?case=<id>&add=1 (add evidence), ?case=<id>&tab=<tab>, ?path=<case folder>.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Moon, Sun } from 'lucide-react';
+import { ChevronRight, Moon, Rows3, Rows4, Sun } from 'lucide-react';
 import { whenBridge, bridge, useDesktop } from '../lib/desktop';
+import { useDensity } from '../lib/density';
 import { Badge, Button, Chip, Dialog, IconButton } from '../ui';
 import { papi } from './api';
 import { rememberRecent } from './recent';
@@ -77,6 +78,7 @@ function OpenByPath({ open, onClose, onOpen }: { open: boolean; onClose: () => v
 export default function App() {
   const [view, setView] = useState<View>(viewFromUrl);
   const [theme, setTheme] = useTheme();
+  const [density, setDensity] = useDensity();
   const [opening, setOpening] = useState<string | null>(null);
   const [byPath, setByPath] = useState(false);
   const [focusEv, setFocusEv] = useState<number | null>(null);
@@ -185,6 +187,10 @@ export default function App() {
           <div className="pp-top__right">
             {s?.active && <Chip tone="cyan" size="sm" dot="cyan">Processing</Chip>}
             {bg.length > 0 && <Chip tone="neutral" size="sm" title="Other case jobs (keyword search, exports…)">{bg.map((j) => j.kind).join(', ')} job running</Chip>}
+            <IconButton label={density === 'compact' ? 'Density: compact — switch to comfortable' : 'Density: comfortable — switch to compact'} variant="ghost" size="md"
+              className="pp-density" aria-pressed={density === 'compact'}
+              icon={density === 'compact' ? <Rows4 size={18} strokeWidth={1.75} /> : <Rows3 size={18} strokeWidth={1.75} />}
+              onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')} />
             <IconButton label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} variant="ghost" size="md"
               icon={theme === 'dark' ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />

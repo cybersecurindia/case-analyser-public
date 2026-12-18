@@ -1,9 +1,9 @@
 /* Audit log screen (pages/Audit.tsx). Tokens only. */
 .aud-page .ui-card__action { margin: 0; }
-.aud-head, .aud-grid { display: grid; grid-template-columns: 150px 220px minmax(0, 1fr) 170px; gap: 16px; align-items: center; }
-.aud-head { padding: 0 12px 8px 46px; color: var(--ink-2); border-bottom: 1.5px dashed var(--line-strong); }
+.aud-head, .aud-grid { display: grid; grid-template-columns: 150px 220px minmax(0, 1fr) 170px; gap: calc(16px * var(--dz-s2)); align-items: center; }
+.aud-head { padding: 0 calc(12px * var(--dz-s1)) 8px calc(46px * var(--dz-s2)); color: var(--ink-2); border-bottom: 1.5px dashed var(--line-strong); }
 .aud-head span:last-child { text-align: right; }
-.aud-list { margin: 0 -12px; }
+.aud-list { margin: 0 calc(-12px * var(--dz-s1)); }
 .aud-row .ui-row__line1 { min-width: 0; }
 .aud-row .ui-row__title { flex: 1; min-width: 0; font-weight: 400; }
 .aud-grid { width: 100%; }
@@ -14,7 +14,7 @@
 .aud-when { text-align: right; color: var(--ink-2); font-size: var(--fs-small); }
 .aud-sum { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 12px; }
 .aud-detail {
-  margin: 4px 0 0; padding: 12px 14px; max-height: 320px; width: 100%;
+  margin: 4px 0 0; padding: calc(12px * var(--dz-s1)) calc(14px * var(--dz-s1)); max-height: 320px; width: 100%;
   border-radius: var(--r-sm); background: var(--card-nested); color: var(--ink);
   font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all;
   cursor: text; user-select: text;

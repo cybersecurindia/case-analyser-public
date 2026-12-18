@@ -321,9 +321,10 @@ def test_html_content(built):
               "2024-04-08 16:00:00 UTC", "2024-04-08 21:30:00 UTC+05:30 (Asia/Kolkata)", HINDI, photo_sha, "data:image/jpeg;base64,",
               "Matches the hash recorded when the finding was created.", "Project VIC 2026-11",
               "Hindi report file", "Photo shows the storage unit &lt;B-12&gt;.", "MD5, SHA-1 and SHA-256",
-              "All times in this report are shown in Coordinated Universal Time (UTC) unless stated otherwise.",
+              "Times in the annexes are shown in Coordinated Universal Time (UTC); the main body uses Asia/Kolkata.",
+              "9 Mar 2024, 22:30 UTC+05:30", "Executive summary", "Scope and method", "Glossary",
               "Derived data", "Prepared for the Sessions Court.", "54 68 69 73 20 70 72 6f", "|This program can", "हवाला से पैसा भेजो",
-              "finding.update", "1 password(s) were supplied", "Unfiled", "Hawala network", "Appendix D \u2014 File index"):
+              "finding.update", "1 password(s) were supplied", "Unfiled", "Hawala network", "Annex H \u2014 File index"):
         assert s in h, s
     assert PASSWORD not in h                       # never leak container passwords
     assert "EXCLUDED-LINK-LABEL" not in h          # excluded links stay out
@@ -334,21 +335,185 @@ def test_html_content(built):
     assert "ev1:/Mail/inbox.mbox!/msg-001.eml" in file_index   # link + family items are indexed
 
 
+FINDING_HEADS = [
+    "F-001 \u2014 Hawala payment instruction (Hindi)", "F-002 \u2014 Invoice 2024-117 attached to email",
+    "F-003 \u2014 WhatsApp: shipment and payment", "F-004 \u2014 Message about the usual account",
+    "F-005 \u2014 Photograph of the warehouse", "F-006 \u2014 MZ header in payload.bin",
+    "F-007 \u2014 IBAN DE28 9999 0000 1234 5678 90"]
+ANNEX_HEADS = [
+    "Annex A \u2014 Provenance", "Annex B \u2014 Linked data", "Annex C \u2014 Evidence sources and manifest hashes",
+    "Annex D \u2014 Processing settings", "Annex E \u2014 Search term report", "Annex F \u2014 Hash-set matches",
+    "Annex G \u2014 Audit summary", "Annex H \u2014 File index", "Annex I \u2014 Glossary"]
+
+
 def test_heading_order_identical_across_formats(built):
     data = built["data"]
     hh, dh, ph = html_headings(data["html"]), docx_headings(data["docx"]), pdf_headings(data["pdf"])
     assert hh == dh == ph
-    assert hh[0] == "1. Case summary" and hh[-1] == "Appendix D \u2014 File index"
-    assert hh.index("4. Examiner notes") < hh.index("5. Findings") < hh.index("5.1 Financial transactions") \
-        < hh.index("5.1.1 Hawala network") < hh.index("5.2 Communications") < hh.index("5.4 Unfiled")
-    assert [x for x in hh if x.startswith("Finding ")] == [
-        "Finding 1 \u2014 Hawala payment instruction (Hindi)", "Finding 2 \u2014 Invoice 2024-117 attached to email",
-        "Finding 3 \u2014 WhatsApp: shipment and payment", "Finding 4 \u2014 Message about the usual account",
-        "Finding 5 \u2014 Photograph of the warehouse", "Finding 6 \u2014 MZ header in payload.bin",
-        "Finding 7 \u2014 IBAN DE28 9999 0000 1234 5678 90"]
-    assert [x for x in hh if x.startswith("Appendix")] == [
-        "Appendix A \u2014 Search term report", "Appendix B \u2014 Hash-set matches", "Appendix C \u2014 Audit summary",
-        "Appendix D \u2014 File index"]
+    assert hh[0] == "Executive summary" and hh[-1] == "Annex I \u2014 Glossary"
+    assert hh.index("1. Scope and method") < hh.index("2. Examiner notes") < hh.index("3. Findings") \
+        < hh.index("Financial transactions") < hh.index("Financial transactions \u203a Hawala network") \
+        < hh.index("Communications") < hh.index("Unfiled") < hh.index("Annex A \u2014 Provenance")
+    assert [x for x in hh if x.startswith("F-0")] == FINDING_HEADS
+    assert [x for x in hh if x.startswith("Annex")] == ANNEX_HEADS
+    # front matter: the executive summary comes before the table of contents, everything else after it
+    h = data["html"].decode("utf-8")
+    assert h.index('class="cover"') < h.index('id="sec-summary"') < h.index('class="toc"') < h.index('id="sec-scope"')
+
+
+def _html_parts(h: str) -> tuple[str, str, str]:
+    """(main body, provenance annex, everything from the linked-data annex on) of a readable-layout report."""
+    a, b, c = h.index('id="sec-summary"'), h.index('id="sec-provenance"'), h.index('id="sec-links"')
+    return h[a:b], h[b:c], h[c:]
+
+
+HEX_RE = re.compile(r"(?<![0-9a-f])(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})(?![0-9a-f])")
+
+
+def test_readable_layout_two_layers(built):
+    """Main body: narrative + one source line; every hash and the full provenance live in the annexes."""
+    h = built["data"]["html"].decode("utf-8")
+    main, prov, rest = _html_parts(h)
+    main = re.sub(r'src="data:image/jpeg;base64,[^"]*"', "", main)
+    assert not HEX_RE.search(main), HEX_RE.search(main)          # no MD5 / SHA-1 / SHA-256 tables in the body
+    assert "Virtual path" not in main and "<table class=\"kv\"" not in main.split('id="sec-findings"')[1]
+    case = Case(built["path"], readonly=True)
+    try:
+        rows = case.db.execute("SELECT f.id, i.md5, i.sha1, i.sha256, i.vpath, i.name FROM findings f JOIN items i "
+                               "ON i.id=f.item_id ORDER BY f.id").fetchall()
+    finally:
+        case.close()
+    assert len(rows) == 6
+    for r in rows:
+        block = prov[prov.index(f'id="prov-{r["id"]}"'):]
+        block = block[:block.index('class="refblock"')] if 'class="refblock"' in block else block
+        for v in (r["md5"], r["sha1"], r["sha256"]):
+            if v:
+                assert v in block, (r["id"], v)
+                assert v not in main
+        import html as _h
+        assert _h.escape(r["vpath"]) in block
+        # the body names the file and a shortened SHA-256 that is expanded in the annex
+        assert f'{r["sha256"][:8]}\u2026{r["sha256"][-8:]}' in main
+    # reference numbers: same set in the body headings, the source lines, Annex A and Annex B
+    refs = [f"F-{i:03d}" for i in range(1, 8)]
+    assert re.findall(r'<h3 id="finding-\d+">(F-\d{3})', main) == refs
+    assert re.findall(r'<a href="#prov-\d+">Annex A, ref (F-\d{3})</a>', main) == refs
+    assert re.findall(r'<div class="refblock" id="prov-\d+"><h4 class="ref"><b>(F-\d{3})</b>', prov) == refs
+    for fid, ref in zip(range(1, 8), refs):
+        assert f'<a href="#prov-{fid}">Annex A, ref {ref}</a>' in main and f'id="prov-{fid}"' in prov
+    linked = re.findall(r'<a href="#(links-\d+)">Annex B, ref (F-\d{3})</a>', main)
+    assert [x[1] for x in linked] == ["F-001", "F-002", "F-003", "F-005", "F-007"]
+    for anchor, ref in linked:
+        assert f'<div class="refblock" id="{anchor}"><h4 class="ref"><b>{ref}</b>' in rest
+    assert "3 linked records: 1 identifier, 1 connected item, 1 related item" in main
+    assert "Hindi report file" not in main and "Hindi report file" in rest      # link rows only in Annex B
+    # executive summary: numbers by significance and the key findings with one line each
+    summ = main[:main.index('class="toc"')]
+    assert "Instruction to pay 5 lakh via hawala." in summ and summ.count('class="ref"') == 3
+    assert "integrity check passed" in main and "MISMATCH" not in h
+    # PDF: the same references, and the key-findings list carries page numbers
+    txt = pdf_text(built["data"]["pdf"])
+    for ref in refs:
+        assert txt.count(ref) >= 3, ref
+    assert "Annex A, ref F-001" in txt
+
+
+def test_pdf_text_stays_inside_margins(built):
+    """No overflow: every text box of every page lies inside the 25 mm side margins and on the page."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument(built["data"]["pdf"])
+    mm = 72 / 25.4
+    try:
+        n = 0
+        for i in range(len(pdf)):
+            page = pdf[i]
+            w, h = page.get_size()
+            tp = page.get_textpage()
+            for k in range(tp.count_rects()):
+                left, bottom, right, top = tp.get_rect(k)
+                n += 1
+                assert left >= 25 * mm - 1 and right <= w - 25 * mm + 1, (i + 1, left, right, tp.get_text_bounded(
+                    left, bottom, right, top))
+                assert bottom >= 5 * mm and top <= h - 5 * mm, (i + 1, bottom, top)
+        assert n > 200
+    finally:
+        pdf.close()
+
+
+def test_long_excerpts_are_capped_in_body_and_full_in_annex(tmp_path):
+    path = build_case(str(tmp_path / "ws"))
+    long_text = " ".join(f"Sentence number {i} of the long ledger note." for i in range(1, 120))
+    assert len(long_text) > 3000
+    case = Case(path)
+    try:
+        db = case.db
+        ex = {"type": "text", "start": 0, "end": len(long_text), "text": long_text, "sha256": _sha(long_text.encode())}
+        db.execute("INSERT INTO findings(id, folder_id, position, title, comment, significance, target_kind, item_id, "
+                   "excerpt, provenance, created_at, created_by) VALUES (20, 3, 5, 'Long note', 'A long note.', 'key', "
+                   "'excerpt', 3, ?, '{}', ?, 'PS')", (json.dumps(ex), T0))
+        db.executemany("INSERT INTO artifacts(id, item_id, type, category, ts, title, data, locator) VALUES "
+                       "(?,8,'chat.message','Chat',?,?,?,?)",
+                       [(100 + i, T0 + i * 60, f"m{i}", json.dumps({"chat": "Group", "sender": "Ravi",
+                                                                   "text": f"chat line number {i}"}), f"line={i}")
+                        for i in range(20)])
+        chat_text = "\n".join(f"chat line number {i}" for i in range(20))
+        ex2 = {"type": "chat", "artifact_ids": list(range(100, 120)), "text": chat_text, "sha256": "00" * 32}
+        db.execute("INSERT INTO findings(id, folder_id, position, title, comment, significance, target_kind, item_id, "
+                   "excerpt, provenance, created_at, created_by) VALUES (21, 3, 6, 'Long chat', NULL, 'review', "
+                   "'excerpt', 8, ?, '{}', ?, 'PS')", (json.dumps(ex2), T0))
+        db.commit()
+        s = normalise_settings({"folders": [3], "formats": ["html"], "timezone": "UTC"})
+        m = build_model(case, s, 3, GEN)
+        h = render(m, "html").decode("utf-8")
+        pdf = render(m, "pdf")
+        sd = normalise_settings({"folders": [3], "formats": ["html"], "layout": "detailed"})
+        hd = render(build_model(case, sd, 3, GEN), "html").decode("utf-8")
+    finally:
+        case.close()
+    main, prov, _ = h[:h.index('id="sec-provenance"')], h[h.index('id="sec-provenance"'):h.index('id="sec-evidence"')], 0
+    assert long_text[:1200] in main and long_text not in main and long_text in prov
+    assert f"the first 1,200 of {len(long_text):,} characters are shown here. Full text: Annex A, ref F-002." in main
+    assert "chat line number 11" in main and "chat line number 12" not in main and "chat line number 19" in prov
+    assert "8 further messages not shown here. Full conversation excerpt: Annex A, ref F-003." in main
+    assert "9 Mar 2024, 16:11 UTC" in main and "2024-03-09 16:19:00 UTC" in prov      # human in body, ISO in annex
+    # a changed excerpt is flagged in the body as well as in the annex
+    assert "Integrity check FAILED" in main and "MISMATCH \u2014 recorded " + "00" * 32 in prov
+    assert "1 did NOT match" in main
+    assert _norm(long_text[-200:]) in _norm(pdf_text(pdf))
+    # detailed layout: everything inline, no provenance / linked-data annexes
+    assert long_text in hd and "chat line number 19" in hd and 'id="sec-provenance"' not in hd
+    assert 'id="sec-links"' not in hd and "Annex A \u2014 Evidence sources and manifest hashes" in hd
+
+
+def test_detailed_layout_and_new_options(built):
+    case = Case(built["path"], readonly=True)
+    try:
+        s = normalise_settings(dict(SETTINGS, layout="detailed", timezone="+05:30", include_glossary=False,
+                                    summary_text="Payments were routed through a hawala network.\n\nSee F-001."))
+        m = build_model(case, s, 1, GEN, "Insp. Priya Sharma")
+        data = {fmt: render(m, fmt) for fmt in ("html", "pdf", "docx")}
+        sr = normalise_settings(dict(SETTINGS, summary_text="Payments were routed through a hawala network."))
+        hr = render(build_model(case, sr, 1, GEN), "html").decode("utf-8")
+    finally:
+        case.close()
+    hh = html_headings(data["html"])
+    assert hh == docx_headings(data["docx"]) == pdf_headings(data["pdf"])
+    assert [x for x in hh if x.startswith("F-0")] == FINDING_HEADS
+    assert [x for x in hh if x.startswith("Annex")] == [
+        "Annex A \u2014 Evidence sources and manifest hashes", "Annex B \u2014 Processing settings",
+        "Annex C \u2014 Search term report", "Annex D \u2014 Hash-set matches", "Annex E \u2014 Audit summary",
+        "Annex F \u2014 File index"]
+    h = data["html"].decode("utf-8")
+    body = h[h.index('id="sec-findings"'):h.index('id="sec-evidence"')]
+    photo = _hashes(_jpeg(640, 480))
+    for v in photo:
+        assert v in body                                  # provenance tables are inline in the detailed layout
+    assert "Linked data (3)" in body and "Hindi report file" in body and "Virtual path" in body
+    assert "Payments were routed through a hawala network." in h and "See F-001." in h
+    assert "9 Mar 2024, 22:30 UTC+05:30" not in body and "2024-03-09 17:00:00 UTC" in body
+    assert "Payments were routed through a hawala network." in hr[hr.index('id="sec-summary"'):hr.index('class="toc"')]
+    assert "Money-laundering investigation (hawala network)." not in hr       # examiner text replaces the default
 
 
 def test_pdf_text_hashes_and_hindi(built):
@@ -360,7 +525,7 @@ def test_pdf_text_hashes_and_hindi(built):
     flat = _norm(txt)
     photo_sha = _sha(_jpeg(640, 480))
     for s in (photo_sha, _sha(HINDI.encode()), "ab" * 32, "CR-2024/0417", "Operation Silver Harbour",
-              "Insp. Priya Sharma", "Page1of", "CONFIDENTIAL", "R-0001"):
+              "Insp. Priya Sharma", "Page2of", "CONFIDENTIAL", "R-0001"):
         assert _norm(s) in flat, s
     n = len(r.pages)
     assert f"Page {n} of {n}" in txt
@@ -375,6 +540,7 @@ def test_pdf_text_hashes_and_hindi(built):
     for word in ("भुगतान", "हवाला", "भेजो"):
         assert word in txt, word
     assert not re.search(r"\[U\+(?!2705\])", txt)    # every fixture character is covered by the fonts
+    assert "8 Apr 2024, 21:30 UTC+05:30" in txt       # footer: generation time in the display zone
     assert r.metadata.title.startswith("Forensic examination report")
     assert r.metadata.creator == f"Case Analyser {TOOL_VERSION}"
     assert PASSWORD not in txt and "EXCLUDED-LINK-LABEL" not in txt
@@ -400,7 +566,7 @@ def test_docx_content(built):
     allt = body + "\n" + cells
     photo_sha = _sha(_jpeg(640, 480))
     for s in (HINDI, photo_sha, "CR-2024/0417", "Matches the hash recorded when the finding was created.",
-              "Project VIC 2026-11", "हवाला से पैसा भेजो", "Appendix D \u2014 File index"):
+              "Project VIC 2026-11", "हवाला से पैसा भेजो", "Annex H \u2014 File index", "Annex A, ref F-001"):
         assert s in allt, s
     assert PASSWORD not in allt and "EXCLUDED-LINK-LABEL" not in allt
     assert len(d.inline_shapes) == 1                       # the picture thumbnail
@@ -411,6 +577,9 @@ def test_docx_content(built):
     assert 'w:instr="PAGE"' in ftr_xml and 'w:instr="NUMPAGES"' in ftr_xml
     xml = d.element.xml
     assert "TOC \\o" in xml
+    # the key-findings list refers to the findings by page through bookmarks
+    assert xml.count("PAGEREF ca_finding_") == 3 and 'w:name="ca_finding_1"' in xml and 'w:name="ca_prov_1"' in xml
+    assert abs(sec.left_margin.mm - 25) < 0.5 and abs(sec.right_margin.mm - 25) < 0.5
     assert abs(sec.page_width.mm - 210) < 0.5 and abs(sec.page_height.mm - 297) < 0.5
     assert d.core_properties.author == "Insp. Priya Sharma" and d.core_properties.identifier == "R-0001"
 
@@ -441,11 +610,13 @@ def test_settings_toggles(built):
     finally:
         case.close()
     heads = [h[2] for h in iter_headings(m)]
-    assert heads == ["1. Case summary", "2. Evidence sources", "3. Findings", "3.1 Images",
-                     "Finding 1 \u2014 Photograph of the warehouse", "Appendix A \u2014 File index"]
+    assert heads == ["Executive summary", "1. Findings", "Images", "F-001 \u2014 Photograph of the warehouse",
+                     "Annex A \u2014 Provenance", "Annex B \u2014 Evidence sources and manifest hashes",
+                     "Annex C \u2014 File index", "Annex D \u2014 Glossary"]
     h = render(m, "html").decode()
-    assert "data:image/jpeg" not in h and "Linked data (" not in h and 'class="marking' not in h
+    assert "data:image/jpeg" not in h and "linked record" not in h and 'class="marking' not in h
     assert m["meta"]["generated_local"].endswith("UTC+05:30")
+    assert m["meta"]["generated_human"] == "8 Apr 2024, 21:30 UTC+05:30"
 
 
 def test_settings_validation():
@@ -456,7 +627,14 @@ def test_settings_validation():
         normalise_settings({"folders": "1"})
     with pytest.raises(SettingsError):
         normalise_settings({"timezone": "Mars/Base"})
+    with pytest.raises(SettingsError):
+        normalise_settings({"layout": "fancy"})
+    with pytest.raises(SettingsError):
+        normalise_settings({"summary_text": 5})
     s = normalise_settings({})
+    assert s["layout"] == "readable" and s["summary_text"] is None and s["include_glossary"] is True
+    s2 = normalise_settings({"layout": "Detailed", "include_glossary": False, "summary_text": " x "})
+    assert (s2["layout"], s2["include_glossary"], s2["summary_text"]) == ("detailed", False, "x")
     assert s["formats"] == ["html", "pdf", "docx"] and s["folders"] is None and s["include"]["cover"] is True
     assert s["confidentiality"].startswith("CONFIDENTIAL")
 
@@ -566,6 +744,6 @@ def test_report_on_demo_ingest(tmp_path, monkeypatch):
                 for f in j["result"]["files"]}
     hh = html_headings(data["html"])
     assert hh == docx_headings(data["docx"]) == pdf_headings(data["pdf"])
-    assert len([x for x in hh if x.startswith("Finding ")]) == len(targets)
+    assert len([x for x in hh if x.startswith("F-0")]) == len(targets)
     if hindi:
         assert "हिसाब" in data["html"].decode("utf-8")

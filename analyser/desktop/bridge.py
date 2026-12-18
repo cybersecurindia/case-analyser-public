@@ -115,7 +115,11 @@ class Bridge:
         self._shell.open_app("examiner", case_path)
 
     def open_processor(self, case_path=None):
+        from analyser import edition
+        if edition.is_reader():           # free reader edition: there is no Case Processor
+            return False
         self._shell.open_app("processor", case_path)
+        return True
 
     # ------------------------------------------------------------ recent
     def recent_cases(self):
@@ -128,7 +132,7 @@ class Bridge:
     def app_info(self):
         return {"app": self._shell.kind, "version": version(), "data_dir": self._shell.data_dir,
                 "default_case_dir": runtime.default_case_dir(), "initial_case": self._shell.initial_case,
-                "frozen": runtime.is_frozen(), "platform": sys.platform}
+                "frozen": runtime.is_frozen(), "platform": sys.platform, "edition": _edition()}
 
     def set_title(self, title):
         self._shell.set_title(title, self._win())
@@ -148,6 +152,11 @@ class Bridge:
     def exit(self):
         """Quit the application (same confirmation as closing the main window)."""
         _later(self._shell.request_exit)
+
+
+def _edition() -> str:
+    from analyser import edition
+    return edition.edition()
 
 
 def _later(fn, delay: float = 0.15):

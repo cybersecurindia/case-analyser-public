@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "files": {
+    "python": {
+      "version": "3.12.10",
+      "file": "python.3.12.10.nupkg",
+      "url": "https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg",
+      "sha256": "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8",
+      "min_size": 12000000
+    },
+    "sevenzr": {
+      "version": "25.01",
+      "file": "7zr.exe",
+      "url": "https://github.com/ip7z/7zip/releases/download/25.01/7zr.exe",
+      "sha256": "27cbe3d5804ad09e90bbcaa916da0d5c3b0be9462d0e0fb6cb54be5ed9030875",
+      "min_size": 400000
+    },
+    "sevenzip": {
+      "version": "25.01",
+      "file": "7z2501-x64.exe",
+      "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-x64.exe",
+      "sha256": "78afa2a1c773caf3cf7edf62f857d2a8a5da55fb0fff5da416074c0d28b2b55f",
+      "min_size": 1200000
+    },
+    "tesseract": {
+      "version": "5.4.0.20240606",
+      "file": "tesseract-ocr-w64-setup-5.4.0.20240606.exe",
+      "url": "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe",
+      "sha256": "c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9",
+      "min_size": 40000000
+    },
+    "tessdata_eng": {
+      "version": "4.1.0",
+      "file": "eng.traineddata",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata/4.1.0/eng.traineddata",
+      "sha256": "daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047",
+      "min_size": 20000000
+    },
+    "tessdata_hin": {
+      "version": "4.1.0",
+      "file": "hin.traineddata",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata/4.1.0/hin.traineddata",
+      "sha256": "cc76d09fa4fed1c7a4674046e25e63760d0c9bfdce390a52113462c34a556ee6",
+      "min_size": 1000000
+    },
+    "tessdata_osd": {
+      "version": "4.1.0",
+      "file": "osd.traineddata",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata/4.1.0/osd.traineddata",
+      "sha256": "e19f2ae860792fdf372cf48d8ce70ae5da3c4052962fe22e9de1f680c374bb0e",
+      "min_size": 8000000
+    },
+    "webview2": {
+      "version": "evergreen",
+      "file": "MicrosoftEdgeWebview2Setup.exe",
+      "url": "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+      "sha256": "",
+      "min_size": 500000
+    },
+    "webview2_offline": {
+      "version": "evergreen",
+      "file": "MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
+      "url": "https://go.microsoft.com/fwlink/?linkid=2124701",
+      "sha256": "",
+      "min_size": 50000000
+    }
+  }
+}

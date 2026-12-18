@@ -13,7 +13,8 @@ import Tags from '../pages/Tags';
 import EvidenceJobs from '../pages/EvidenceJobs';
 import Audit from '../pages/Audit';
 import {
-  AutomationPage, ConnectionsPage, ConversationsPage, FindingsPage, HashSetsPage, LocationsPage, ReportsPage, SearchTermReportPage,
+  AutomationPage, ConnectionsPage, ConversationsPage, FindingsPage, HashSetsPage, LocationsPage, PicturesPage, PortableCasePage, ReportsPage,
+  ReviewPage, SearchTermReportPage,
 } from '../features';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
@@ -94,6 +95,11 @@ export default function App() {
           <Route path="automation" element={<AutomationPage />} />
           <Route path="search-terms" element={<SearchTermReportPage />} />
           <Route path="locations" element={<LocationsPage />} />
+          {/* feature bundle 2: portable case, pictures gallery, review sets */}
+          <Route path="portable" element={<PortableCasePage />} />
+          <Route path="pictures" element={<PicturesPage />} />
+          <Route path="review" element={<ReviewPage />} />
+          <Route path="review/*" element={<ReviewPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

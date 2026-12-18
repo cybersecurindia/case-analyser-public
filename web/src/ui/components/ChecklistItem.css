@@ -1,8 +1,8 @@
-.ui-checkitem { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 7px 0; }
+.ui-checkitem { display: flex; align-items: center; gap: calc(12px * var(--dz-s1)); min-width: 0; padding: 7px 0; }
 .ui-checkitem__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: left; }
 .ui-checkitem__text--btn { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; cursor: pointer; border-radius: 8px; }
 .ui-checkitem__text--btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ui-checkitem__title { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.ui-checkitem__title { font-size: calc(14.5px * var(--dz-t1)); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 .ui-checkitem__meta { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ui-checkitem.is-done .ui-checkitem__title { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--ink-2); }
 .ui-checkitem__check {

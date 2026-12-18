@@ -1,5 +1,5 @@
 .ui-btn {
-  --_h: 40px;
+  --_h: var(--btn-h);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9,7 +9,7 @@
   border: 0;
   border-radius: var(--r-pill);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: calc(14px * var(--dz-t1));
   font-weight: 550;
   line-height: 1;
   white-space: nowrap;
@@ -18,9 +18,9 @@
   transition: background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), opacity var(--dur-1);
 }
 .ui-btn svg { width: 17px; height: 17px; flex: none; }
-.ui-btn--sm { --_h: 32px; font-size: 13px; }
+.ui-btn--sm { --_h: var(--ctl-h-sm); font-size: 13px; }
 .ui-btn--sm svg { width: 15px; height: 15px; }
-.ui-btn--lg { --_h: 48px; font-size: 15px; }
+.ui-btn--lg { --_h: var(--ctl-h-lg); font-size: calc(15px * var(--dz-t1)); }
 .ui-btn--block { width: 100%; }
 .ui-btn:disabled { opacity: 0.45; cursor: default; }
 .ui-btn:active:not(:disabled) { transform: translateY(1px); }

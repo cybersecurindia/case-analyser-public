@@ -128,6 +128,8 @@ def create_app(workspace: str, token: str | None = None) -> FastAPI:
                        allow_credentials=True, allow_methods=["*"], allow_headers=["*"],
                        expose_headers=["Content-Range", "Content-Length", "Content-Disposition", "Accept-Ranges"])
     app.add_middleware(GZipMiddleware, minimum_size=2048)
+    from analyser.edition import ReadOnlyGuard   # read-only portable cases + reader edition (403 on changes)
+    app.add_middleware(ReadOnlyGuard, state=st)
     app.state.desktop_token = token
     if token:
         app.add_middleware(DesktopAuth, token=token)   # outermost: runs before everything else

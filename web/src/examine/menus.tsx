@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
   LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
-  AppWindow, Search, FileBadge, type LucideIcon,
+  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
@@ -14,6 +14,7 @@ import { saveNativeAs } from '../lib/files';
 import { setTzMode, useTzMode } from '../lib/format';
 import { qk, useTheme } from '../lib/hooks';
 import { zoomIn, zoomOut, zoomReset } from '../lib/zoom';
+import { useDensity } from '../lib/density';
 import { SEP, type MenuItem, type TopMenu } from '../components/Menu';
 import { toast } from '../components/ui';
 import { caseHome, useRecentCases, useShell } from './shell';
@@ -54,7 +55,14 @@ export const VIEWS2: ViewDef[] = [
   { to: 'audit', label: 'Audit log', icon: ScrollText },
 ];
 
-export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...VIEWS2];
+/** Feature bundle 2 pages (no accelerators: Ctrl+1…9 / Ctrl+Shift+1…8 are taken and must stay stable). */
+export const FEATURE2_VIEWS: ViewDef[] = [
+  { to: 'pictures', label: 'Pictures', icon: Images, hint: 'Picture gallery with similarity grouping' },
+  { to: 'review', label: 'Review', icon: ClipboardCheck, hint: 'Review sets and coding' },
+  { to: 'portable', label: 'Portable case', icon: PackageOpen, hint: 'Export a self-contained, read-only copy of the case' },
+];
+
+export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2];
 export const viewDef = (to: string) => ALL_VIEWS.find((v) => v.to === to);
 
 /** Back/forward availability for the in-window navigation buttons (no browser chrome on the desktop). */
@@ -101,6 +109,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
   const qc = useQueryClient();
   const wb = useWorkbench();
   const [theme, setTheme] = useTheme();
+  const [density, setDensity] = useDensity();
   const tz = useTzMode();
   const recent = useRecentCases();
   const { status } = useDesktop();
@@ -152,6 +161,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { label: targets.length ? `Export ${targets.length > 1 ? `${targets.length} items` : 'item'}…` : 'Export…', icon: <FileOutput size={14} />, shortcut: 'Ctrl+E', disabled: !inCase, onClick: () => wb?.openExport(wb.selection.ids.length ? 'selected' : undefined) },
         { label: 'Generate report…', icon: <FileText size={14} />, shortcut: 'Ctrl+Shift+R', disabled: !inCase, onClick: () => wb?.openReport() },
         { ...featureItem('reports', 'Court report builder'), checked: undefined, shortcut: undefined },
+        { label: 'Export portable case…', icon: <PackageOpen size={14} />, disabled: !inCase, onClick: () => go('portable') },
         SEP,
         { label: 'Exit', shortcut: status === 'desktop' ? 'Alt+F4' : undefined, onClick: shell.exitApp },
       ],
@@ -174,6 +184,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         ...VIEWS.map(viewItem),
         SEP,
         ...FEATURE_VIEWS.filter((v) => ['findings', 'conversations', 'connections', 'locations', 'reports'].includes(v.to)).map(viewItem),
+        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable').map(viewItem),
         SEP,
         ...VIEWS2.map(viewItem),
         SEP,
@@ -185,6 +196,10 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { label: 'Timestamps', submenu: [
           { label: 'UTC', checked: tz === 'utc', onClick: () => setTzMode('utc') },
           { label: 'Local time', checked: tz === 'local', onClick: () => setTzMode('local') },
+        ] },
+        { label: 'Density', submenu: [
+          { label: 'Compact', checked: density === 'compact', onClick: () => setDensity('compact') },
+          { label: 'Comfortable', checked: density === 'comfortable', onClick: () => setDensity('comfortable') },
         ] },
         SEP,
         { label: 'Zoom in', shortcut: 'Ctrl+Plus', onClick: zoomIn },
@@ -200,6 +215,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         featureItem('search-terms'),
         { label: 'Search term report (current results)', icon: <ListChecks size={14} />, disabled: !inCase || view !== 'analyse', onClick: () => go(strHref()) },
         featureItem('automation'),
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'portable')!), hint: undefined },
         SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
         { label: 'Audit log', icon: <ScrollText size={14} />, disabled: !inCase, onClick: () => go('audit') },

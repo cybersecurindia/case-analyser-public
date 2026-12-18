@@ -58,6 +58,28 @@ panels to get the same behaviour.
 > Note: the legacy app defaults to **dark** (`useLocalStorage('ca.theme.v', 'dark')` in `src/lib/hooks.ts`,
 > `process/App.tsx`). DESIGN.md makes **light** the default — flip those defaults when you migrate the shell.
 
+## Density
+
+```ts
+import { setDensity } from '../lib/density';   // 'compact' (default) | 'comfortable', persisted in localStorage `ca.density`
+```
+
+`<html data-density>` switches every size token (type, spacing, radii, control and row heights). **Compact is the
+default**; comfortable is the original airy reference look. Size tokens live in the "Density scale" block of
+`tokens.css`. Screen CSS with literal pixel sizes multiplies them by the density factors so the switch re-flows
+everything — write `calc(24px * var(--dz-s2))`, not `24px`:
+
+| Factor | Applies to (comfortable px) | Compact |
+|---|---|---|
+| `--dz-t0` / `-t1` / `-t2` / `-t3` / `-t4` | font sizes 13.5 / 14–15 / 16–21 / 22–35 / 36+ | 0.963 / 0.93 / 0.87 / 0.8 / 0.68 |
+| `--dz-s1` / `-s2` | padding, margin, gap 10–15 / 16+ | 0.85 / 0.72 |
+| `--dz-h` | control heights and circle sizes 26–64 | 0.84 |
+| `--dz-r` | literal radii ≥ 14 | 0.72 |
+
+Sizes below 13px type / 10px space are never scaled. JS-sized visuals (chart heights, rings) use
+`densityScale()` / `useDensity()` from `lib/density`. Compact-only layout changes are scoped with
+`:root:not([data-density='comfortable'])`. Values in the table below are compact (comfortable).
+
 ## Tokens (cheat sheet)
 
 | Group | Tokens |
@@ -69,10 +91,11 @@ panels to get the same behaviour.
 | Actions | `--btn-primary` / `--btn-primary-ink` (charcoal in light, near-white in dark) · `--focus` (focus rings) · `--contrast` ("dark" data tone) |
 | Data | `--series-1…8` categorical order · `--heat-0…5` lavender ramp (light: text `--ink` on 0–2, `#fff` on 3–5; dark: `--ink` on 0–3, `--canvas` on 4–5) · `--hl` / `--hl-ink` search-hit `<mark>` |
 | Hatching | `--hatch-a/b` (spec formula `--hatch`), `--hatch-line` (thin-line pills), `--stripe-lime-a/b`, `--stripe-cyan-a/b`. Utilities `.ui-hatch`, `.ui-hatch-fine`, `.ui-hatch-lime`, `.ui-hatch-cyan` |
-| Shape | `--r-card` 28 · `--r-inner` 20 · `--r-sm` 12 · `--r-xs` 6 · `--r-pill` |
+| Shape | `--r-card` 20 (28) · `--r-inner` 14 (20) · `--r-sm` 10 (12) · `--r-xs` 6 · `--r-pill` — compact (comfortable) |
 | Elevation | `--shadow-card` · `--shadow-raised` (small tiles) · `--shadow-float` (floating cards, selected rows) · `--shadow-pop` (menus) |
-| Space | `--sp-1…12` (4px base) · `--card-pad` 26 · `--grid-gap` 18 |
-| Type | `--font-display` (Manrope) · `--font-ui` (Inter) · `--font-mono`; sizes `--fs-display-xl` 56 · `-l` 40 · `-m` 30 · `--fs-title` 22 · `--fs-body` 14 · `--fs-small` 12.5 · `--fs-micro` 11 |
+| Space | `--sp-1…12` (4px base) · `--card-pad` 18 (26) · `--card-pad-sm` 14 (18) · `--card-pad-lg` 22 (32) · `--card-gap` 12 (18) · `--grid-gap` 12 (18) · `--page-pad` 16 (28) |
+| Controls | `--btn-h` 32 (40) · `--ctl-h` 30 (36) · `--ctl-h-sm` 26 (30) · `--ctl-h-lg` 38 (48) · `--row-pad-y/x` 12/16 (18/22) · `--row-pad-y/x-dense` 7/12 (11/16) · `--rail-w-ui` 64 (88) |
+| Type | `--font-display` (Manrope) · `--font-ui` (Inter) · `--font-mono`; sizes `--fs-display-xl` 38 (56) · `-l` 28 (40) · `-m` 23 (30) · `--fs-hero` 54 (80) · `--fs-title` 18 (22) · `--fs-body` 13 (14) · `--fs-small` 12 (12.5) · `--fs-micro` 10.5 (11) |
 | Motion | `--ease`, `--ease-out`, `--dur-1/2/3` (all 0 under `prefers-reduced-motion`) |
 | Layers | `--z-popover` < `--z-dialog` < `--z-toast` < `--z-tooltip` |
 

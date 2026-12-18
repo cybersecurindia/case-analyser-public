@@ -155,6 +155,67 @@ def fmt_in_zone(t, tz, label: str) -> str:
     return out
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def zone_text(dt) -> str:
+    """'UTC' or 'UTC+05:30' for an aware datetime (offsets are unambiguous, unlike zone abbreviations)."""
+    mins = int((dt.utcoffset() or timedelta(0)).total_seconds() // 60)
+    if mins == 0:
+        return "UTC"
+    return f"UTC{'+' if mins > 0 else '-'}{abs(mins) // 60:02d}:{abs(mins) % 60:02d}"
+
+
+def fmt_human(t, tz=None, date_only: bool = False) -> str:
+    """'13 Mar 2024, 09:32 UTC' (main-body date format; the zone is always shown) or em dash."""
+    e = to_epoch(t)
+    if e is None:
+        return DASH
+    try:
+        dt = datetime.fromtimestamp(e, tz or timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return DASH
+    day = f"{dt.day} {MONTHS[dt.month - 1]} {dt.year}"
+    return day if date_only else f"{day}, {dt:%H:%M} {zone_text(dt)}"
+
+
+def short_hash(v) -> str:
+    """'ab12cd34\u2026ef901234' for a hex digest (the full value is always given in an annex)."""
+    v = "" if v is None else str(v)
+    return f"{v[:8]}\u2026{v[-8:]}" if is_hash(v) else (v or DASH)
+
+
+def finding_ref(n: int) -> str:
+    return f"F-{int(n):03d}"
+
+
+LINK_NOUNS = {"family": ("family member", "family members"), "thread": ("email in the thread", "emails in the thread"),
+              "conversation": ("conversation message", "conversation messages"),
+              "participant": ("participant", "participants"), "identifier": ("identifier", "identifiers"),
+              "connected": ("connected item", "connected items"), "duplicate": ("duplicate", "duplicates"),
+              "near_duplicate": ("near-duplicate", "near-duplicates"), "related": ("related item", "related items")}
+
+
+def plural(n: int, one: str, many: str | None = None) -> str:
+    return f"{int(n):,} {one if int(n) == 1 else (many or one + 's')}"
+
+
+def first_sentence(text, limit: int = 170) -> str:
+    """First sentence (or line) of a narrative, shortened at a word boundary with an ellipsis."""
+    t = " ".join(str(text or "").split())
+    if not t:
+        return ""
+    m = re.search(r"(?<=[.!?\u0964])\s+(?=[A-Z\u201c\"(\u0900-\u097f])", t[20:])
+    if m and m.start() + 20 <= limit:
+        return t[:m.start() + 20]
+    if False:
+        return t[:m.start()]
+    if len(t) <= limit:
+        return t
+    cut = t[:limit].rsplit(" ", 1)[0].rstrip(",;:\u2014-")
+    return cut + "\u2026"
+
+
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

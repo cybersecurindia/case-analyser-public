@@ -726,6 +726,13 @@ class Ingestor:
                 thumb_sha = self.cas.put_bytes(an["thumb"], ext="jpg")
             text = an.get("text") or ""
             imeta = an.get("meta") or {}
+            pic_fp = imeta.pop("_picture_fp", None) if isinstance(imeta, dict) else None
+            if pic_fp:      # perceptual fingerprint computed by the worker (analyser/features/pictures.py)
+                try:
+                    from analyser.features.pictures import store_fingerprint
+                    store_fingerprint(db, iid, pic_fp, "native")
+                except Exception:  # noqa: BLE001 - never fail an item over a derived fingerprint
+                    pass
             meta_json = json.dumps(imeta, default=str, ensure_ascii=False) if imeta else None
             db.execute(
                 "UPDATE items SET family_id=?, is_container=?, size=?, mime=?, category=?, ext_mismatch=?, "

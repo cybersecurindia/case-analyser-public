@@ -419,7 +419,8 @@ def test_entities():
         got.setdefault(x["type"], set()).add(x["value"])
     assert got["iban"] == {"GB82WEST12345698765432", "DE89370400440532013000"}
     assert got["card"] == {"4111111111111111", "378282246310005"}
-    assert {"+919876543210", "9876543210", "2125550147", "+447700900123", "07700900123"} <= got["phone"]
+    assert {"+919876543210", "2125550147", "+447700900123", "07700900123"} <= got["phone"]
+    assert "9876543210" not in got["phone"]                     # Indian mobiles are one entity: +91XXXXXXXXXX
     assert not any(p in got["phone"] for p in ("1699999999", "1234567890123", "202301151230"))
     assert got["ip"] == {"10.0.0.1", "192.168.10.200"}
     assert got["btc"] == {"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"}

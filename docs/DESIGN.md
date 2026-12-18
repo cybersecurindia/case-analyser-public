@@ -71,3 +71,11 @@ labels, icons) · `IconRail` (ref1 dark rail with active white circle + red coun
 | Processor **Start / Wizard** | ref1 cards; stepper as pill steps; evidence sources as *ListRow*s with pre-scan metrics; options as cards with toggles. |
 | Processor **Dashboard** | ref2: overall *StripedProgress* (82%), *HatchBarPair* (processed vs remaining / ok vs problem), dark card *SegmentBars* per evidence/custodian, *TaskTree* of phases (Scan ✓ 2h 15m, Process …, Finalise …) with durations, items/sec *StatNumber*, log as quiet mono card, errors as warning *ListRow*s. |
 | App chrome | Examiner: ref1 dark *IconRail* + top bar (case title, pill *SearchField*, theme toggle, examiner avatar); Processor: ref3 white *NavTree* sidebar. Status bar slim and muted. |
+
+## Density
+Two densities, switched with `<html data-density>` (Examiner: Options / View ▸ Density; Processor: top bar; persisted
+as `ca.density`, shared by both apps). **Compact is the default** — body 13px, display sizes about a third smaller,
+card padding 18, grid gap 12, card radius 20, 30–32px controls, two-line result rows — so the Overview board, the
+Processor dashboard and at least nine Analyse rows fit a 1366x768 laptop without scrolling. **Comfortable** is the
+original airy reference look. Zoom (Ctrl+Plus / Ctrl+Minus) is independent and multiplies either density. Below
+1500px wide the navigation and detail columns narrow before the result list does. See `web/src/ui/README.md`.

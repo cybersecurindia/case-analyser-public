@@ -1,0 +1,55 @@
+Bundled gazetteers: analyser/data/gazetteers/
+=============================================
+Used offline by analyser/extract/pii_in.py (IFSC bank codes, UPI handles) and analyser/extract/names.py
+(place names). Rebuild with analyser/data/gazetteers/_build.py. All files UTF-8, LF line endings.
+
+1. in_states.csv, in_places_hi.csv  -  Natural Earth (PUBLIC DOMAIN)
+   Repository:  https://github.com/nvkelso/natural-earth-vector
+   Commit:      ca96624a56bd078437bca8184e78163e5039ad19   (retrieved 2026-12-17 UTC)
+   Sources:     geojson/ne_10m_admin_1_states_provinces.geojson
+                  sha256 22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5
+                geojson/ne_10m_populated_places.geojson
+                  sha256 9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b
+   Content:     in_states.csv     36 Indian states / union territories (iso_3166_2, name, name_hi, type)
+                  sha256 6de7fbbd77b9a1a322a57cc5095443e4964ca3289049ab5d4e9d2b8e72509f89
+                in_places_hi.csv  214 Indian populated places (ne_id, name, name_hi); ne_id matches
+                                  analyser/data/places.csv
+                  sha256 1bf9117a54ad48502ee422468eed77359bf0b78165b7138ab73401eccc102871
+   Licence:     "All versions of Natural Earth raster + vector map data found on this website are in the
+                public domain. ... No permission is needed to use Natural Earth. Crediting the authors is
+                unnecessary." (LICENSE.md; https://www.naturalearthdata.com/about/terms-of-use/)
+   Note:        Natural Earth has no Indian district layer, and no public-domain / CC0 district list was
+                reachable when this was compiled, so districts are covered only where the district shares
+                the name of a listed town (most district headquarters do). World cities and countries come
+                from analyser/data/places.csv (same source; see ../PLACES_LICENSE.txt).
+
+2. ifsc_banks.csv  -  razorpay/ifsc (MIT)
+   Repository:  https://github.com/razorpay/ifsc
+   Commit:      156e9ffa0775a91f3d58d7f9e641df0848b16bc7   (retrieved 2026-12-17 UTC)
+   Source:      src/banknames.json   sha256 0771b1840c84a8b125ab1590fbc5ea7c4fcc9bb0f94684d22f25c5c553ee253a
+   Content:     1511 four-letter IFSC bank codes with bank name (code, name)
+                  sha256 144932bf9256f0bc81e97da65c2e5c91bd016acc5233a4272ffb7fd94fbe08a1
+   Licence:     The MIT License (MIT)
+                Copyright (c) 2020 Razorpay
+
+                Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+                and associated documentation files (the "Software"), to deal in the Software without
+                restriction, including without limitation the rights to use, copy, modify, merge, publish,
+                distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+                Software is furnished to do so, subject to the following conditions:
+
+                The above copyright notice and this permission notice shall be included in all copies or
+                substantial portions of the Software.
+
+                THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+                BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+                NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+                DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+                OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+3. upi_handles.txt  -  compiled for Case Analyser
+   A hand-maintained list of UPI handle names (plain identifiers, no third-party dataset copied).
+   Not exhaustive: handles not listed are still detected when UPI context is present.
+
+State / RTO codes, GST state codes, honorifics and organisation suffixes are short factual lists written
+directly in the source code (analyser/extract/pii_in.py, analyser/extract/names.py).

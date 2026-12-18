@@ -115,6 +115,8 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
                 f"suspects to accounts and wallets.",
                 {"view": "entities", "params": {"type": etype}})
 
+    _pii_insights(con, add)
+
     for r in con.execute("SELECT kl.id, kl.name, COUNT(DISTINCT kh.item_id) n FROM keyword_lists kl "
                          "JOIN keywords k ON k.list_id=kl.id JOIN keyword_hits kh ON kh.keyword_id=k.id "
                          "GROUP BY kl.id ORDER BY n DESC LIMIT 5").fetchall():
@@ -210,6 +212,42 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
         add("info", "Nothing tagged yet", "Tag relevant items while reviewing; tags drive reports and exports.")
     out.sort(key=lambda d: LEVEL_ORDER[d["level"]])
     return out[:20]
+
+
+# Indian identifiers (analyser/extract/pii_in.py): (entity type, level, label, why it matters)
+PII_INSIGHTS = [
+    ("aadhaar", "alert", "Aadhaar numbers", "Checksum-valid (Verhoeff) Aadhaar numbers; shown masked. Handle under "
+                                            "the Aadhaar Act - disclose only on a need-to-know basis."),
+    ("pan", "warn", "PAN numbers", "Income-tax PANs tie people and companies to bank accounts, GST registrations "
+                                   "and filings."),
+    ("bank_account", "warn", "Bank account numbers", "Account numbers found next to an account keyword or an IFSC "
+                                                     "code - follow the money."),
+    ("upi", "warn", "UPI IDs", "UPI virtual payment addresses identify payers and payees of instant transfers."),
+    ("gstin", "info", "GSTINs", "Checksum-valid GST registrations (each embeds the holder's PAN)."),
+    ("passport", "warn", "Passport numbers", "Passport numbers detected with supporting context."),
+    ("driving_licence", "info", "Driving licence numbers", "State / RTO / year-structured licence numbers."),
+    ("voter_id", "info", "Voter ID (EPIC) numbers", "EPIC numbers detected with supporting context."),
+    ("vehicle", "info", "Vehicle registration numbers", "Registration marks can be checked against VAHAN records."),
+    ("imei", "info", "IMEI numbers", "Luhn-valid IMEIs identify handsets across SIM changes."),
+]
+
+
+def _pii_insights(con, add):
+    """'Aadhaar numbers found in N items' etc.; each opens the entity list filtered to that type."""
+    types = [t for t, *_ in PII_INSIGHTS]
+    rows = {r[0]: (r[1], r[2]) for r in con.execute(
+        "SELECT e.type, COUNT(DISTINCT h.item_id), COUNT(DISTINCT e.id) FROM entities e "
+        "JOIN entity_hits h ON h.entity_id=e.id WHERE e.type IN (%s) GROUP BY e.type" % ",".join("?" * len(types)),
+        types)}
+    shown = 0
+    for etype, level, label, why in PII_INSIGHTS:
+        if etype not in rows or shown >= 5:          # keep room for the other insights (20 in total)
+            continue
+        items, distinct = rows[etype]
+        shown += 1
+        add(level, f"{label} found in {_plural(items, 'item')}",
+            f"{_plural(distinct, 'distinct value')} detected (derived from extracted text; validated). {why}",
+            {"view": "entities", "params": {"type": etype}})
 
 
 def _plural(n: int, word: str) -> str:

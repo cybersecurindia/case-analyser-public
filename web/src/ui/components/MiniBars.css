@@ -1,4 +1,4 @@
-.ui-minibars { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ui-minibars { display: flex; flex-direction: column; gap: calc(10px * var(--dz-s1)); min-width: 0; }
 .ui-minibars__plot { position: relative; box-sizing: border-box; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 0; padding: 0; list-style: none; }
 .ui-minibars__ref {
   position: absolute; left: 0; right: 0; height: 0; margin-bottom: -0.75px; border-top: 1.5px dashed var(--line-strong); pointer-events: none;
@@ -6,7 +6,7 @@
 .ui-minibars__col { position: relative; display: flex; justify-content: center; align-items: flex-end; height: 100%; }
 .ui-minibars__hit {
   all: unset; position: relative; display: flex; align-items: flex-end; justify-content: center;
-  width: max(28px, calc(var(--_bw) * 3)); height: 100%; border-radius: 10px;
+  width: max(calc(28px * var(--dz-h)), calc(var(--_bw) * 3)); height: 100%; border-radius: 10px;
 }
 button.ui-minibars__hit { cursor: pointer; }
 button.ui-minibars__hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

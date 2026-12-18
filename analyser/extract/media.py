@@ -170,6 +170,14 @@ def extract_image(f, name: str, opts) -> dict:
             thumb = out.getvalue()
         except Exception as e:
             meta["thumb_error"] = type(e).__name__
+    # perceptual fingerprint + picture-kind measurements (derived; moved to the picture_fp table by ingest)
+    try:
+        from .picture_intel import fingerprint_meta
+        fp = fingerprint_meta(im, meta)
+        if fp:
+            meta["_picture_fp"] = fp
+    except Exception:
+        pass
     return {"text": "\n".join(text_lines), "meta": meta, "doc_time": doc_time, "artifacts": arts,
             "thumb": thumb}
 

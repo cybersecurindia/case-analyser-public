@@ -1,12 +1,12 @@
 .ui-rail {
-  display: flex; flex-direction: column; align-items: center; gap: 28px; width: 88px; padding: 28px 0 24px;
+  display: flex; flex-direction: column; align-items: center; gap: calc(28px * var(--dz-s2)); width: var(--rail-w-ui); padding: calc(28px * var(--dz-s2)) 0 calc(24px * var(--dz-s2));
   background: var(--card-dark); color: var(--ink);
 }
-.ui-rail__logo { display: grid; place-items: center; min-height: 44px; color: var(--lime); }
-.ui-rail__list { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.ui-rail__bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.ui-rail__logo { display: grid; place-items: center; min-height: calc(44px * var(--dz-h)); color: var(--lime); }
+.ui-rail__list { display: flex; flex-direction: column; align-items: center; gap: calc(10px * var(--dz-s1)); margin: 0; padding: 0; list-style: none; }
+.ui-rail__bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: calc(14px * var(--dz-s1)); }
 .ui-rail__btn {
-  position: relative; width: 46px; height: 46px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  position: relative; width: calc(46px * var(--dz-h)); height: calc(46px * var(--dz-h)); border: 0; border-radius: 50%; display: grid; place-items: center;
   background: transparent; color: var(--ink-2); cursor: pointer;
   transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), transform var(--dur-1);
 }

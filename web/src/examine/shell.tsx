@@ -9,6 +9,7 @@ import { bridge, useDesktop, whenBridge, type AppInfo } from '../lib/desktop';
 import { fmtDate, fmtNum, fmtBytes, setTzMode, useTzMode } from '../lib/format';
 import { setExaminerName, useExaminerName, useTheme } from '../lib/hooks';
 import { setZoom, useZoom, ZOOM_STEPS } from '../lib/zoom';
+import { useDensity, type Density } from '../lib/density';
 import { QueryHelpTable } from '../components/QueryHelp';
 import { Modal, toast } from '../components/ui';
 import { Badge, ListRow, PillTabs } from '../ui';
@@ -193,6 +194,7 @@ function OptionsDialog({ onClose }: { onClose: () => void }) {
   const tz = useTzMode();
   const [theme, setTheme] = useTheme();
   const zoom = useZoom();
+  const [density, setDensity] = useDensity();
   const examiner = useExaminerName();
   return (
     <Modal title="Options" onClose={onClose} width={460} footer={<button className="btn primary" onClick={onClose}>Close</button>}>
@@ -207,6 +209,10 @@ function OptionsDialog({ onClose }: { onClose: () => void }) {
         <div className="ex-opt">
           <span className="ex-opt__l">Theme<span>Ctrl+Shift+L toggles</span></span>
           <PillTabs aria-label="Theme" size="sm" value={theme} onChange={(v) => setTheme(v as 'light' | 'dark')} items={[{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
+        </div>
+        <div className="ex-opt">
+          <span className="ex-opt__l">Density<span>Compact shows more rows; comfortable is roomier</span></span>
+          <PillTabs aria-label="Density" size="sm" value={density} onChange={(v) => setDensity(v as Density)} items={[{ id: 'compact', label: 'Compact' }, { id: 'comfortable', label: 'Comfortable' }]} />
         </div>
         <div className="ex-opt">
           <span className="ex-opt__l">Zoom<span>Ctrl+Plus / Ctrl+Minus / Ctrl+0</span></span>

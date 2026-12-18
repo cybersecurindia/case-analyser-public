@@ -42,6 +42,9 @@ for f in glob.glob(os.path.join(ROOT, "analyser", "core", "schema*.sql")):
 # feature data: offline gazetteer + licences, report fonts
 for f in glob.glob(os.path.join(ROOT, "analyser", "data", "*.csv")) + glob.glob(os.path.join(ROOT, "analyser", "data", "*.txt")):
     datas.append((f, os.path.join("analyser", "data")))
+_gz = os.path.join(ROOT, "analyser", "data", "gazetteers")
+if os.path.isdir(_gz):
+    datas.append((_gz, os.path.join("analyser", "data", "gazetteers")))
 _fonts = os.path.join(ROOT, "analyser", "features", "report_render", "fonts")
 if os.path.isdir(_fonts):
     datas.append((_fonts, os.path.join("analyser", "features", "report_render", "fonts")))

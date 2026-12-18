@@ -1,9 +1,9 @@
-.ax-tagpop { width: 300px; padding: 12px; border-radius: var(--r-inner); background: var(--card); box-shadow: var(--shadow-pop); }
+.ax-tagpop { width: 300px; padding: calc(12px * var(--dz-s1)); border-radius: var(--r-inner); background: var(--card); box-shadow: var(--shadow-pop); }
 .ax-tagchooser { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ax-tagchooser__list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
 .ax-tagchooser__opt {
-  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
-  font-size: 13.5px; color: var(--ink); cursor: pointer;
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); padding: 8px calc(10px * var(--dz-s1)); border-radius: 10px;
+  font-size: calc(13.5px * var(--dz-t0)); color: var(--ink); cursor: pointer;
 }
 .ax-tagchooser__opt:hover, .ax-tagchooser__opt:focus-visible { background: var(--fill); }
 .ax-tagchooser__opt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -11,7 +11,7 @@
 .ax-tagchooser__dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .ax-tagchooser__name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ax-tagchooser__n { font-size: 12px; color: var(--ink-2); }
-.ax-tagchooser__empty { padding: 8px 10px; font-size: 12.5px; color: var(--ink-2); }
-.ax-tagchooser__foot { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ax-tagchooser__empty { padding: 8px calc(10px * var(--dz-s1)); font-size: 12.5px; color: var(--ink-2); }
+.ax-tagchooser__foot { display: flex; align-items: center; gap: calc(10px * var(--dz-s1)); padding-top: calc(10px * var(--dz-s1)); border-top: 1px solid var(--line); }
 .ax-tagchooser__foot .ui-check__label { font-size: 12.5px; color: var(--ink-2); }
 .ax-tagchooser__busy { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }

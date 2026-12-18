@@ -3,8 +3,11 @@
 #  15 minutes and at sign-in, hidden). Also available as Start menu > Case Analyser >
 #  "Update Case Analyser now" (runs with -Show).
 #
-#  1. fetch GitHub main; if nothing new -> exit quietly
-#  2. reset the install to the new version (your cases, demo data, .venv and tools are kept)
+#  0. pinned.txt in the install folder -> never update (explains why with -Show; -Force overrides once)
+#  1. look for a newer version of the installed branch on GitHub; nothing new -> exit quietly
+#       git checkout (.git + git.exe present): git fetch / reset
+#       zip install (no git needed):           download the source zip and swap the application files
+#  2. your cases, demo data, .venv, runtime and tools are kept
 #  3. install new/changed Python libraries (retried next run if files are locked)
 #  4. run the quick test suite at low priority
 #  5. Windows notification: what changed + test result; status in %LOCALAPPDATA%\CaseAnalyser
@@ -12,12 +15,15 @@
 param([switch]$Show, [switch]$Force)
 
 $ErrorActionPreference = 'Continue'
+$ProgressPreference    = 'SilentlyContinue'
 $Dir  = Split-Path -Parent $PSScriptRoot
 $Data = Join-Path $env:LOCALAPPDATA 'CaseAnalyser'
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 $Log        = Join-Path $Data 'update.log'
 $StatusFile = Join-Path $Data 'update-status.json'
 $PendingDeps = Join-Path $Data 'pending-deps'
+$DefaultRepo = 'https://github.com/cybersecurindia/case-analyser-public'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 function Log($m) {
     $line = (Get-Date -Format 's') + '  ' + $m
@@ -41,43 +47,201 @@ function Done($code) {
     if ($Show) { Write-Host ''; Read-Host 'Press Enter to close' | Out-Null }
     exit $code
 }
+function Hash-Requirements {
+    $h = ''
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -Filter 'requirements*.txt' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $h += (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+    }
+    return $h
+}
 
+# >>> shared-source-swap  (this block is identical in install.ps1 and update.ps1; tests check it)
+$CA_Keep = @('.venv', 'tools', 'runtime', 'cases', 'demo_data', 'edition.txt', 'pinned.txt', 'source.json', '.git')
+function Expand-ZipTo([string]$zip, [string]$dest) {
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
+}
+# Replaces the application files in $dir with the content of a GitHub source zip. User data ($CA_Keep) is
+# never touched; only entries that belong to the application (present in the new version, or listed in
+# $previous = the entries of the version being replaced) are swapped. All moves are renames on one volume;
+# if any of them fails (a file is in use) everything is moved back and an error is thrown.
+# Returns the list of top-level entries now installed.
+function Install-SourceZip([string]$zip, [string]$dir, [string[]]$previous) {
+    $ErrorActionPreference = 'Stop'
+    $stamp = Get-Date -Format 'yyyyMMddHHmmss'
+    $stage = Join-Path $dir ".stage-$stamp"
+    $old   = Join-Path $dir ".old-$stamp"
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Expand-ZipTo $zip $stage
+    $root = $stage
+    $kids = @(Get-ChildItem -LiteralPath $stage -Force)
+    if ($kids.Count -eq 1 -and $kids[0].PSIsContainer) { $root = $kids[0].FullName }
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'analyser')) -or
+        -not (Test-Path -LiteralPath (Join-Path $root 'requirements.txt'))) {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        throw 'the downloaded archive is not a Case Analyser source archive'
+    }
+    $new = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $CA_Keep -notcontains $_.Name })
+    $newNames = @($new | ForEach-Object { $_.Name })
+    $moved  = New-Object System.Collections.ArrayList
+    $placed = New-Object System.Collections.ArrayList
+    New-Item -ItemType Directory -Force -Path $old | Out-Null
+    try {
+        foreach ($e in @(Get-ChildItem -LiteralPath $dir -Force)) {
+            if ($CA_Keep -contains $e.Name) { continue }
+            if ($e.Name -like '.stage-*' -or $e.Name -like '.old-*') { continue }
+            if (($newNames -notcontains $e.Name) -and ($previous -notcontains $e.Name)) { continue }
+            Move-Item -LiteralPath $e.FullName -Destination (Join-Path $old $e.Name)
+            [void]$moved.Add($e.Name)
+        }
+        foreach ($e in $new) {
+            Move-Item -LiteralPath $e.FullName -Destination (Join-Path $dir $e.Name)
+            [void]$placed.Add($e.Name)
+        }
+    } catch {
+        $reason = $_.Exception.Message
+        foreach ($n in $placed) { Remove-Item -LiteralPath (Join-Path $dir $n) -Recurse -Force -ErrorAction SilentlyContinue }
+        foreach ($n in $moved)  { Move-Item -LiteralPath (Join-Path $old $n) -Destination (Join-Path $dir $n) -ErrorAction SilentlyContinue }
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+        throw "could not replace the application files (close Case Processor / Case Examiner and try again): $reason"
+    }
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+    return $newNames
+}
+# Commit id of a branch/tag/commit on GitHub ('' when it cannot be determined, e.g. offline).
+function Get-RemoteSha([string]$repo, [string]$ref) {
+    try {
+        $api = ($repo -replace '^https://github\.com/', 'https://api.github.com/repos/') + "/commits/$ref"
+        $r = Invoke-WebRequest -UseBasicParsing -Uri $api -Headers @{ Accept = 'application/vnd.github.sha' } -UserAgent 'case-analyser-setup'
+        $c = $r.Content
+        if ($c -is [byte[]]) { $c = [Text.Encoding]::ASCII.GetString($c) }
+        $sha = ([string]$c).Trim()
+        if ($sha -match '^[0-9a-f]{40}$') { return $sha }
+    } catch {}
+    return ''
+}
+function Read-SourceInfo([string]$dir) {
+    $f = Join-Path $dir 'source.json'
+    if (Test-Path -LiteralPath $f) {
+        try { return (Get-Content -LiteralPath $f -Raw | ConvertFrom-Json) } catch {}
+    }
+    return $null
+}
+function Write-SourceInfo([string]$dir, [string]$mode, [string]$repo, [string]$ref, [string]$sha, [string[]]$entries) {
+    $o = [ordered]@{ mode = $mode; repo = $repo; ref = $ref; sha = $sha; entries = @($entries); installed_at = (Get-Date).ToString('s') }
+    $o | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'source.json') -Encoding ASCII
+}
+# <<< shared-source-swap
 # one updater at a time
 $mutex = New-Object System.Threading.Mutex($false, 'Local\CaseAnalyserUpdate')
 if (-not $mutex.WaitOne(0)) { Log 'another update is running - skipped'; Done 0 }
 
 try {
-    [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-    $git = (Get-Command git -ErrorAction SilentlyContinue).Source
-    if (-not $git) { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
-    if (-not (Test-Path $git)) { Log 'git not found - run the installer again'; Done 1 }
-    $py = Join-Path $Dir '.venv\Scripts\python.exe'
-    Set-Location $Dir
-
-    & $git fetch -q origin main 2>&1 | Out-Null
-    if ($LASTEXITCODE) { Log 'offline or GitHub unreachable - will retry'; Done 0 }
-    $old = (& $git rev-parse HEAD).Trim()
-    $new = (& $git rev-parse origin/main).Trim()
-    if ($old -eq $new -and -not (Test-Path $PendingDeps) -and -not $Force) {
-        if ($Show) { Log 'Already up to date.' }
+    # ---------------------------------------------------------------- pinned installations never update
+    $pin = Join-Path $Dir 'pinned.txt'
+    if ((Test-Path -LiteralPath $pin) -and -not $Force) {
+        if ($Show) {
+            Write-Host 'This installation is pinned - automatic and manual updates are switched off.'
+            Write-Host ''
+            Get-Content -LiteralPath $pin | ForEach-Object { Write-Host "  $_" }
+            Write-Host ''
+            Write-Host 'To update anyway: run the setup program again without /noupdate and /version,'
+            Write-Host "or delete $pin and choose 'Update Case Analyser now' again."
+        }
         Done 0
     }
 
+    [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    $py = Join-Path $Dir '.venv\Scripts\python.exe'
+    Set-Location $Dir
+
+    $info = Read-SourceInfo $Dir
+    $ref  = 'main'
+    $repo = $DefaultRepo
+    if ($info -and $info.ref)  { $ref = [string]$info.ref }
+    if ($info -and $info.repo) { $repo = ([string]$info.repo) -replace '\.git$', '' }
+    $git = (Get-Command git -ErrorAction SilentlyContinue).Source
+    if (-not $git) { $git = "$env:ProgramFiles\Git\cmd\git.exe" }
+    $useGit = (Test-Path -LiteralPath (Join-Path $Dir '.git')) -and (Test-Path -LiteralPath $git) -and
+              -not ($info -and $info.mode -eq 'zip')
+
     $summary = ''
-    if ($old -ne $new) {
-        $changed  = & $git diff --name-only $old $new
-        $subjects = & $git log --format='- %s' "$old..$new"
-        & $git reset -q --hard origin/main
-        if ($LASTEXITCODE) { Log 'could not apply the update (files in use?) - will retry'; Done 1 }
-        $short = (& $git log -1 --format='%h').Trim()
-        Log "updated $($old.Substring(0,7)) -> $short"
-        $subjects | ForEach-Object { Log "  $_" }
-        if ($changed -match '^requirements') { New-Item -ItemType File -Force -Path $PendingDeps | Out-Null }
-        $first = ($subjects | Select-Object -First 1)
-        if ($first) { $summary = $first.TrimStart('- ') }
-        $n = @($subjects).Count
-        if ($n -gt 1) { $summary += " (+$($n - 1) more)" }
+    $version = ''
+    if ($useGit) {
+        # ------------------------------------------------------------ git checkout
+        & $git fetch -q origin $ref 2>&1 | Out-Null
+        if ($LASTEXITCODE) { Log 'offline or GitHub unreachable - will retry'; Done 0 }
+        $old = (& $git rev-parse HEAD).Trim()
+        $new = (& $git rev-parse FETCH_HEAD).Trim()
+        if ($old -eq $new -and -not (Test-Path $PendingDeps) -and -not $Force) {
+            if ($Show) { Log 'Already up to date.' }
+            Done 0
+        }
+        if ($old -ne $new) {
+            $changed  = & $git diff --name-only $old $new
+            $subjects = & $git log --format='- %s' "$old..$new"
+            & $git reset -q --hard FETCH_HEAD
+            if ($LASTEXITCODE) { Log 'could not apply the update (files in use?) - will retry'; Done 1 }
+            $short = (& $git log -1 --format='%h').Trim()
+            Log "updated $($old.Substring(0,7)) -> $short"
+            $subjects | ForEach-Object { Log "  $_" }
+            if ($changed -match '^requirements') { New-Item -ItemType File -Force -Path $PendingDeps | Out-Null }
+            $first = ($subjects | Select-Object -First 1)
+            if ($first) { $summary = $first.TrimStart('- ') }
+            $n = @($subjects).Count
+            if ($n -gt 1) { $summary += " (+$($n - 1) more)" }
+        }
+        $version = (& $git log -1 --format='%h %s').Trim()
+    } else {
+        # ------------------------------------------------------------ zip install (no git needed)
+        $old = ''
+        $prevEntries = @()
+        if ($info -and $info.sha)     { $old = [string]$info.sha }
+        if ($info -and $info.entries) { $prevEntries = @($info.entries) }
+        $new = Get-RemoteSha $repo $ref
+        if (-not $new) { Log 'offline or GitHub unreachable - will retry'; Done 0 }
+        if ($old -eq $new -and -not (Test-Path $PendingDeps) -and -not $Force) {
+            if ($Show) { Log 'Already up to date.' }
+            Done 0
+        }
+        if ($old -ne $new) {
+            $cache = Join-Path $Data 'downloads'
+            New-Item -ItemType Directory -Force -Path $cache | Out-Null
+            $zip = Join-Path $cache 'source-update.zip'
+            try {
+                if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+                Invoke-WebRequest -UseBasicParsing -Uri "$repo/archive/$new.zip" -OutFile $zip -ErrorAction Stop
+            } catch { Log "download failed ($($_.Exception.Message)) - will retry"; Done 0 }
+            if (-not (Test-Path -LiteralPath $zip) -or (Get-Item -LiteralPath $zip).Length -lt 200000) {
+                Log 'the downloaded update is incomplete - will retry'; Done 0
+            }
+            $reqBefore = Hash-Requirements
+            try { $entries = @(Install-SourceZip $zip $Dir $prevEntries) }
+            catch { Log "$($_.Exception.Message) - will retry"; Done 1 }
+            Write-SourceInfo $Dir 'zip' $repo $ref $new $entries
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            $oldShort = if ($old) { $old.Substring(0, 7) } else { '(unknown)' }
+            Log "updated $oldShort -> $($new.Substring(0,7))"
+            if ((Hash-Requirements) -ne $reqBefore) { New-Item -ItemType File -Force -Path $PendingDeps | Out-Null }
+            $summary = "version $($new.Substring(0,7))"
+            if ($old) {
+                try {
+                    $api = ($repo -replace '^https://github\.com/', 'https://api.github.com/repos/') + "/compare/$old...$new"
+                    $cmp = Invoke-RestMethod -UseBasicParsing -Uri $api -UserAgent 'case-analyser-setup' -ErrorAction Stop
+                    $subjects = @($cmp.commits | ForEach-Object { ([string]$_.commit.message -split "`n")[0] })
+                    [array]::Reverse($subjects)
+                    $subjects | ForEach-Object { Log "  - $_" }
+                    if ($subjects.Count) { $summary = $subjects[0] }
+                    if ($subjects.Count -gt 1) { $summary += " (+$($subjects.Count - 1) more)" }
+                } catch {}
+            }
+        }
+        $version = $new.Substring(0, 7)
     }
 
     if (Test-Path $PendingDeps) {
@@ -104,7 +268,7 @@ try {
 
     $status = [ordered]@{
         updated_at = (Get-Date).ToString('s')
-        version    = (& $git log -1 --format='%h %s').Trim()
+        version    = $version
         tests_ok   = $testsOk
         tests      = "$last"
     }

@@ -1,4 +1,4 @@
-.ui-check { position: relative; display: inline-flex; align-items: center; gap: 12px; cursor: pointer; min-width: 0; }
+.ui-check { position: relative; display: inline-flex; align-items: center; gap: calc(12px * var(--dz-s1)); cursor: pointer; min-width: 0; }
 .ui-check.is-disabled { opacity: 0.5; cursor: default; }
 .ui-check__input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 .ui-check__box {
@@ -12,4 +12,4 @@
 .ui-check--circle .ui-check__box.is-on { background: var(--lime); color: var(--lime-ink); }
 .ui-check:hover .ui-check__box:not(.is-on) { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 .ui-check__input:focus-visible + .ui-check__box { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ui-check__label { font-size: 15px; color: var(--ink); min-width: 0; }
+.ui-check__label { font-size: calc(15px * var(--dz-t1)); color: var(--ink); min-width: 0; }

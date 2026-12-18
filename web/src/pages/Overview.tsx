@@ -17,6 +17,7 @@ import {
   Avatar, AvatarStack, Badge, Button, Card, ChecklistItem, EmptyState, IconButton, MiniBars, ProgressLine, RingProgress,
   SegmentedPillBar, Skeleton, SkeletonGroup, StatNumber, WeekCalendar, type CalendarEvent, type PillSegment,
 } from '../ui';
+import { useDensity, densityScale } from '../lib/density';
 import { useShell } from '../examine/shell';
 import { useEntityMenu } from '../examine/itemMenu';
 import { useWorkbench } from '../examine/workbench';
@@ -74,6 +75,7 @@ function BarRow({ label, value, max, color, extra, onClick, title, onContextMenu
 // ---------------------------------------------------------------- hero: title, status pills, items
 function Hero({ o, cs, cid }: { o: OverviewData; cs?: CaseDetail; cid: string }) {
   const nav = useNavigate();
+  const compact = useDensity()[0] === 'compact';
   const info = useQuery({ queryKey: qk.sub(cid, 'info'), queryFn: () => api.caseInfo(cid), retry: false, meta: { silent: true } });
   const jobs = useQuery({ queryKey: qk.sub(cid, 'jobs'), queryFn: () => api.jobs(cid) });
   useTzMode();
@@ -114,20 +116,40 @@ function Hero({ o, cs, cid }: { o: OverviewData; cs?: CaseDetail; cid: string })
   return (
     <div className="ov-hero">
       <h1 className="ui-display-xl ov-title">{cs?.name ?? i?.name ?? 'Case'}</h1>
+      {(cs?.read_only || cs?.portable_of || cs?.self_contained === false) && (
+        <p className="ov-flags">
+          {(cs?.read_only || cs?.portable_of) && <Badge tone="info" variant="soft" shape="pill" title={cs?.portable_of ? `Portable copy of “${cs.portable_of}” — examination only, nothing can be changed` : 'This case is read-only'}>Read-only portable case</Badge>}
+          {cs?.self_contained === false && <Badge tone="warn" variant="soft" shape="pill" title="Some evidence was indexed without stored originals: the source media is still needed to open or export those files">Not self-contained — source evidence still required</Badge>}
+        </p>
+      )}
       <p className="ov-sub">{sub.map((s, k) => <span key={k}>{s}</span>)}</p>
       <div className="ov-status">
         <div className="ov-status__bar">
-          <SegmentedPillBar aria-label="Processing status (click to filter)" segments={segments} minPillWidth={80}
+          <SegmentedPillBar aria-label="Processing status (click to filter)" segments={segments} minPillWidth={compact ? 64 : 80} height={compact ? 30 : 44}
             onSegmentClick={(s) => nav(analyseHref(cid, { filters: { status: groups.find((g) => g.id === s.id)!.values } }))} />
           <div className="ov-status__counts ui-tnum">
             {groups.map((g, k) => <span key={g.id}><i className={`ov-dot ov-dot--${g.style}`} />{g.label} {fmtNum(segments[k].value)}</span>)}
             {other.map((s) => <span key={s.value}>{s.label ?? s.value} {fmtNum(s.count)}</span>)}
           </div>
         </div>
-        <button type="button" className="ov-items" onClick={() => nav(analyseHref(cid, {}))} title="Show all items in Analyse">
-          <span className="ov-items__label"><span className="ov-items__ic"><FileText size={17} strokeWidth={1.8} /></span>Items</span>
-          <StatNumber value={fmtNum(o.totals.items)} size="hero" aria-label={`${fmtNum(o.totals.items)} items`} />
-        </button>
+        <div className="ov-stats" role="group" aria-label="Case totals">
+          <button type="button" className="ov-stat ov-items" onClick={() => nav(analyseHref(cid, {}))} title="Show all items in Analyse">
+            <StatNumber value={fmtNum(o.totals.items)} size="xl" aria-label={`${fmtNum(o.totals.items)} items`} />
+            <span className="ov-stat__label"><FileText size={13} strokeWidth={1.8} aria-hidden="true" />Items</span>
+          </button>
+          <button type="button" className="ov-stat" onClick={() => nav(analyseHref(cid, { filters: { category: ['Email'] } }))} title="Show e-mails in Analyse">
+            <StatNumber value={fmtNum(o.totals.emails)} size="l" aria-label={`${fmtNum(o.totals.emails)} e-mails`} />
+            <span className="ov-stat__label">E-mails</span>
+          </button>
+          <button type="button" className="ov-stat" onClick={() => nav(`/cases/${encodeURIComponent(cid)}/entities`)} title="Open Entities">
+            <StatNumber value={fmtNum(o.totals.entities)} size="l" aria-label={`${fmtNum(o.totals.entities)} entities`} />
+            <span className="ov-stat__label">Entities</span>
+          </button>
+          <button type="button" className="ov-stat" onClick={() => nav(analyseHref(cid, { q: 'dup:yes' }))} title="Show exact duplicates in Analyse">
+            <StatNumber value={fmtNum(o.totals.duplicates)} size="l" aria-label={`${fmtNum(o.totals.duplicates)} duplicates`} />
+            <span className="ov-stat__label">Duplicates</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -197,15 +219,16 @@ function EmailsCard({ o, cid }: { o: OverviewData; cid: string }) {
     for (let k = 0; k + W <= b.length; k++) { const s = b.slice(k, k + W).reduce((a, x) => a + x.n, 0); if (s > bestSum) { bestSum = s; best = k; } }
     return b.slice(best, best + W);
   }, [tl.data]);
+  const dk = densityScale(useDensity()[0]);
   if (!o.totals.emails) return null;
   const max = Math.max(0, ...bars.map((b) => b.n));
   const label = (t: string) => MONTHS[Number(t.slice(5, 7)) - 1];
   return (
     <Card title="E-mails" action={<DrillButton label="Show e-mails in Analyse" onClick={() => nav(analyseHref(cid, { filters: { category: ['Email'] } }))} />}>
       <StatNumber value={fmtNum(o.totals.emails)} size="l" labelPosition="right"
-        label={bars.length ? <>e-mails<br />{monthSpan(bars[0].t, bars[bars.length - 1].t)}</> : 'e-mails parsed'} />
+        label={bars.length ? <>e-mails{dk < 1 ? ' · ' : <br />}{monthSpan(bars[0].t, bars[bars.length - 1].t)}</> : 'e-mails parsed'} />
       {bars.length > 0 && (
-        <MiniBars aria-label="E-mails per month" height={96} barWidth={8}
+        <MiniBars aria-label="E-mails per month" height={dk < 1 ? 46 : 96} barWidth={8}
           data={bars.map((b) => ({
             label: label(b.t)[0], title: `${label(b.t)} ${b.t.slice(0, 4)}`, value: b.n,
             state: b.n === 0 ? 'ghost' : b.n === max ? 'highlight' : 'normal', valueLabel: `${fmtNum(b.n)}`,
@@ -224,12 +247,13 @@ function EmailsCard({ o, cid }: { o: OverviewData; cid: string }) {
 function DuplicatesCard({ o, cid }: { o: OverviewData; cid: string }) {
   const nav = useNavigate();
   const t = o.totals;
+  const dk = densityScale(useDensity()[0]);
   if (!t.items) return null;
   const unique = Math.max(0, t.items - t.duplicates);
   return (
     <Card title="Duplicates" action={<DrillButton label="Show duplicates in Analyse" onClick={() => nav(analyseHref(cid, { q: 'dup:yes' }))} />}>
       <div className="ov-ring">
-        <RingProgress value={t.duplicates} max={t.items} size={150} thickness={13} tone="lavender" label={`${fmtNum(t.duplicates)} of ${fmtNum(t.items)} items are exact duplicates`}>
+        <RingProgress value={t.duplicates} max={t.items} size={dk < 1 ? 104 : 150} thickness={dk < 1 ? 10 : 13} tone="lavender" label={`${fmtNum(t.duplicates)} of ${fmtNum(t.items)} items are exact duplicates`}>
           <StatNumber value={fmtNum(t.duplicates)} size="m" />
           <span className="ov-ring__cap">of {fmtNum(t.items)} items</span>
         </RingProgress>
@@ -288,11 +312,12 @@ function InsightsCard({ insights, cid }: { insights: Insight[]; cid: string }) {
 function CustodiansCard({ o, cs, cid }: { o: OverviewData; cs?: CaseDetail; cid: string }) {
   const nav = useNavigate();
   const list = o.by_custodian;
+  const compact = useDensity()[0] === 'compact';
   if (!list.length) return null;
   const max = Math.max(...list.map((c) => c.count));
   return (
     <Card title="Custodians" action={<span className="ov-muted ui-tnum">{list.filter((c) => c.value).length} total</span>} gap={12}>
-      <AvatarStack people={list.filter((c) => c.value).map((c) => ({ name: c.label ?? c.value }))} size="md" max={5} label="Custodians" />
+      {!compact && <AvatarStack people={list.filter((c) => c.value).map((c) => ({ name: c.label ?? c.value }))} size="md" max={5} label="Custodians" />}
       <div className="ov-rows">
         {list.map((c) => {
           const name = c.label ?? (c.value || '(none)');
@@ -335,6 +360,7 @@ function aggregateWeek(tl: TimelineResponse | undefined, mon: string, local: boo
 function WeekCard({ cid }: { cid: string }) {
   const nav = useNavigate();
   const tz = useTzMode();
+  const [density] = useDensity();
   const days = useQuery({ queryKey: qk.sub(cid, 'timeline', 'ov-days'), queryFn: () => api.timeline(cid, { bucket: 'day' }) });
   const range = useMemo(() => {
     const b = (days.data?.buckets || []).filter((x) => x.count > 0);
@@ -350,6 +376,7 @@ function WeekCard({ cid }: { cid: string }) {
     enabled: !!mon,
   });
   if (!range || !mon) return null;
+  const dk = densityScale(density);
   const agg = aggregateWeek(hours.data, mon, tz === 'local');
   const weekTotal = agg.reduce((a, d) => a + d.total, 0);
   const peakIdx = agg.reduce((best, d, k) => (d.total > agg[best].total ? k : best), 0);
@@ -375,7 +402,7 @@ function WeekCard({ cid }: { cid: string }) {
         onNext={next <= range.last ? () => setPicked(next) : undefined}
         days={agg.map((d, k) => ({ key: d.day, weekday: WEEKDAYS[k], day: new Date(msOf(d.day)).getUTCDate(), isToday: d.day === range.peakDay && tz === 'utc' }))}
         events={events}
-        startHour={0} endHour={3} hourHeight={42}
+        startHour={0} endHour={3} hourHeight={dk < 1 ? 24 : 42}
         formatHour={(h) => BLOCKS[h] ?? ''}
         onEventClick={(ev) => openDay(String(ev.id))}
       />
@@ -497,14 +524,16 @@ function FileTypesCard({ o, cid }: { o: OverviewData; cid: string }) {
 
 function YearsCard({ o, cid }: { o: OverviewData; cid: string }) {
   const nav = useNavigate();
+  const [density] = useDensity();
   if (!o.by_year.length) return null;
   const max = Math.max(...o.by_year.map((y) => y.count));
   const peak = o.by_year.find((y) => y.count === max)!;
+  const dk = densityScale(density);
   return (
     <Card className="ov-years" title="Activity by year" subtitle="Document date, else modified — click a year to filter"
       action={<DrillButton label="Open Timeline" onClick={() => nav(`/cases/${encodeURIComponent(cid)}/timeline`)} />}>
       <StatNumber value={String(peak.year)} size="m" label={<>busiest year · {fmtNum(peak.count)} items</>} labelPosition="right" />
-      <MiniBars aria-label="Items per year" height={110} barWidth={10}
+      <MiniBars aria-label="Items per year" height={Math.round(110 * dk)} barWidth={10}
         data={o.by_year.map((y) => ({ label: String(y.year), value: y.count, state: y.count === max ? 'highlight' : 'normal', valueLabel: fmtNum(y.count) }))}
         onBarClick={(b) => nav(analyseHref(cid, { filters: { date_from: `${b.label}-01-01`, date_to: `${b.label}-12-31` } }))} />
     </Card>

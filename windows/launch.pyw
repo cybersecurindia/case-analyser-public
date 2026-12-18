@@ -56,6 +56,27 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _edition() -> str:
+    """'reader' (free Case Examiner) or 'full': env CASE_ANALYSER_EDITION, else <install>\\edition.txt."""
+    ed = (os.environ.get("CASE_ANALYSER_EDITION") or "").strip().lower()
+    if not ed:
+        try:
+            with open(os.path.join(ROOT, "edition.txt"), encoding="ascii", errors="ignore") as f:
+                ed = f.readline().strip().lower()
+        except OSError:
+            ed = ""
+    return "reader" if ed == "reader" else "full"
+
+
+def _tools_env() -> None:
+    """Point the engine at the portable tools setup placed in <install>\\tools (never overrides user settings)."""
+    for var, rel in (("ANALYSER_TESSERACT", ("tools", "Tesseract-OCR", "tesseract.exe")),
+                     ("ANALYSER_7Z", ("tools", "7-Zip", "7z.exe"))):
+        p = os.path.join(ROOT, *rel)
+        if not os.environ.get(var) and os.path.isfile(p):
+            os.environ[var] = p
+
+
 def browser_mode(app: str) -> None:
     if not _port_open(BROWSER_PORT):
         ws = os.path.join(ROOT, "cases")
@@ -82,6 +103,11 @@ def main() -> None:
     app = (sys.argv[1] if len(sys.argv) > 1 else "examiner").lower()
     if app not in ("processor", "examiner"):
         app = "examiner"
+    if app == "processor" and _edition() == "reader":
+        message_box("This is the free Case Examiner (reader edition).\n\n"
+                    "Creating and processing cases needs the full Case Analyser.", "Case Examiner")
+        app = "examiner"
+    _tools_env()
     extra = sys.argv[2:]
     mod = f"analyser.desktop.{app}"
     try:

@@ -24,7 +24,7 @@ from . import common as C
 FONT = "Calibri"
 FONT_MONO = "Consolas"
 FONT_CS = "Nirmala UI"
-TEXT_W_MM = 174.0
+TEXT_W_MM = 160.0
 
 
 def _rgb(h: str) -> RGBColor:
@@ -153,11 +153,17 @@ def _field(paragraph, instr: str, placeholder: str = "1"):
     return fld
 
 
+def _bm_name(anchor: str) -> str:
+    """Word bookmark name for a model anchor (letters, digits and underscores; at most 40 characters)."""
+    return ("ca_" + "".join(ch if ch.isalnum() else "_" for ch in str(anchor)))[:40]
+
+
 class _R:
     def __init__(self, model):
         self.m = model
         self.meta = model["meta"]
         self.doc = Document()
+        self._bm_id = 0
         self._setup()
 
     # --------------------------------------------------------------- setup
@@ -165,36 +171,29 @@ class _R:
         d = self.doc
         sec = d.sections[0]
         sec.page_width, sec.page_height = Mm(210), Mm(297)
-        sec.left_margin = sec.right_margin = Mm(18)
-        sec.top_margin = Mm(26)
-        sec.bottom_margin = Mm(22)
-        sec.header_distance = Mm(8)
-        sec.footer_distance = Mm(7)
+        sec.left_margin = sec.right_margin = Mm(25)
+        sec.top_margin = Mm(28)
+        sec.bottom_margin = Mm(26)
+        sec.header_distance = Mm(9)
+        sec.footer_distance = Mm(8)
         st = d.styles
         normal = st["Normal"]
-        _style_font(normal, FONT, 10, color=C.COLOR_TEXT)
-        normal.paragraph_format.space_after = Pt(4)
-        normal.paragraph_format.line_spacing = 1.12
+        _style_font(normal, FONT, 11, color=C.COLOR_TEXT)
+        normal.paragraph_format.space_after = Pt(7)
+        normal.paragraph_format.line_spacing = 1.2
         rpr = normal.element.get_or_add_rPr()
         lang = OxmlElement("w:lang")
         lang.set(qn("w:val"), "en-GB")
         lang.set(qn("w:bidi"), "hi-IN")
         rpr.append(lang)
-        for name, size, color, before, after in (("Heading 1", 17, C.COLOR_PRIMARY, 0, 10),
-                                                 ("Heading 2", 13, C.COLOR_PRIMARY, 14, 6),
-                                                 ("Heading 3", 11, C.COLOR_TEXT, 10, 3)):
+        for name, size, color, before, after in (("Heading 1", 20, C.COLOR_PRIMARY, 0, 14),
+                                                 ("Heading 2", 14, C.COLOR_PRIMARY, 20, 8),
+                                                 ("Heading 3", 12, C.COLOR_TEXT, 16, 1)):
             s = st[name]
             _style_font(s, FONT, size, bold=True, color=color, italic=False)
             s.paragraph_format.space_before = Pt(before)
             s.paragraph_format.space_after = Pt(after)
             s.paragraph_format.keep_with_next = True
-        _para_border_style = st["Heading 1"].element.get_or_add_pPr()
-        bdr = OxmlElement("w:pBdr")
-        b = OxmlElement("w:bottom")
-        for k, v in (("w:val", "single"), ("w:sz", "12"), ("w:space", "4"), ("w:color", _hx(C.COLOR_PRIMARY))):
-            b.set(qn(k), v)
-        bdr.append(b)
-        _para_border_style.append(bdr)
         bdr2 = OxmlElement("w:pBdr")
         b2 = OxmlElement("w:bottom")
         for k, v in (("w:val", "single"), ("w:sz", "4"), ("w:space", "3"), ("w:color", _hx(C.COLOR_RULE))):
@@ -213,39 +212,50 @@ class _R:
             if keep:
                 s.paragraph_format.keep_with_next = True
             return s
-        ps("CA Lead", 10.2, color="#3a4350", after=6)
-        ps("CA Muted", 9.5, italic=True, color=C.COLOR_MUTED)
-        ps("CA Small", 8, color=C.COLOR_MUTED)
-        ps("CA Strong", 10, bold=True, before=6, after=2, keep=True)
-        s = ps("CA Subhead", 8, bold=True, color=C.COLOR_ACCENT, before=8, after=2, keep=True)
+        ps("CA Lead", 11.5, after=8)
+        ps("CA Muted", 11, italic=True, color=C.COLOR_MUTED)
+        ps("CA Small", 9, color=C.COLOR_MUTED, after=5)
+        ps("CA Strong", 10.5, bold=True, before=10, after=2, keep=True)
+        ps("CA Strong Cont", 10.5, bold=True, before=0, after=2, keep=True)
+        ps("CA Subhead", 11, bold=True, color=C.COLOR_PRIMARY, before=10, after=3, keep=True)
+        s = ps("CA Subhead Tech", 8, bold=True, color=C.COLOR_MUTED, before=9, after=2, keep=True)
         s.font.all_caps = True
-        ps("CA Meta", 8.5, color=C.COLOR_MUTED, after=3, keep=True)
-        ps("CA Cell", 8, after=0)
-        ps("CA Cell Mono", 7.2, font=FONT_MONO, after=0)
-        ps("CA Cell Head", 8, bold=True, color=C.COLOR_PRIMARY, after=0)
-        ps("CA KV Key", 8.5, bold=True, color=C.COLOR_MUTED, after=0)
-        ps("CA KV", 9, after=0)
-        ps("CA KV Mono", 8, font=FONT_MONO, after=0)
-        ps("CA Quote", 10, after=8, before=4)
-        ps("CA Comment", 10, after=8, before=2)
-        ps("CA Hex", 7, font=FONT_MONO, after=6)
-        ps("CA Caption", 8, color=C.COLOR_MUTED, after=8)
-        ps("CA Stat Value", 14, bold=True, color=C.COLOR_PRIMARY, after=0)
-        ps("CA Stat Label", 7.5, color=C.COLOR_MUTED, after=0)
+        ps("CA Sig", 9.5, after=4, keep=True)
+        ps("CA Source", 9, color=C.COLOR_MUTED, after=1)
+        ps("CA Ref", 11, bold=True, before=14, after=4, keep=True)
+        ps("CA Cell", 9, after=0)
+        ps("CA Cell Mono", 7, font=FONT_MONO, after=0)
+        ps("CA Cell Head", 8.5, bold=True, color=C.COLOR_MUTED, after=0)
+        ps("CA KV Key", 9, color=C.COLOR_MUTED, after=0)
+        ps("CA KV", 9.5, after=0)
+        ps("CA KV Mono", 8.5, font=FONT_MONO, after=0)
+        ps("CA Def Key", 10, bold=True, after=0)
+        ps("CA Def", 10, after=0)
+        ps("CA Quote", 10.5, after=0, before=0)
+        ps("CA Comment", 11, after=8)
+        ps("CA Chat Time", 8, color=C.COLOR_MUTED, after=0)
+        ps("CA Hex", 7, font=FONT_MONO, after=0)
+        ps("CA Caption", 8.5, color=C.COLOR_MUTED, after=3)
+        ps("CA More", 8.5, italic=True, color=C.COLOR_MUTED, after=1)
+        ps("CA Stat Value", 18, bold=True, color=C.COLOR_PRIMARY, after=0)
+        ps("CA Stat Label", 8.5, color=C.COLOR_MUTED, after=0)
         ps("CA Kicker", 9, bold=True, color=C.COLOR_ACCENT, after=4)
-        ps("CA Cover Title", 26, bold=True, color=C.COLOR_PRIMARY, before=6, after=6)
-        ps("CA Cover Sub", 14, color=C.COLOR_MUTED, after=18)
-        ps("CA TOC Title", 17, bold=True, color=C.COLOR_PRIMARY, after=10)
-        ps("CA Header", 8, color=C.COLOR_MUTED, after=0)
-        ps("CA Marking", 8, bold=True, color=C.COLOR_MARK, after=0)
-        for lvl, (size, bold, color) in enumerate(((10, True, C.COLOR_PRIMARY), (9.5, False, C.COLOR_TEXT),
-                                                    (9, False, C.COLOR_MUTED)), start=1):
-            s = ps(f"toc {lvl}", size, bold=bold, color=color, after=2, before=4 if lvl == 1 else 0)
+        ps("CA Cover Title", 28, bold=True, color=C.COLOR_PRIMARY, before=6, after=6)
+        ps("CA Cover Sub", 15, color=C.COLOR_MUTED, after=14)
+        s = ps("CA Cover Label", 7.5, color=C.COLOR_MUTED, after=1)
+        s.font.all_caps = True
+        ps("CA Cover Value", 12, after=14)
+        ps("CA TOC Title", 20, bold=True, color=C.COLOR_PRIMARY, after=12)
+        ps("CA Header", 7.5, color=C.COLOR_MUTED, after=0)
+        ps("CA Marking", 7, bold=True, color=C.COLOR_MARK, after=0)
+        for lvl, (size, bold, color) in enumerate(((11, True, C.COLOR_PRIMARY), (10.5, False, C.COLOR_TEXT),
+                                                    (9.5, False, C.COLOR_MUTED)), start=1):
+            s = ps(f"toc {lvl}", size, bold=bold, color=color, after=2, before=7 if lvl == 1 else 0)
             s.paragraph_format.left_indent = Mm(6 * (lvl - 1))
             s.paragraph_format.tab_stops.add_tab_stop(Mm(TEXT_W_MM), WD_TAB_ALIGNMENT.RIGHT)
         lb = st["List Bullet"]
-        _style_font(lb, FONT, 10)
-        lb.paragraph_format.space_after = Pt(3)
+        _style_font(lb, FONT, 11)
+        lb.paragraph_format.space_after = Pt(4)
         cp = d.core_properties
         m = self.meta
         gen = time.gmtime(float(m["generated_at"]))
@@ -292,35 +302,50 @@ class _R:
         self.runs(p, text, **kw)
         return p
 
-    def heading(self, text, level, page_break=False, bar_color=None):
+    def heading(self, text, level, page_break=False, anchor=None, rule_above=False):
         p = self.doc.add_paragraph(style=f"Heading {level}")
-        self.runs(p, text)
+        if anchor:
+            self.bookmark(p, anchor, text)
+        else:
+            self.runs(p, text)
         if page_break:
             p.paragraph_format.page_break_before = True
-        if bar_color:
-            _para_border(p, "left", 24, bar_color, space=6)
+        if rule_above:
+            _para_border(p, "top", 4, "#e3e8ef", space=10)
         return p
 
+    def bookmark(self, p, anchor, text, **kw):
+        """Wrap the paragraph's text in a bookmark (target of the PAGEREF fields in the executive summary)."""
+        self._bm_id += 1
+        st = OxmlElement("w:bookmarkStart")
+        st.set(qn("w:id"), str(self._bm_id))
+        st.set(qn("w:name"), _bm_name(anchor))
+        p._p.append(st)
+        self.runs(p, text, **kw)
+        en = OxmlElement("w:bookmarkEnd")
+        en.set(qn("w:id"), str(self._bm_id))
+        p._p.append(en)
+
     # --------------------------------------------------------------- tables
-    def kv(self, rows, key_w=38.0, width=TEXT_W_MM, container=None):
+    def kv(self, rows, key_w=38.0, width=TEXT_W_MM, defs=False):
         if not rows:
             return None
-        doc = container or self.doc
-        t = doc.add_table(rows=len(rows), cols=2)
+        if defs:
+            key_w = 46.0
+        t = self.doc.add_table(rows=len(rows), cols=2)
         t.alignment = WD_TABLE_ALIGNMENT.LEFT
-        _table_props(t, {"bottom": (4, "#e3e8ef"), "insideH": (4, "#e3e8ef")})
+        _table_props(t, {"bottom": (4, "#e3e8ef"), "insideH": (4, "#e3e8ef")},
+                     cell_mar=(70, 0, 80, 110) if defs else (45, 0, 55, 110))
         for row, r in zip(t.rows, rows):
             kc, vc = row.cells
-            _cell_shade(kc, C.COLOR_SHADE)
             kp = kc.paragraphs[0]
-            kp.style = self.doc.styles["CA KV Key"]
+            kp.style = self.doc.styles["CA Def Key" if defs else "CA KV Key"]
             self.runs(kp, r["k"])
             vp = vc.paragraphs[0]
-            vp.style = self.doc.styles["CA KV Mono" if r.get("mono") else "CA KV"]
+            vp.style = self.doc.styles["CA KV Mono" if r.get("mono") else ("CA Def" if defs else "CA KV")]
             self.runs(vp, r["v"])
         _widths(t, [key_w, width - key_w])
-        if container is None:
-            self._gap()
+        self._gap(6)
         return t
 
     def _gap(self, pts=3):
@@ -342,12 +367,10 @@ class _R:
         widths = [TEXT_W_MM * c.get("w", 10) / tw for c in cols]
         t = self.doc.add_table(rows=1, cols=len(cols))
         t.alignment = WD_TABLE_ALIGNMENT.LEFT
-        _table_props(t, {"top": (4, C.COLOR_RULE), "bottom": (4, C.COLOR_RULE), "insideH": (2, "#e3e8ef")},
-                     cell_mar=(30, 55, 40, 55))
+        _table_props(t, {"bottom": (4, "#e3e8ef"), "insideH": (4, "#e3e8ef")}, cell_mar=(45, 0, 55, 110))
         hdr = t.rows[0]
         _repeat_header(hdr)
         for cell, c in zip(hdr.cells, cols):
-            _cell_shade(cell, C.COLOR_HEAD_BG)
             p = cell.paragraphs[0]
             p.style = self.doc.styles["CA Cell Head"]
             if c.get("align") == "right":
@@ -355,61 +378,115 @@ class _R:
             self.runs(p, c["label"])
         styles = self.doc.styles
         st_cell, st_mono = styles["CA Cell"], styles["CA Cell Mono"]
-        for ri, row in enumerate(b["rows"]):
+        for row in b["rows"]:
             cells = t.add_row().cells
             for cell, c, v in zip(cells, cols, row):
                 p = cell.paragraphs[0]
                 p.style = st_mono if c.get("mono") else st_cell
                 if c.get("align") == "right":
                     p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                if c.get("hash") and C.is_hash(v) and len(v) == 64:
+                    v = v[:32] + "\n" + v[32:]          # two aligned lines instead of a ragged wrap
                 self.runs(p, v)
-                if ri % 2 == 1:
-                    _cell_shade(cell, "#fafbfd")
         _widths(t, widths)
-        self._gap(5)
+        self._gap(7)
 
     def stats(self, items):
-        n = 4
+        n = max(1, min(4, len(items)))
         rows = (len(items) + n - 1) // n
         t = self.doc.add_table(rows=rows, cols=n)
-        _table_props(t, {"insideH": (24, "#ffffff"), "insideV": (24, "#ffffff")}, cell_mar=(70, 110, 80, 110))
+        _table_props(t, {"top": (4, "#e3e8ef"), "bottom": (4, "#e3e8ef")}, cell_mar=(110, 0, 120, 110))
         for i, (k, v) in enumerate(items):
             cell = t.rows[i // n].cells[i % n]
-            _cell_shade(cell, C.COLOR_SHADE)
             p = cell.paragraphs[0]
             p.style = self.doc.styles["CA Stat Value"]
             self.runs(p, v)
             p2 = cell.add_paragraph(style="CA Stat Label")
             self.runs(p2, k)
         _widths(t, [TEXT_W_MM / n] * n)
-        self._gap(6)
+        self._gap(8)
 
     def note(self, text, tone):
         t = self.doc.add_table(rows=1, cols=1)
         bar = C.COLOR_ACCENT if tone != "warn" else "#b26a00"
-        _table_props(t, {"left": (18, bar)}, cell_mar=(60, 120, 70, 120))
+        _table_props(t, {"left": (18, bar)}, cell_mar=(60, 160, 70, 120))
         cell = t.rows[0].cells[0]
-        _cell_shade(cell, "#eef4fb" if tone != "warn" else "#fdf6ea")
+        if tone == "warn":
+            _cell_shade(cell, "#fdf6ea")
         p = cell.paragraphs[0]
         p.style = self.doc.styles["CA KV"]
         self.runs(p, text)
         _widths(t, [TEXT_W_MM])
-        self._gap(5)
+        self._gap(6)
+
+    def quoted(self, ncols, widths):
+        """Shaded table with a left bar for verbatim material (rows are added by the caller)."""
+        t = self.doc.add_table(rows=0, cols=ncols)
+        _table_props(t, {"left": (18, C.COLOR_RULE), "insideH": (6, "#ffffff")}, cell_mar=(70, 200, 80, 120))
+        return t
+
+    def tail(self, b):
+        self._gap(3)
+        if b.get("more"):
+            self.para(b["more"], "CA More")
+        if b.get("caption"):
+            self.para(b["caption"], "CA Caption")
+
+    def rich(self, b):
+        style = {"sig": "CA Sig", "source": "CA Source"}.get(b.get("style"), "Normal")
+        p = self.doc.add_paragraph(style=style)
+        for part in b["parts"]:
+            color = part.get("color") or (C.COLOR_MUTED if part.get("muted") else None)
+            if part.get("href"):
+                color = C.COLOR_ACCENT
+            elif part.get("bold") and not color and b.get("style") == "source":
+                color = C.COLOR_TEXT
+            self.runs(p, part["text"], bold=True if part.get("bold") else None, color=color,
+                      font=FONT_MONO if part.get("mono") else None, size=8.5 if part.get("mono") else None)
+        return p
+
+    def findings_list(self, b):
+        t = self.doc.add_table(rows=1, cols=3)
+        _table_props(t, {"bottom": (4, "#e3e8ef"), "insideH": (4, "#e3e8ef")}, cell_mar=(60, 0, 70, 110))
+        _repeat_header(t.rows[0])
+        for cell, lab in zip(t.rows[0].cells, ("Ref", "Finding", "Page")):
+            p = cell.paragraphs[0]
+            p.style = self.doc.styles["CA Cell Head"]
+            self.runs(p, lab)
+        t.rows[0].cells[2].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for r in b["rows"]:
+            c = t.add_row().cells
+            p = c[0].paragraphs[0]
+            p.style = self.doc.styles["CA KV"]
+            self.runs(p, r["ref"], bold=True, color=C.COLOR_ACCENT)
+            p = c[1].paragraphs[0]
+            p.style = self.doc.styles["CA Def Key"]
+            self.runs(p, r["title"])
+            if r.get("line"):
+                q = c[1].add_paragraph(style="CA Cell")
+                self.runs(q, r["line"], color=C.COLOR_MUTED)
+            p = c[2].paragraphs[0]
+            p.style = self.doc.styles["CA KV"]
+            p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            _field(p, f"PAGEREF {_bm_name(r['anchor'])} \\h", "\u2013")
+        _widths(t, [17, TEXT_W_MM - 31, 14])
+        self._gap(7)
 
     # --------------------------------------------------------------- blocks
-    def blocks(self, blocks):
+    def blocks(self, blocks, tech=False):
+        prev = None
         for b in blocks:
             t = b["t"]
             if t == "p":
                 st = {"normal": "Normal", "lead": "CA Lead", "muted": "CA Muted", "small": "CA Small",
-                      "strong": "CA Strong"}.get(b.get("style") or "normal", "Normal")
+                      "strong": "CA Strong", "strongc": "CA Strong Cont"}.get(b.get("style") or "normal", "Normal")
                 self.para(b["text"], st)
             elif t == "subhead":
-                self.para(b["text"], "CA Subhead")
+                self.para(b["text"], "CA Subhead Tech" if tech else "CA Subhead")
             elif t == "heading":
                 self.heading(b["text"], b["level"])
             elif t == "kv":
-                self.kv(b["rows"])
+                self.kv(b["rows"], defs=b.get("style") == "defs")
             elif t == "stats":
                 self.stats(b["items"])
             elif t == "list":
@@ -419,64 +496,81 @@ class _R:
                 self.table(b)
             elif t == "note":
                 self.note(b["text"], b.get("tone"))
-            elif t == "meta":
-                p = self.doc.add_paragraph(style="CA Meta")
-                color = C.SIGNIFICANCE.get(b["sig"], ("", C.COLOR_ACCENT))[1]
-                r = p.add_run(f"\u00a0{b['sig_label'].upper()}\u00a0")
-                r.bold = True
-                r.font.color.rgb = _rgb("#ffffff")
-                _shade(r._r.get_or_add_rPr(), color)
-                p.add_run("\u00a0\u00a0")
-                self.runs(p, b["text"])
+            elif t == "rich":
+                self.rich(b)
             elif t == "comment":
-                p = self.para(b["text"], "CA Comment")
-                _para_shade(p, C.COLOR_SHADE)
-                _para_border(p, "left", 18, C.COLOR_PRIMARY, space=8)
+                for para in b["text"].split("\n\n"):
+                    if para.strip():
+                        self.para(para.strip(), "CA Comment")
             elif t == "excerpt":
-                p = self.para(b["text"], "CA Quote")
-                _para_shade(p, "#fbfbf8")
-                for side in ("top", "bottom", "right"):
-                    _para_border(p, side, 4, "#d9d4c2", space=4)
-                _para_border(p, "left", 18, "#8a7f5a", space=8)
-                self.kv(b["lines"])
+                tb = self.quoted(1, [TEXT_W_MM])
+                cell = tb.add_row().cells[0]
+                _cell_shade(cell, C.COLOR_SHADE)
+                lines = C.safe_text(b["text"]).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+                for i, ln in enumerate(lines):
+                    p = cell.paragraphs[0] if i == 0 else cell.add_paragraph()
+                    p.style = self.doc.styles["CA Quote"]
+                    self.runs(p, ln)
+                _widths(tb, [TEXT_W_MM])
+                self.tail(b)
+                if b.get("lines"):
+                    self.kv(b["lines"])
             elif t == "chat":
                 self.para(b["title"], "CA Strong")
                 if b["lines"]:
-                    tb = self.doc.add_table(rows=0, cols=3)
-                    _table_props(tb, {"left": (18, "#8a7f5a"), "insideH": (2, "#e3e8ef")}, cell_mar=(30, 80, 40, 80))
+                    tb = self.quoted(2, None)
                     for x in b["lines"]:
                         cells = tb.add_row().cells
-                        for cell, (txt, stn, kw) in zip(cells, ((x["ts"], "CA Cell", {"color": C.COLOR_MUTED}),
-                                                                (x["sender"], "CA Cell", {"bold": True}),
-                                                                (x["text"], "CA KV", {}))):
-                            _cell_shade(cell, "#fbfbf8")
-                            p = cell.paragraphs[0]
-                            p.style = self.doc.styles[stn]
-                            self.runs(p, txt, **kw)
-                    _widths(tb, [36, 28, TEXT_W_MM - 64])
-                    self._gap(4)
-                self.kv(b["hash_lines"])
+                        for cell in cells:
+                            _cell_shade(cell, C.COLOR_SHADE)
+                        p = cells[0].paragraphs[0]
+                        p.style = self.doc.styles["CA KV"]
+                        self.runs(p, x["sender"], bold=True)
+                        q = cells[0].add_paragraph(style="CA Chat Time")
+                        self.runs(q, x["ts"])
+                        p = cells[1].paragraphs[0]
+                        p.style = self.doc.styles["CA Quote"]
+                        self.runs(p, x["text"])
+                    _widths(tb, [45, TEXT_W_MM - 45])
+                self.tail(b)
+                if b.get("hash_lines"):
+                    self.kv(b["hash_lines"])
             elif t == "hex":
                 if b["rows"]:
-                    p = self.para("\n".join(C.hex_line(r) for r in b["rows"]), "CA Hex")
-                    _para_shade(p, C.COLOR_SHADE)
+                    tb = self.quoted(1, None)
+                    cell = tb.add_row().cells[0]
+                    _cell_shade(cell, C.COLOR_SHADE)
+                    p = cell.paragraphs[0]
+                    p.style = self.doc.styles["CA Hex"]
+                    self.runs(p, "\n".join(C.hex_line(r) for r in b["rows"]))
+                    _widths(tb, [TEXT_W_MM])
+                self.tail(b)
                 if b.get("note"):
                     self.para(b["note"], "CA Small")
-                self.kv(b["hash_lines"])
+                if b.get("hash_lines"):
+                    self.kv(b["hash_lines"])
             elif t == "image":
                 w, h = float(b["w"] or 1), float(b["h"] or 1)
-                sc = min(62.0 / w, 62.0 / h)
+                sc = min(70.0 / w, 62.0 / h)
                 p = self.doc.add_paragraph()
                 p.paragraph_format.keep_with_next = True
+                p.paragraph_format.space_after = Pt(3)
                 p.add_run().add_picture(io.BytesIO(b["jpeg"]), width=Mm(w * sc), height=Mm(h * sc))
                 self.para(b["caption"], "CA Caption")
+            elif t == "findings_list":
+                self.findings_list(b)
+            elif t == "refblock":
+                p = self.doc.add_paragraph(style="CA Ref")
+                _para_border(p, "top", 6, C.COLOR_RULE, space=6)
+                self.runs(p, b["ref"] + "\u2003", color=C.COLOR_PRIMARY)
+                self.bookmark(p, b["anchor"], b["title"])
+                if b.get("note"):
+                    self.para(b["note"], "CA Small")
+                self.blocks(b["blocks"], True)
             elif t == "finding":
-                color = C.SIGNIFICANCE.get(b["sig"], ("", C.COLOR_ACCENT))[1]
-                self.heading(b["heading"], 3, bar_color=color)
-                self.blocks(b["blocks"])
-                p = self.doc.add_paragraph()
-                p.paragraph_format.space_after = Pt(8)
-                _para_border(p, "bottom", 4, C.COLOR_RULE, space=1)
+                self.heading(b["heading"], 3, anchor=b["anchor"], rule_above=prev == "finding")
+                self.blocks(b["blocks"], self.m.get("layout") == "detailed")
+            prev = t
 
     # --------------------------------------------------------------- page furniture
     def header_footer(self, has_cover: bool):
@@ -498,14 +592,14 @@ class _R:
                 self.runs(p, m["case_name"])
                 p.add_run("\t")
                 self.runs(p, f"{m['report_code']} \u00b7 {m['title']}")
-                _para_border(p, "bottom", 4, C.COLOR_RULE, space=2)
+                _para_border(p, "bottom", 4, "#e3e8ef", space=3)
 
         def fill_footer(ftr):
             p = ftr.paragraphs[0]
             p.style = self.doc.styles["CA Header"]
             p.paragraph_format.tab_stops.add_tab_stop(tab_r, WD_TAB_ALIGNMENT.RIGHT)
-            _para_border(p, "top", 4, C.COLOR_RULE, space=2)
-            self.runs(p, f"{m['report_code']} \u00b7 generated {m['generated_utc']} \u00b7 {m['tool_line']}")
+            _para_border(p, "top", 4, "#e3e8ef", space=3)
+            self.runs(p, f"{m['report_code']} \u00b7 generated {m['generated_human']} \u00b7 {m['tool_line']}")
             p.add_run("\tPage ")
             _field(p, "PAGE", "1")
             p.add_run(" of ")
@@ -525,22 +619,32 @@ class _R:
 
     def cover(self, cv):
         d = self.doc
-        for _ in range(3):
+        for _ in range(9):
             self._gap(14)
-        p = d.add_paragraph()
-        _para_border(p, "top", 36, C.COLOR_PRIMARY, space=1)
         self.para(cv["kicker"], "CA Kicker").runs[0].font.all_caps = True
         self.para(cv["title"], "CA Cover Title")
-        self.para(cv["subtitle"], "CA Cover Sub")
-        self.kv(cv["rows"], key_w=42.0, width=150.0)
-        for _ in range(6):
+        p = self.para(cv["subtitle"], "CA Cover Sub")
+        _para_border(p, "bottom", 6, C.COLOR_RULE, space=14)
+        self._gap(12)
+        fields = cv["fields"]
+        if fields:
+            rows = (len(fields) + 1) // 2
+            t = d.add_table(rows=rows, cols=2)
+            _table_props(t, {}, cell_mar=(0, 0, 0, 200))
+            for i, f in enumerate(fields):
+                cell = t.rows[i // 2].cells[i % 2]
+                p = cell.paragraphs[0]
+                p.style = d.styles["CA Cover Label"]
+                self.runs(p, f["k"])
+                self.runs(cell.add_paragraph(style="CA Cover Value"), f["v"])
+            _widths(t, [TEXT_W_MM / 2] * 2)
+        for _ in range(max(2, 14 - 4 * ((len(fields) + 1) // 2))):
             self._gap(14)
         self.para(cv["statement"], "CA Small")
-        d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
 
-    def toc(self, entries):
+    def toc(self, entries, page_break=True):
         d = self.doc
-        self.para("Contents", "CA TOC Title")
+        self.para("Contents", "CA TOC Title").paragraph_format.page_break_before = page_break
         # TOC field, pre-filled with the headings (Word updates it with page numbers when the document opens)
         first = True
         p_begin = None
@@ -585,11 +689,17 @@ class _R:
         self.header_footer(bool(m.get("cover")))
         if m.get("cover"):
             self.cover(m["cover"])
-        if m.get("toc"):
-            self.toc(m.get("toc_entries"))
-        for sec in m["sections"]:
-            self.heading(sec["heading"], 1, page_break=True)
-            self.blocks(sec["blocks"])
+        first = not m.get("cover")
+        for front in (True, False):
+            for sec in m["sections"]:
+                if bool(sec.get("front")) != front:
+                    continue
+                self.heading(sec["heading"], 1, page_break=not first)
+                first = False
+                self.blocks(sec["blocks"], bool(sec.get("appendix")))
+            if front and m.get("toc"):
+                self.toc(m.get("toc_entries"), page_break=not first)
+                first = False
         buf = io.BytesIO()
         self.doc.save(buf)
         return _normalise_zip(buf.getvalue(), float(self.meta["generated_at"]))

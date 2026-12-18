@@ -6,7 +6,7 @@
   z-index: var(--z-tooltip);
   pointer-events: none;
   max-width: 340px;
-  padding: 10px 12px;
+  padding: calc(10px * var(--dz-s1)) calc(12px * var(--dz-s1));
   border-radius: var(--r-sm);
   background: var(--card);
   color: var(--ink);
@@ -22,7 +22,7 @@
 .xs-tip__row { display: flex; align-items: center; gap: 8px; min-width: 160px; }
 .xs-tip__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .xs-tip__label { color: var(--ink-2); }
-.xs-tip__value { margin-left: auto; padding-left: 12px; font-weight: 600; }
+.xs-tip__value { margin-left: auto; padding-left: calc(12px * var(--dz-s1)); font-weight: 600; }
 
 /* ---------------------------------------------------------------- BarList */
 .xs-barlist { display: flex; flex-direction: column; gap: 2px; }
@@ -32,8 +32,8 @@
   display: grid;
   grid-template-columns: minmax(80px, 34%) minmax(40px, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  min-height: 30px;
+  gap: calc(12px * var(--dz-s1));
+  min-height: calc(30px * var(--dz-h));
   padding: 2px 8px;
   border-radius: var(--r-xs);
   font-size: var(--fs-small);
@@ -69,7 +69,7 @@
 .xs-stackbar__seg { min-width: 6px; border-radius: var(--r-pill); }
 .xs-stackbar__seg.is-click { cursor: pointer; }
 .xs-stackbar__seg.is-click:hover { opacity: 0.85; }
-.xs-stackbar__legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: var(--fs-small); color: var(--ink-2); }
+.xs-stackbar__legend { display: flex; flex-wrap: wrap; gap: 6px calc(16px * var(--dz-s2)); margin-top: calc(12px * var(--dz-s1)); font-size: var(--fs-small); color: var(--ink-2); }
 .xs-stackbar__item { all: unset; display: inline-flex; align-items: center; gap: 6px; }
 .xs-stackbar__item b { color: var(--ink); font-weight: 600; }
 .xs-stackbar__item.is-click { cursor: pointer; }

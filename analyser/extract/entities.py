@@ -1,7 +1,11 @@
-"""Entity extraction: emails, phones, urls, domains, IPv4, IBAN, cards, BTC, ETH.
+"""Entity extraction: emails, phones, urls, domains, IPv4, IBAN, cards, BTC, ETH, Indian identifiers
+(pii_in.py: Aadhaar, PAN, GSTIN, IFSC, UPI, ...) and person / organisation / place names (names.py).
 
-Conservative by design: every candidate is validated (mod-97, Luhn, base58check,
-bech32 checksum, octet ranges, phone structure) to keep false positives low.
+Conservative by design: every candidate is validated (mod-97, Luhn, Verhoeff, base58check,
+bech32 checksum, octet ranges, phone structure, context) to keep false positives low.
+
+Indian mobile numbers are stored once, as +91XXXXXXXXXX, however they were written
+(9876543210, 98765 43210, 09876543210, 919876543210, +91-98765-43210).
 """
 from __future__ import annotations
 
@@ -10,6 +14,8 @@ import re
 from collections import Counter
 from typing import Iterable, Optional
 from urllib.parse import urlsplit
+
+from . import names, pii_in
 
 MAX_SCAN = 20_000_000
 
@@ -206,7 +212,9 @@ def norm_phone(raw: str) -> Optional[str]:
     contiguous = len(groups) == 1
     if contiguous:
         if len(digits) == 10 and digits[0] in "6789":           # Indian mobile
-            return digits
+            return "+91" + digits
+        if len(digits) == 11 and digits[0] == "0" and digits[1] in "69":         # IN mobile with trunk 0
+            return "+91" + digits[1:]                             # (07... / 08... stay: UK mobiles / freephone)
         if len(digits) == 11 and digits[0] == "0" and digits[1] in "123456789":  # UK / IN with trunk 0
             return digits
         if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
@@ -216,7 +224,7 @@ def norm_phone(raw: str) -> Optional[str]:
         if re.fullmatch(r"\(?\d{3}\)?[ .\-]?\d{3}[ .\-]\d{4}", s) and digits[0] in "23456789":
             return digits                                         # US/CA
         if re.fullmatch(r"\d{5}[ \-]\d{5}", s) and digits[0] in "6789":
-            return digits                                         # IN 98765 43210
+            return "+91" + digits                                 # IN 98765 43210
         if re.fullmatch(r"\d{3,4}[ \-]\d{3,4}[ \-]\d{3,4}", s) and digits[0] in "6789":
             return digits
         if re.fullmatch(r"0\d{2,4}[ \-]\d{6,8}", s):
@@ -270,9 +278,14 @@ def host_of(url: str) -> Optional[str]:
 
 def extract_entities(text: str, extra: Iterable[tuple[str, str, str]] = (), limit: int = 500,
                      want: Optional[set] = None) -> list[dict]:
-    """Return [{type, value, display, count}] (at most `limit` distinct entities)."""
+    """Return [{type, value, display, count}] (at most `limit` distinct entities).
+
+    Indian identifiers and names additionally carry `confidence` (0-1), `validation` (the rule / checksum that
+    accepted them) and, for personal or financial identifiers, `sensitive: True`. `value` is always the full
+    normalised identifier; `display` is masked for Aadhaar numbers and virtual IDs (XXXX XXXX 1234)."""
     counts: Counter = Counter()
     display: dict = {}
+    meta: dict = {}
 
     def add(t, v, d):
         if want is not None and t not in want:
@@ -286,8 +299,18 @@ def extract_entities(text: str, extra: Iterable[tuple[str, str, str]] = (), limi
     for t, v, d in extra:
         add(t, v, d)
     if not text:
-        return _out(counts, display)
+        return _out(counts, display, meta)
     text = text[:MAX_SCAN]
+
+    # Indian identifiers first: they are the scarce, high-value entities and must not be crowded out by `limit`.
+    pii_spans = []
+    for h in pii_in.detect(text):
+        add(h.type, h.value, h.display)
+        key = (h.type, h.value)
+        if key in counts and (key not in meta or meta[key][0] < h.confidence):
+            meta[key] = (h.confidence, h.validation)
+        if h.type in _NUMERIC_PII:
+            pii_spans.append((h.start, h.end))
 
     for m in EMAIL_RE.finditer(text):
         e = m.group(1).rstrip(".")
@@ -327,8 +350,11 @@ def extract_entities(text: str, extra: Iterable[tuple[str, str, str]] = (), limi
                     need -= 1
                 j += 1
             iban_spans.append((a, j))
-    # digits inside an IBAN must never become cards/phones: blank the IBAN spans out (same length)
+    # digits inside an IBAN / Aadhaar / account number / IMEI must never become cards/phones:
+    # blank those spans out (same length)
     num_text = text
+    if pii_spans:
+        iban_spans = _merge(iban_spans + pii_spans)
     if iban_spans:
         parts, last = [], 0
         for a, b in iban_spans:
@@ -355,14 +381,59 @@ def extract_entities(text: str, extra: Iterable[tuple[str, str, str]] = (), limi
             add("eth", v, m.group(1))
 
     cards = {v for (t, v) in counts if t == "card"}
+    trunk0 = []
     for m in PHONE_RE.finditer(num_text):
         raw = m.group(1)
         v = norm_phone(raw)
         if v and v.lstrip("+") not in cards:
-            add("phone", v, raw.strip())
+            if len(v) == 11 and v[0] == "0" and v[1] in "78" and raw.strip().isdigit():
+                trunk0.append((v, raw.strip()))             # 0 + ten digits: Indian or UK mobile? decide below
+            else:
+                add("phone", v, raw.strip())
+    if trunk0:
+        # 07.../08... + 9 digits is an Indian mobile with trunk 0 when the document is otherwise Indian
+        # (+91 numbers or Indian identifiers present, no +44 number); else it keeps its national form.
+        indian = (pii_spans or meta or any(t == "phone" and v.startswith("+91") for t, v in counts)) and \
+            not any(t == "phone" and v.startswith("+44") for t, v in counts)
+        for v, raw in trunk0:
+            add("phone", "+91" + v[1:] if indian else v, raw)
 
-    return _out(counts, display)
+    if want is None or want & _NAME_TYPES:
+        for t, v, d, conf, rule, n in names.extract_names(text):
+            if conf < pii_in.THRESHOLD:
+                continue
+            key = (t, v)
+            add(t, v, d)
+            if key in counts:
+                counts[key] += n - 1
+                if key not in meta or meta[key][0] < conf:
+                    meta[key] = (conf, rule)
+
+    return _out(counts, display, meta)
 
 
-def _out(counts, display) -> list[dict]:
-    return [{"type": t, "value": v, "display": display[(t, v)], "count": c} for (t, v), c in counts.items()]
+_NUMERIC_PII = {"aadhaar", "aadhaar_vid", "bank_account", "imei", "pincode", "driving_licence"}
+_NAME_TYPES = {"person", "org", "place"}
+
+
+def _merge(spans: list) -> list:
+    out: list = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _out(counts, display, meta=None) -> list[dict]:
+    res = []
+    for (t, v), c in counts.items():
+        d = {"type": t, "value": v, "display": display[(t, v)], "count": c}
+        m = meta.get((t, v)) if meta else None
+        if m:
+            d["confidence"], d["validation"] = m
+        if t in pii_in.SENSITIVE:
+            d["sensitive"] = True
+        res.append(d)
+    return res

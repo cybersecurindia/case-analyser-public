@@ -53,6 +53,10 @@ export interface CaseSummary {
   created_at: string | null;
   items: number;
   bytes: number;
+  /** Case flags (analyser/edition.py case_flags) — absent on older servers. */
+  read_only?: boolean;          // portable / read-only case: every write is refused by the API
+  portable_of?: string | null;  // name of the case this portable copy was exported from
+  self_contained?: boolean;     // false: some evidence was indexed without stored natives (source still needed)
 }
 
 export interface Evidence {

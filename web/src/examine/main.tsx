@@ -7,6 +7,7 @@ import '../ui'; // design system: fonts → tokens → component CSS (must load 
 import '../styles.css';
 import './examiner.css';
 import '../lib/zoom';
+import '../lib/density'; // applies the saved density (compact by default) before the first paint
 import '../lib/desktop';
 import '../lib/hooks'; // applies the saved theme before the first paint of React content
 import { ToastProvider as UiToastProvider } from '../ui';

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, CheckSquare, Filter, Files, LoaderCircle, Lock, User, ZoomIn } from 'lucide-react';
+import { Briefcase, CheckSquare, Filter, Files, LoaderCircle, Lock, TriangleAlert, User, ZoomIn } from 'lucide-react';
 import type { CaseDetail, Job } from '../api/types';
 import { fmtNum, pct, useTzMode } from '../lib/format';
 import { useZoom, zoomReset } from '../lib/zoom';
@@ -52,7 +52,9 @@ export function StatusBar({ caseInfo, jobs }: { caseInfo?: CaseDetail; jobs?: Jo
         </>
       ) : <span className="sb-item">No case open</span>}
       <span style={{ flex: 1 }} />
-      {caseInfo && <span className="sb-item sb-ro" title="Evidence is opened read-only. Tags, notes, keyword lists and exports are stored in the case; source evidence is never modified."><Lock size={11} /> Evidence read-only</span>}
+      {caseInfo && (caseInfo.read_only || caseInfo.portable_of) && <span className="sb-item sb-flag sb-flag--portable" title={caseInfo.portable_of ? `Portable copy of “${caseInfo.portable_of}” — examination only, nothing can be changed` : 'This case is read-only'}><Lock size={11} /> Read-only portable case</span>}
+      {caseInfo && caseInfo.self_contained === false && <span className="sb-item sb-flag sb-flag--warn" title="Some evidence was indexed without stored originals: the source media is still needed to open or export those files"><TriangleAlert size={11} /> Not self-contained</span>}
+      {caseInfo && !(caseInfo.read_only || caseInfo.portable_of) && <span className="sb-item sb-ro" title="Evidence is opened read-only. Tags, notes, keyword lists and exports are stored in the case; source evidence is never modified."><Lock size={11} /> Evidence read-only</span>}
       <button className="sb-item sb-btn" onClick={() => shell.dialog('options')} title="Examiner name (audit log) — click to change"><User size={12} /> {examiner || 'Set examiner…'}</button>
       <button className="sb-item sb-btn" onClick={() => shell.dialog('options')} title="Timestamp display">{tz === 'utc' ? 'UTC' : 'Local time'}</button>
       {zoom !== 1 && <button className="sb-item sb-btn" onClick={zoomReset} title="Zoom — click to reset"><ZoomIn size={12} /> {Math.round(zoom * 100)}%</button>}

@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Boxes, Briefcase, Ellipsis, FolderOpen, House, Moon, ScanSearch, Settings, Sun, UserRound } from 'lucide-react';
+import { Boxes, Briefcase, Ellipsis, FolderOpen, House, Lock, Moon, ScanSearch, Settings, Sun, TriangleAlert, UserRound } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
 import { fmtNum } from '../lib/format';
@@ -12,13 +12,13 @@ import { useReviewed, unreviewedCount } from '../lib/reviewed';
 import { analyseHref } from '../lib/searchState';
 import { MenuBar, useContextMenu, type MenuItem, type TopMenu } from '../components/Menu';
 import QueryHelp from '../components/QueryHelp';
-import { Avatar, IconButton, IconRail, SearchField, Tooltip, type RailItem } from '../ui';
+import { Avatar, Badge, IconButton, IconRail, SearchField, Tooltip, type RailItem } from '../ui';
 import { ALL_VIEWS, useHistoryNav, viewDef } from './menus';
 import { useShell } from './shell';
 
 /** Views on the rail, in rail order (DESIGN.md); the rest sit behind "More views". */
-export const RAIL_VIEWS = ['overview', 'analyse', 'tree', 'findings', 'conversations', 'entities', 'connections', 'communications', 'timeline', 'keywords', 'locations', 'hashsets', 'reports'];
-export const MORE_VIEWS = ['artifacts', 'tags', 'search-terms', 'automation', 'evidence', 'audit'];
+export const RAIL_VIEWS = ['overview', 'analyse', 'tree', 'pictures', 'review', 'findings', 'conversations', 'entities', 'connections', 'communications', 'timeline', 'keywords', 'locations', 'hashsets', 'reports'];
+export const MORE_VIEWS = ['artifacts', 'tags', 'search-terms', 'automation', 'portable', 'evidence', 'audit'];
 
 const railLabel = (to: string) => {
   const v = viewDef(to);
@@ -145,6 +145,26 @@ function TopSearch({ cid }: { cid: string }) {
   );
 }
 
+/** Case flags from the case summary: read-only portable copy, not self-contained (source evidence still needed). */
+export function CaseFlags({ cs }: { cs: CaseDetail }) {
+  const portable = !!(cs.read_only || cs.portable_of);
+  if (!portable && cs.self_contained !== false) return null;
+  return (
+    <span className="ex-flags">
+      {portable && (
+        <Tooltip content={cs.portable_of ? `Portable copy of “${cs.portable_of}”. Examination only — tags, notes and findings cannot be changed.` : 'This case is read-only: tags, notes and findings cannot be changed.'} placement="bottom">
+          <span className="ex-flag" tabIndex={0}><Badge tone="info" variant="soft" size="sm" shape="pill" icon={<Lock />}>Read-only portable case</Badge></span>
+        </Tooltip>
+      )}
+      {cs.self_contained === false && (
+        <Tooltip content="Not self-contained: some evidence was indexed without stored originals, so the source media is still needed to open or export those files." placement="bottom">
+          <span className="ex-flag" tabIndex={0}><Badge tone="warn" variant="soft" size="sm" shape="pill" icon={<TriangleAlert />}>Source required</Badge></span>
+        </Tooltip>
+      )}
+    </span>
+  );
+}
+
 /** Top bar inside the case frame. */
 export function CaseTopBar({ cs, cid, menus, view }: { cs?: CaseDetail; cid: string; menus: TopMenu[]; view: string }) {
   const shell = useShell();
@@ -164,6 +184,7 @@ export function CaseTopBar({ cs, cid, menus, view }: { cs?: CaseDetail; cid: str
         {label && view !== 'overview' && <><span className="ex-case__sep" aria-hidden="true">/</span><span className="ex-case__view">{label}</span></>}
       </button>
       {cs && <span className="ex-case__count ui-tnum" title="Indexed items in the case">{fmtNum(cs.items)} items</span>}
+      {cs && <CaseFlags cs={cs} />}
       <span className="ex-topbar__spacer" />
       {view !== 'analyse' && <TopSearch cid={cid} />}
       <div className="ex-topbar__tools">
