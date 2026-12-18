@@ -1,0 +1,22 @@
+BEGIN:VCARD
+VERSION:2.1
+N:Singh;Vikram
+FN:Vikram Singh
+TEL;CELL:+91 98765 43210
+EMAIL;INTERNET:vikram@example.net
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Rao;Asha;;;
+FN:Asha Rao
+ORG:Baltic Rotor Ltd
+TEL;TYPE=WORK,VOICE:+44 20 7946 0958
+EMAIL;TYPE=INTERNET:asha.rao@example.org
+ADR;TYPE=WORK:;;1 Dock Road;London;;E16 2QU;UK
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+FN:राहुल शर्मा
+TEL;VALUE=uri;TYPE=cell:tel:+91-22-5555-0100
+EMAIL:rahul@example.in
+END:VCARD

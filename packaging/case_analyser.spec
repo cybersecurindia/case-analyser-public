@@ -62,13 +62,16 @@ hiddenimports = [
     "uvicorn.lifespan.off", "python_multipart", "multipart",
     # optional format support
     "pypff", "rarfile", "xlrd", "ahocorasick", "zstandard", "backports.zstd",
+    # document formats (analyser/extract/formats): Access, dBASE, charset detection
+    "access_parser", "construct", "tabulate", "dbfread", "charset_normalizer",
 ]
 hiddenimports += collect_submodules("analyser")
 hiddenimports += collect_submodules("demo")
 
 # packages with data files / lazily imported submodules
-for pkg in ("pypdfium2", "pypdfium2_raw", "extract_msg", "RTFDE", "fpdf", "py7zr", "compressed_rtf", "msoffcrypto",
-            "olefile", "tzlocal", "ebcdic", "reportlab", "docx", "uharfbuzz", "mammoth", "cobble"):
+for pkg in ("pypdfium2", "pypdfium2_raw", "fpdf", "py7zr", "msoffcrypto",
+            "olefile", "pyesedb", "pypff", "cryptography", "reportlab", "docx", "uharfbuzz", "mammoth", "cobble",
+            "access_parser", "charset_normalizer", "dbfread"):
     try:
         d, b, h = collect_all(pkg)
     except Exception as e:  # noqa: BLE001 - optional package missing in this environment
@@ -77,7 +80,7 @@ for pkg in ("pypdfium2", "pypdfium2_raw", "extract_msg", "RTFDE", "fpdf", "py7zr
     datas += d
     binaries += b
     hiddenimports += h
-for dist in ("fastapi", "starlette", "pydantic", "uvicorn", "extract-msg", "pywebview", "pypdfium2", "py7zr"):
+for dist in ("fastapi", "starlette", "pydantic", "uvicorn", "pywebview", "pypdfium2", "py7zr"):
     try:
         datas += copy_metadata(dist)
     except Exception:  # noqa: BLE001

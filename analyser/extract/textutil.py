@@ -53,7 +53,29 @@ def detect_encoding(b: bytes) -> str:
         dec.decode(sample, final=len(sample) == len(b))
         return "utf-8"
     except UnicodeDecodeError:
-        return "cp1252"
+        pass
+    return _guess_legacy(sample[:65536])
+
+
+def _guess_legacy(sample: bytes) -> str:
+    """Non-UTF-8 text: charset-normalizer (MIT) picks among Windows/ISO/DOS/CJK code pages; fallback cp1252."""
+    try:
+        from charset_normalizer import from_bytes
+        best = from_bytes(sample, cp_isolation=None, preemptive_behaviour=True).best()
+        if best is not None and best.encoding:
+            enc = best.encoding
+            if enc in ("ascii",):
+                return "cp1252"
+            if enc in ("cp1250", "cp1257", "cp1254", "iso8859_2", "iso8859_15", "latin_1", "iso8859_9", "cp850",
+                       "mac_roman", "mac_latin2", "iso8859_13", "iso8859_4") and (best.language or "Unknown") in (
+                    "English", "Unknown", "French", "German", "Spanish", "Italian", "Portuguese", "Dutch", "Danish",
+                    "Swedish", "Norwegian", "Finnish", "Indonesian", "Malay"):
+                return "cp1252"
+            codecs.lookup(enc)
+            return enc
+    except Exception:  # noqa: BLE001
+        pass
+    return "cp1252"
 
 
 def decode_bytes(b: bytes, final: bool = True, encoding: Optional[str] = None) -> tuple[str, str]:

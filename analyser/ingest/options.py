@@ -29,9 +29,9 @@ DEFAULTS = {
 # Container kinds (TypeInfo.container) that are "plain" containers: they never start a family.
 ARCHIVE_KINDS = {"zip", "7z", "rar", "tar", "gzip", "bzip2", "xz", "zstd", "cab", "iso", "arj", "lzh", "wim",
                  "dmg", "xar", "cpio", "ar", "rpm", "z", "split"}
-STORE_KINDS = {"mbox", "pst", "olm"}
+STORE_KINDS = {"mbox", "pst", "olm", "dbx", "oe4", "nsf", "edb", "groupwise", "foxmail"}  # + mail agent stores
 # Containers whose children are attachments/embedded objects of a document.
-DOC_CONTAINER_KINDS = {"eml", "msg", "office"}
+DOC_CONTAINER_KINDS = {"eml", "msg", "office", "tnef", "p7m"}
 
 INLINE_MAX = 32 * 1024 * 1024         # child bytes returned inline up to this size
 INLINE_TOTAL_MAX = 64 * 1024 * 1024   # per result; beyond -> spill to temp files

@@ -1,0 +1,4 @@
+case: shipment
+suspects:
+  - name: Vikram Singh
+    phone: '+91 98765 43210'

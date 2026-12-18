@@ -115,8 +115,19 @@ TYPES: dict[str, tuple[str, str, Optional[str], tuple[str, ...]]] = {
     "swf": ("application/x-shockwave-flash", "Executable", None, ()),
 }
 
+# Document-format families (analyser/extract/formats): extra kinds and aliases
+from . import formats as _formats  # noqa: E402
+
+for _k, _v in _formats.KIND_TYPES.items():
+    TYPES.setdefault(_k, _v)
+for _k, _al in _formats.ODF_EXTRA.items():
+    _m, _c, _ct, _a = TYPES[_k]
+    TYPES[_k] = (_m, _c, _ct, tuple(_a) + tuple(_al))
+
 # Text-family kinds: any "text-like" extension is acceptable for these.
-TEXT_KINDS = {"txt", "log", "csv", "json", "xml", "html", "vcf", "ics", "rtf", "eml", "mbox", "mht", "svg"}
+TEXT_KINDS = {"txt", "log", "csv", "json", "xml", "html", "vcf", "ics", "rtf", "eml", "mbox", "mht", "svg", "md",
+              "adoc", "rst", "tex", "ipynb", "fodt", "fods", "fodp", "fodg", "wordml", "spreadsheetml", "uof",
+              "fb2", "mif"}
 
 TEXT_EXTS = {
     "txt", "text", "log", "csv", "tsv", "md", "markdown", "rst", "ini", "cfg", "conf", "config", "properties",
@@ -139,9 +150,14 @@ for _k, (_m, _c, _ct, _al) in TYPES.items():
             EXT_KIND.setdefault(_a, _k)
 EXT_KIND.update({"eml": "eml", "emlx": "eml", "mbox": "mbox", "mbx": "mbox", "log": "log", "sqlite": "sqlite",
                  "sqlite3": "sqlite", "db3": "sqlite", "so": "elf", "dylib": "macho", "plist": "xml"})
+EXT_KIND.update(_formats.EXT_ALIASES)
+for _k, _al in _formats.ODF_EXTRA.items():
+    for _a in _al:
+        EXT_KIND[_a] = _k
 
-ZIP_FAMILY = {"docx", "xlsx", "pptx", "odt", "ods", "odp", "odg", "epub", "jar", "apk", "ipa", "zip"}
-OLE_FAMILY = {"doc", "xls", "ppt", "msg", "ole", "ooxml-enc"}
+ZIP_FAMILY = {"docx", "xlsx", "pptx", "odt", "ods", "odp", "odg", "epub", "jar", "apk", "ipa", "zip", "xlsb", "xps",
+              "vsdx", "hwpx", "idml", "odb", "pages", "numbers", "key"}
+OLE_FAMILY = {"doc", "xls", "ppt", "msg", "ole", "ooxml-enc", "pub", "vsd", "hwp", "mpp", "wps"}
 
 
 def _ext_of(name: str) -> str:
@@ -155,7 +171,8 @@ def _mk(kind: str, ext: str, **kw) -> TypeInfo:
     mime, cat, cont, _al = TYPES[kind]
     canon = kind
     if kind == "ooxml-enc":
-        canon = ext if ext in ("docx", "xlsx", "pptx", "docm", "xlsm", "pptm") else "docx"
+        canon = ext if ext in ("docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "xlsb", "doc", "xls", "ppt", "pps",
+                               "dotx", "xltx", "potx", "dot", "xlt", "pot") else "docx"
     ti = TypeInfo(mime=mime, category=cat, ext=canon, container=cont)
     for k, v in kw.items():
         setattr(ti, k, v)
@@ -212,8 +229,18 @@ def _ftyp(head: bytes) -> Optional[str]:
     return "mp4"
 
 
+def _bom_text(h: bytes) -> bool:
+    enc = "utf-16-le" if h[:2] == b"\xff\xfe" else "utf-16-be"
+    t = h[2:4096 + 2]
+    t = t[: len(t) & ~1].decode(enc, "replace")
+    return bool(t) and sum(1 for ch in t if ch.isprintable() or ch in "\r\n\t") >= 0.9 * len(t)
+
+
 def _binary_kind(head: bytes) -> Optional[str]:
     h = head
+    if h[:3] == b"\xef\xbb\xbf" or (h[:2] in (b"\xff\xfe", b"\xfe\xff") and h[:4] not in (b"\xff\xfe\x00\x00",)
+                                     and _bom_text(h)) or h[:4] in (b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"):
+        return None   # Unicode text with a byte-order mark (FF FE looks like an MPEG/AAC frame sync)
     if h.startswith(b"%PDF-") or (b"%PDF-" in h[:1024]):
         return "pdf"
     if h.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
@@ -433,7 +460,12 @@ def _sniff_zip(head: bytes, ext: str, opener) -> TypeInfo:
         except Exception:
             pass
     kind = _zip_kind(names, head, ext)
-    if not full and kind == "zip" and ext in ("odt", "ods", "odp", "epub", "jar", "apk"):
+    if kind in ("zip", "xlsx", "docx", "pptx", "odt", "ods", "odp", "odg", "epub"):
+        fk = _formats.zip_kind(names, head, ext, opener)
+        if fk:
+            kind = fk
+    if not full and kind == "zip" and ext in ("odt", "ods", "odp", "epub", "jar", "apk", "xps", "vsdx", "idml",
+                                               "pages", "numbers", "key", "hwpx", "xlsb", "odb"):
         kind = ext if ext in TYPES else kind
     ti = _mk(kind, ext, encrypted=enc)
     if kind in ("docx", "xlsx", "pptx") and any("/embeddings/" in n for n in names):
@@ -503,7 +535,12 @@ def _ole_kind(ole, top: set, ext: str) -> TypeInfo:
                 enc = bool(struct.unpack("<H", fib[0x0A:0x0C])[0] & 0x0100)
             except Exception:
                 pass
-            return _mk("ooxml-enc", ext, encrypted=True) if enc else _mk("doc", ext)
+            if enc:
+                return _mk("ooxml-enc", ext, encrypted=True)
+            ti = _mk("doc", ext)
+            if "ObjectPool" in top:
+                ti.container = "office"
+            return ti
         if "Workbook" in top or "Book" in top:
             enc = False
             try:
@@ -518,9 +555,25 @@ def _ole_kind(ole, top: set, ext: str) -> TypeInfo:
                     n += 1
             except Exception:
                 pass
-            return _mk("ooxml-enc", ext, encrypted=True) if enc else _mk("xls", ext)
+            if enc:
+                return _mk("ooxml-enc", ext, encrypted=True)
+            ti = _mk("xls", ext)
+            if any(t.startswith("MBD") for t in top):
+                ti.container = "office"
+            return ti
         if "PowerPoint Document" in top:
-            return _mk("ppt", ext)
+            if "EncryptedSummary" in top:
+                return _mk("ooxml-enc", ext, encrypted=True)
+            ti = _mk("ppt", ext)
+            ti.container = "office"
+            return ti
+        try:
+            paths = ["/".join(p) for p in ole.listdir(streams=True, storages=True)]
+        except Exception:  # noqa: BLE001
+            paths = list(top)
+        fk = _formats.ole_kind(top, paths, ext)
+        if fk:
+            return _mk(fk, ext, encrypted=(fk == "ooxml-enc"))
         k = EXT_KIND.get(ext)
         return _mk(k if k in ("doc", "xls", "ppt", "msg") else "ole", ext)
 
@@ -697,6 +750,19 @@ def _text_kind(text: str, ext: str, name: str) -> str:
     return "txt"
 
 
+def _rtf_has_objects(opener) -> bool:
+    try:
+        with opener() as f:
+            while True:
+                b = f.read(4 * 1024 * 1024)
+                if not b:
+                    return False
+                if b"\\objdata" in b or b"\\objemb" in b:
+                    return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 TELEGRAM_KEYS = (b'"personal_information"', b'"frequent_contacts"', b'"left_chats"')
 
 
@@ -724,8 +790,21 @@ def _sqlite_category(head: bytes) -> str:
 
 # ----------------------------------------------------------------- main
 
+try:  # mail-format detection (owned by the mail agent); consulted first, keeps priority
+    from .sniff_mail import sniff_mail as _sniff_mail
+except Exception:  # noqa: BLE001
+    _sniff_mail = None
+
+
 def sniff(head: bytes, name: str, opener: Optional[Callable[[], BinaryIO]] = None) -> TypeInfo:
     ext = _ext_of(name or "")
+    if _sniff_mail is not None and head:
+        try:
+            ti = _sniff_mail(head or b"", name or "", opener)
+            if ti is not None:
+                return ti
+        except Exception:  # noqa: BLE001
+            pass
     try:
         return _sniff(head or b"", ext, name or "", opener)
     except Exception:
@@ -753,6 +832,16 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
         kind = "dmg"
     if kind is None and ext == "zip" and _zip_eocd_only(opener):
         return _mk("split", ext)  # last segment of a spanned zip (name.z01, name.z02, ..., name.zip)
+    if kind is None or kind in ("mp3", "aac"):
+        fk = _formats.magic_kind(head, ext)
+        if fk:
+            ti = _mk(fk, ext)
+            ti.ext_mismatch = _mismatch(fk, ext)
+            return ti
+    if kind == "plist" and (ext == "webarchive" or b"WebMainResource" in head[:65536]):
+        ti = _mk("webarchive", ext)
+        ti.ext_mismatch = _mismatch("webarchive", ext)
+        return ti
     if kind:
         if kind == "zip":
             ti = _sniff_zip(head, ext, opener)
@@ -784,6 +873,17 @@ def _sniff(head: bytes, ext: str, name: str, opener) -> TypeInfo:
 
     text, _enc = decode_bytes(head[:65536], final=False)
     kind = _text_kind(text, ext, name)
+    fk = _formats.text_kind(head if not head[:2] in (b"\xff\xfe", b"\xfe\xff") else text.encode("utf-8"), ext, kind)
+    if fk:
+        ti = _mk(fk, ext)
+        ti.ext_mismatch = _mismatch(fk, ext)
+        return ti
+    if kind == "rtf":
+        ti = _mk("rtf", ext)
+        ti.ext_mismatch = _mismatch("rtf", ext)
+        if opener is not None and _rtf_has_objects(opener):
+            ti.container = "office"
+        return ti
     if kind == "whatsapp":
         ti = _mk("txt", ext)
         ti.category = "Chat"

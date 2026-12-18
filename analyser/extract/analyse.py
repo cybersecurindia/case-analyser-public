@@ -141,16 +141,73 @@ def _apply(a: Analysis, r: dict) -> None:
         a.thumb = r["thumb"]
 
 
+FORMAT_KINDS = {"doc", "xls", "ppt", "odt", "ods", "odp", "odg", "fodt", "fods", "fodp", "fodg", "rtf", "epub", "pub",
+                "vsd", "mpp", "wps", "hwp", "ole", "wpd", "one", "djvu", "dbf", "mdb", "xps", "vsdx", "mobi", "fb2",
+                "hwpx", "hwp3", "wordml", "spreadsheetml", "uof", "mif", "idml", "ipynb", "webarchive", "odb", "wk1",
+                "wb", "xl4", "wri", "pages", "numbers", "key", "md", "adoc", "rst", "tex", "xlsb", "chm", "fm"}
+OFFICE_ENC_KINDS = {"docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "xlsb", "doc", "xls", "ppt", "pps", "dotx", "xltx",
+                    "potx", "dot", "xlt", "pot"}
+
+
+def _apply_result(a: Analysis, r: dict) -> None:
+    _apply(a, r)
+    if r.get("status") and r["status"] != "ok":
+        a.status, a.status_detail = r["status"], r.get("status_detail")
+
+
+def _decrypt_office(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis,
+                    extra_ents: list) -> None:
+    """Encrypted Office documents: identify the scheme, try the case password list (+ Excel's default key)."""
+    import io as _io
+    from .formats import crypto
+    from .sniff import sniff
+    data, _t = _read(opener, opts.max_read_bytes)
+    dec, idx, label = crypto.decrypt(data, list(opts.passwords or []))
+    a.meta["encryption"] = label
+    if dec is None:
+        a.status = "encrypted"
+        a.status_detail = f"{label}: " + ("none of the supplied passwords worked" if opts.passwords
+                                          else "password required")
+        a.meta["support_level"] = "detected"
+        a.meta["support_note"] = (f"Password-protected Office document ({label}); content is not readable without "
+                                  "the password. Add it to the case password list and re-process.")
+        return
+
+    def op2():
+        return _io.BytesIO(dec)
+    ti2 = sniff(dec[:65536], name, op2)
+    if ti2.category == "Encrypted":
+        a.status, a.status_detail = "encrypted", f"{label}: nested encryption"
+        return
+    _run(op2, name, len(dec), ti2, opts, a, extra_ents)
+    a.meta["decrypted"] = True
+    if idx is not None and idx >= 0:
+        a.meta["password_index"] = idx
+    if idx == -1:
+        a.meta["decrypted_with"] = "Excel default key (VelvetSweatshop)"
+    a.meta["decrypted_type"] = ti2.ext
+
+
 def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis, extra_ents: list):
     from . import docs, mail, media, pim
     k = ti.ext or ""
     cat = ti.category
 
-    if cat == "Encrypted" or k == "ooxml-enc":
-        a.status, a.status_detail = "encrypted", "password-protected Office document"
+    if k == "ooxml-enc" or (cat == "Encrypted" and (k in OFFICE_ENC_KINDS or
+                                                    ti.mime == "application/x-encrypted-office")):
+        _decrypt_office(opener, name, size, ti, opts, a, extra_ents)
+        return
+    if cat == "Encrypted" and k not in mail.MAIL_KINDS:
+        a.status, a.status_detail = "encrypted", "encrypted content"
         return
     if k in CONTAINER_KINDS or cat in ("Folder",):
         return  # expanded by ingest
+    if k in FORMAT_KINDS:
+        from . import formats
+        r = formats.extract(k, opener, name, size, ti, opts)
+        if r is not None:
+            _apply_result(a, r)
+            return
 
     if k == "pdf":
         with opener() as f:
@@ -160,28 +217,33 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
                 a.status, a.status_detail = "encrypted", str(e)
         return
     if k in ("docx", "pptx", "xlsx"):
+        import io as _io
+        from .formats import ooxml
         fn = {"docx": docs.extract_docx, "pptx": docs.extract_pptx, "xlsx": docs.extract_xlsx}[k]
-        with opener() as f:
-            try:
-                _apply(a, fn(f, opts))
-            except zipfile.BadZipFile as e:
-                a.status, a.status_detail = "corrupt", f"zip: {e}"
+        data, _t = _read(opener, opts.max_read_bytes)
+        try:
+            strict = ooxml.is_strict(data)
+            if strict:
+                data = ooxml.strict_to_transitional(data)
+            _apply(a, fn(_io.BytesIO(data), opts))
+            if strict:
+                a.meta["ooxml_strict"] = True
+            vt, vm = ooxml.vba_from_package(data)
+            if vm:
+                a.meta.update(vm)
+                if vt:
+                    a.text = (a.text or "") + "\n\n" + vt
+            a.meta.setdefault("support_level", "full")
+        except zipfile.BadZipFile as e:
+            a.status, a.status_detail = "corrupt", f"zip: {e}"
         return
-    if k in ("odt", "ods", "odp", "odg"):
-        with opener() as f:
-            _apply(a, docs.extract_odf(f, opts))
-        return
-    if k == "epub":
-        with opener() as f:
-            _apply(a, docs.extract_epub(f, opts))
-        return
-    if k in ("doc", "xls", "ppt"):
-        with opener() as f:
-            _apply(a, docs.extract_ole_doc(f, k, opts))
-        return
-    if k in ("msg", "eml", "mht"):
+    if k in mail.MAIL_KINDS:  # eml msg mht tnef p7m pgp toc — mail agent (analyser/extract/mail.py)
         data, trunc = _read(opener, opts.max_read_bytes)
-        r = mail.parse_msg_bytes(data) if k == "msg" else mail.parse_eml_bytes(data, want_email=(k == "eml"))
+        r = mail.analyse_mail(k, data, name)
+        if trunc:
+            a.meta["text_truncated"] = True
+        if r.get("status"):
+            a.status, a.status_detail = r["status"]
         _apply(a, r)
         a.email = r.get("email")
         a.comms.extend(r.get("comms") or [])
@@ -234,7 +296,14 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
         data, _ = _read(opener, min(opts.max_read_bytes, STRINGS_MAX_READ))
         if k == "exe":
             a.meta.update(media.extract_pe(data[:65536]))
-        a.text = strings(data, limit=opts.max_text_chars)
+            a.text = strings(data, limit=opts.max_text_chars)
+        else:
+            from .formats.common import robust_strings
+            a.text = robust_strings(data, limit=opts.max_text_chars)
+            a.meta["extraction"] = "strings"
+            a.meta["support_level"] = "detected"
+            a.meta["support_note"] = ("Unrecognised binary format: readable ASCII/UTF-16 strings indexed so the "
+                                      "content stays searchable.")
         return
 
     # ---- text family
@@ -246,6 +315,12 @@ def _run(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: An
         return
     if k == "xml":
         _apply(a, docs.extract_xml(data, opts))
+        if len((a.text or "").strip()) < 40:
+            from .formats.xmldocs import xml_all_text
+            t = xml_all_text(data)
+            if len(t) > len(a.text or ""):
+                a.text = t
+                a.meta["attribute_text"] = True
         return
     if k == "json":
         r = docs.extract_json(data, opts)
@@ -351,17 +426,34 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
     extra_ents: list = []
     try:
         _run(opener, name, size or 0, ti, opts, a, extra_ents)
+        if a.status in ("corrupt", "error") and not (a.text or "").strip() and ti.category in DOC_CATEGORIES:
+            _strings_fallback(opener, opts, a)
     except MemoryError:
         a.status, a.status_detail = "error", "out of memory"
     except Exception as e:  # noqa: BLE001 - analyse must never raise
         a.status = "corrupt" if _looks_corrupt(e) else "error"
         a.status_detail = f"{type(e).__name__}: {str(e)[:300]}"
+        if not (a.text or "").strip() and ti.category in DOC_CATEGORIES:
+            _strings_fallback(opener, opts, a)
     try:
         _post(a, ti, opts, extra_ents)
     except Exception as e:  # noqa: BLE001
         if not a.status:
             a.status, a.status_detail = "error", f"post: {type(e).__name__}: {str(e)[:200]}"
     return a
+
+
+def _strings_fallback(opener, opts: AnalyseOptions, a: Analysis) -> None:
+    """A damaged document never ends up unsearchable: keep the error status, add its readable strings."""
+    try:
+        from .formats.common import robust_strings
+        data, _ = _read(opener, min(opts.max_read_bytes, STRINGS_MAX_READ))
+        a.text = robust_strings(data, limit=opts.max_text_chars)
+        a.meta["extraction"] = "strings"
+        a.meta["support_level"] = "partial" if a.text else "detected"
+        a.meta["support_note"] = "Damaged or unsupported structure: readable strings indexed."
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _looks_corrupt(e: Exception) -> bool:
@@ -372,8 +464,29 @@ def _looks_corrupt(e: Exception) -> bool:
         "corrupt" in str(e).lower() or "truncated" in str(e).lower()
 
 
+DOC_CATEGORIES = {"Word Processing", "Spreadsheet", "Presentation", "PDF", "Text", "Web Page", "Email", "Database",
+                  "Data File", "Log", "Contacts", "Calendar", "Chat"}
+
+
+def _support(a: Analysis, ti: TypeInfo) -> None:
+    m = a.meta
+    if "support_level" in m or ti.category not in DOC_CATEGORIES:
+        return
+    if a.status == "encrypted":
+        m["support_level"] = "detected"
+        m.setdefault("support_note", "Encrypted: identified, content not readable without the key/password.")
+    elif a.status in ("corrupt", "error"):
+        m["support_level"] = "detected"
+        m.setdefault("support_note", f"Could not be parsed ({a.status}); see status detail.")
+    elif m.get("extraction") == "strings":
+        m["support_level"] = "partial"
+    else:
+        m["support_level"] = "full"
+
+
 def _post(a: Analysis, ti: TypeInfo, opts: AnalyseOptions, extra_ents: list) -> None:
     from .entities import extract_entities, host_of
+    _support(a, ti)
     from .lang import detect_lang
     from .simhash import simhash
     if a.text and len(a.text) > opts.max_text_chars:

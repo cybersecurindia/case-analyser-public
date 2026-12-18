@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import atexit
 import io
+import re
 import threading
 import zipfile
 from collections import OrderedDict
@@ -150,7 +151,68 @@ def _has_native(case, row) -> bool:
     return bool(row["stored"] and sha and case.cas.has(sha))
 
 
+_DECRYPTED = _LRU(8, 256 * 1024 * 1024)
+
+
+def _case_passwords(case, row) -> list:
+    import json
+    try:
+        ev = case.db.execute("SELECT options FROM evidence WHERE id=?", (row["evidence_id"],)).fetchone()
+        return [str(p) for p in (json.loads(ev[0] or "{}").get("passwords") or []) if p]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _decrypt_view(case, row):
+    """Items decrypted at ingest with a case password: decrypt the stored native again (in memory only) so the
+    viewer can render it. Returns a row-like dict pointing at the decrypted bytes, or None."""
+    m = _meta(row)
+    is_pdf = (row["mime"] or "") == "application/pdf"
+    if not m.get("decrypted") and not (is_pdf and m.get("encrypted")):
+        return None
+    key = (case.path, row["sha256"], "dec")
+    data = _DECRYPTED.get(key)
+    if data is None:
+        raw = case.cas.read(row["sha256"], 0, None)
+        if is_pdf:
+            data = _decrypt_pdf(raw, _case_passwords(case, row))
+        else:
+            from analyser.extract.formats.crypto import decrypt
+            data = decrypt(raw, _case_passwords(case, row))[0]
+        if not data:
+            return None
+        _DECRYPTED.put(key, data, len(data))
+    from analyser.extract import sniff
+    ti = sniff(data[:65536], row["name"] or "", lambda: io.BytesIO(data))
+    r = dict(row)
+    r.update(ext=ti.ext if not is_pdf else "pdf", mime=ti.mime, _dec_key=key)
+    return r
+
+
+def _decrypt_pdf(raw: bytes, passwords: list):
+    from pypdf import PdfReader, PdfWriter
+    try:
+        rd = PdfReader(io.BytesIO(raw), strict=False)
+        if not rd.is_encrypted:
+            return None
+        for pw in [""] + passwords:
+            try:
+                if rd.decrypt(pw):
+                    w = PdfWriter(clone_from=rd)
+                    b = io.BytesIO()
+                    w.write(b)
+                    return b.getvalue()
+            except Exception:  # noqa: BLE001
+                continue
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def _native(case, row, limit: int | None = None) -> bytes:
+    if isinstance(row, dict) and row.get("_dec_key"):
+        d = _DECRYPTED.get(row["_dec_key"]) or b""
+        return d[:limit] if limit else d
     sha = row["sha256"]
     size = case.cas.size(sha)
     if limit is None and size > MAX_RENDER:
@@ -199,10 +261,15 @@ def classify(row, head: bytes = b"") -> str:
     if row["is_dir"] or cat == "Folder":
         return "listing"
     if ext in ("eml", "msg") or mime in ("message/rfc822", "application/vnd.ms-outlook") or (
-            cat == "Email" and ext not in ("mbox", "pst", "ost")):
+            cat == "Email" and ext not in ("mbox", "pst", "ost")) or ext in ("tnef", "p7m", "p7s") or \
+            mime in ("application/vnd.ms-tnef", "application/pkcs7-mime", "application/pkcs7-signature"):
         return "email"
     if mime == "application/vnd.sqlite3" or head.startswith(b"SQLite format 3\x00"):
         return "sqlite"
+    from analyser.features.viewer_render.formats import SHEET_FMTS, fmt_of
+    f = fmt_of(ext, mime, name_ext)
+    if f:
+        return "fsheet" if f in SHEET_FMTS else "fdoc"
     if ext in SHEET_EXT or (mime == "text/csv" and ext not in TEXT_EXT):
         return "sheet"
     if ext in DOCX_EXT or "wordprocessingml" in mime:
@@ -239,12 +306,26 @@ def _base(row, kind: str) -> dict:
 # ================================================================ renderers
 def _render(case, row, params: dict) -> dict:
     from analyser.features.viewer_render import doc, mail, pdf, sheet, slides, textview
-    head = case.cas.read(row["sha256"], 0, 64) if _has_native(case, row) else b""
+    if _has_native(case, row):
+        try:
+            dec = _decrypt_view(case, row)
+        except Exception:  # noqa: BLE001
+            dec = None
+        if dec is not None:
+            p = _render(case, dec, params) if not isinstance(row, dict) else None
+            if p is not None:
+                p.setdefault("notices", [])
+                if isinstance(p.get("notices"), list):
+                    p["notices"].insert(0, "Decrypted in memory with a password from the case password list; the "
+                                           "stored native remains the encrypted original.")
+                return p
+    head = (_native(case, row, 64) if isinstance(row, dict) and row.get("_dec_key") else
+            case.cas.read(row["sha256"], 0, 64) if _has_native(case, row) else b"")
     kind = classify(row, head)
     key_base = (case.path, row["sha256"])
     if kind == "listing":
         return _listing(case, row, params)
-    if row["status"] == "encrypted" and kind not in ("image", "media"):
+    if row["status"] == "encrypted" and kind not in ("image", "media", "email"):
         return {**_base(row, "unavailable"), "reason": "encrypted",
                 "message": row["status_detail"] or "This item is encrypted and cannot be rendered."}
     if not _has_native(case, row):
@@ -258,6 +339,14 @@ def _render(case, row, params: dict) -> dict:
             book = _cached_obj(key_base + ("book",), lambda: sheet.open_book(_zip_guard(_native(case, row)), row["ext"]))
             off, lim = params["offset"], params["limit"] or 200
             return {**_base(row, "sheet"), **sheet.render(book, params["sheet"], off, min(lim, 2000))}
+        if kind == "fsheet":
+            from analyser.features.viewer_render import formats as vf
+            f = vf.fmt_of(row["ext"], row["mime"])
+            book = _cached_obj(key_base + ("book",), lambda: vf.open_sheet_book(f, _zip_guard(_native(case, row))))
+            off, lim = params["offset"], params["limit"] or 200
+            return {**_base(row, "sheet"), **sheet.render(book, params["sheet"], off, min(lim, 2000))}
+        if kind == "fdoc":
+            return _render_format(case, row)
         if kind == "docx":
             return {**_base(row, "document"), **doc.render_docx(_zip_guard(_native(case, row)))}
         if kind == "odt":
@@ -337,6 +426,30 @@ def _render(case, row, params: dict) -> dict:
         return {**_base(row, "document"), **p, "fallback": True}
     return {**_base(row, "none"), "message": "No rendered view for this file type. Use the Hex tab to inspect the "
                                              "raw bytes, or Open native."}
+
+
+def _render_format(case, row) -> dict:
+    """Families of analyser/extract/formats; on failure the extracted-text approximation (never an error page)."""
+    from analyser.features.viewer_render import doc
+    from analyser.features.viewer_render import formats as vf
+    f = vf.fmt_of(row["ext"], row["mime"])
+    try:
+        pk, p = vf.render_document(f, _zip_guard(_native(case, row)), _meta(row), _case_passwords(case, row))
+        if pk == "document" and len(re.sub(r"<[^>]+>|&nbsp;|\s", "", p.get("html") or "")) < 1:
+            txt = _extracted(case, row["id"])
+            if txt.strip():
+                raise ValueError("empty conversion")
+        return {**_base(row, pk), **p}
+    except _TooLarge:
+        raise
+    except Exception as e:  # noqa: BLE001
+        ext = (row["ext"] or (row["name"] or "").rsplit(".", 1)[-1]).lower()
+        label = LEGACY_DOC_EXT.get(ext) or vf.LABELS.get((f or "").split(":")[-1]) or "Document"
+        p = doc.render_text_approx(_extracted(case, row["id"]), ext, label, _meta(row))
+        if ext in ("ppt", "pps", "pot", "odp", "key"):
+            p["presentation"] = True
+        p["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+        return {**_base(row, "document"), **p}
 
 
 def _sqlite(case, row):
@@ -440,7 +553,11 @@ def render(c: str, iid: int, request: Request, part: str = "", page: int = 1, sh
                 if not _has_native(case, row):
                     raise HTTPException(404, "Native content is not in the case store")
                 try:
-                    data = _native(case, row)
+                    try:
+                        dec = _decrypt_view(case, row)
+                    except Exception:  # noqa: BLE001
+                        dec = None
+                    data = _native(case, dec or row)
                 except _TooLarge:
                     raise HTTPException(413, "Item too large to render")
                 try:
@@ -459,7 +576,11 @@ def render(c: str, iid: int, request: Request, part: str = "", page: int = 1, sh
             if res is None:
                 if not _has_native(case, row):
                     raise HTTPException(404, "Native content is not in the case store")
-                res = pdf.find(_native(case, row), q[:200])
+                try:
+                    dec = _decrypt_view(case, row)
+                except Exception:  # noqa: BLE001
+                    dec = None
+                res = pdf.find(_native(case, dec or row), q[:200])
                 PAYLOADS.put(key, res, 64 * len(res["hits"]))
             return res
         if part == "table":

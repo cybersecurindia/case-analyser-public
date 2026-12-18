@@ -1,0 +1,502 @@
+[
+ {
+  "path": "files/synthetic/docs/utf16le_bom.txt",
+  "format": "TXT (UTF-16LE BOM)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "0c6cf22712df897d2c662f6d4a5d5b70ce0c95fe5b377445cc31fa9222a1b9d2",
+  "size": 224
+ },
+ {
+  "path": "files/synthetic/docs/utf16be_bom.txt",
+  "format": "TXT (UTF-16BE BOM)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "5383d36e4d6ea95b489a8de66894881288bacf8c36370cb040f007d617e8dc10",
+  "size": 224
+ },
+ {
+  "path": "files/synthetic/docs/utf16le_nobom.txt",
+  "format": "TXT (UTF-16LE, no BOM)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "3523b3d3ee04e56aa395782308d2b2cdfba1c4a8b0b0cf4e1da23b5233cca6ef",
+  "size": 260
+ },
+ {
+  "path": "files/synthetic/docs/hindi_utf8.txt",
+  "format": "TXT (UTF-8 Devanagari)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "5439c5271ea567d126841bdb02ee8e2636e3405edb0bb70347c4ee5ccf3dbafd",
+  "size": 167
+ },
+ {
+  "path": "files/synthetic/docs/cyrillic_cp1251.txt",
+  "format": "TXT (Windows-1251)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "2f3bd2f1904e3d22076f6860c505d1b82752b0a52f99c5dd39c8c73834fd8f6b",
+  "size": 63
+ },
+ {
+  "path": "files/synthetic/docs/japanese_sjis.txt",
+  "format": "TXT (Shift_JIS)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "92728842f9ff6ebe23e690610bb42027db0121073fb815b61188fe289d2d3e2d",
+  "size": 54
+ },
+ {
+  "path": "files/synthetic/docs/ledger.tsv",
+  "format": "TSV",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "f1ad97f35277c137e55587e3f5b626735294f6b5a9d279e94b4140214d165494",
+  "size": 80
+ },
+ {
+  "path": "files/synthetic/docs/ledger_semicolon.csv",
+  "format": "CSV (semicolon, Windows-1252)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "39aad8683ccca5513fb015b6ba72dfa997454575fbf954043a84a7a69082b79b",
+  "size": 57
+ },
+ {
+  "path": "files/synthetic/docs/paper.tex",
+  "format": "LaTeX",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "793896b02ca4547d098bc2fdf1816543eaef06790f235fab3081f62b94497d67",
+  "size": 206
+ },
+ {
+  "path": "files/synthetic/docs/notes.rst",
+  "format": "reStructuredText",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "76c418c04f1886d68bd92f8fe536822f02d03124581b291989c461d1eeec0ed7",
+  "size": 95
+ },
+ {
+  "path": "files/synthetic/docs/config.yaml",
+  "format": "YAML",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "5cee0bc7fdbc5a6fd0de5f9c6830e1cb6aaa9e8df37391255a436df997d61fdf",
+  "size": 77
+ },
+ {
+  "path": "files/synthetic/docs/page.xhtml",
+  "format": "XHTML",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "58fc7aba753aa192ea4c48915d2dfb30041b7c4a3788d1d9ad45a5681288268c",
+  "size": 181
+ },
+ {
+  "path": "files/synthetic/docs/legacy_page.htm",
+  "format": "HTML (Windows-1252)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "9ef5d170b95711e8630230e7f5818d0d9cbd9f47bffbb1841f6204aa9dd23c64",
+  "size": 122
+ },
+ {
+  "path": "files/synthetic/docs/single_page.mht",
+  "format": "MHT (web archive)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "98040fe2508e3b3175f0531bbe6e365d817d4db251799cf7e14857d67cf9e369",
+  "size": 740
+ },
+ {
+  "path": "files/synthetic/docs/encrypted_userpw_secret.pdf",
+  "format": "PDF (AES-256, user password 'secret')",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "aa166560abf751e7b437b1d536132a46358dd48689099391c22c33c53b501802",
+  "size": 2427
+ },
+ {
+  "path": "files/synthetic/docs/testOpenOffice2.ott",
+  "format": "OTT (ODF text template)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "word/testOpenOffice2.odt",
+  "note": "converted with LibreOffice",
+  "sha256": "374cbde59933011f040ce001666a7c99353b38f4fb060277b6af3b8556d75f9e",
+  "size": 10001
+ },
+ {
+  "path": "files/synthetic/docs/testODSMacro.ots",
+  "format": "OTS (ODF spreadsheet template)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "sheet/testODSMacro.ods",
+  "note": "converted with LibreOffice",
+  "sha256": "f834ee768080ef27c16ce35cc22f06ef77b79da1db7e4dd86a5a6e81643fe498",
+  "size": 40373
+ },
+ {
+  "path": "files/synthetic/docs/testODPMacro.otp",
+  "format": "OTP (ODF presentation template)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "slides/testODPMacro.odp",
+  "note": "converted with LibreOffice",
+  "sha256": "6bde1731a4e1aa3ab243acebd59c7d75dea0926dd78551b8140b0a16e8815537",
+  "size": 21745
+ },
+ {
+  "path": "files/synthetic/docs/testWORD.uot",
+  "format": "UOT (Uniform Office Format text)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "word/testWORD.docx",
+  "note": "converted with LibreOffice",
+  "sha256": "98f2d8096c245fc3856293c43e5171deb80d63a1549b47b86b068f790c9da316",
+  "size": 131748
+ },
+ {
+  "path": "files/synthetic/mail/smime_signed_detached.eml",
+  "format": "EML S/MIME multipart/signed",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "235712327f90ed0de61b183d27580975730fca5524310da06281cca28d9cb16f",
+  "size": 2877
+ },
+ {
+  "path": "files/synthetic/mail/smime_signed_opaque.eml",
+  "format": "EML S/MIME opaque signed (application/pkcs7-mime)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "2f734546d90ce36a1fd66f27a2fd3d45efa19a10ac937acd3dfaf75fd26bec42",
+  "size": 2633
+ },
+ {
+  "path": "files/synthetic/mail/smime_encrypted.eml",
+  "format": "EML S/MIME encrypted (enveloped-data)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "30fc0f8f21ac29ba8287c3a48465bdfa84265de1ee319ba15d8bccd3243c3a5a",
+  "size": 1156
+ },
+ {
+  "path": "files/synthetic/mail/smime.p7m",
+  "format": "P7M (S/MIME signed-data, DER)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "df7814c680bc2a715deecf3202452a74c58c99fd694afb142abee9a3ea4e570d",
+  "size": 1627
+ },
+ {
+  "path": "files/synthetic/mail/pgp_mime_signed.eml",
+  "format": "EML PGP/MIME signed",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "76d8b58e27c17d5d474e7e1003b03283f599eff689f6f8ff0068e6c33da716c9",
+  "size": 997
+ },
+ {
+  "path": "files/synthetic/mail/pgp_mime_encrypted.eml",
+  "format": "EML PGP/MIME encrypted",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "2091a2f6e5742f70cd3f6f5f5e67e6fd1f08cbf26afc1f789e7f08f57ac40a60",
+  "size": 1104
+ },
+ {
+  "path": "files/synthetic/mail/pgp_inline_clearsigned.eml",
+  "format": "EML inline PGP (clearsigned)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "d7f9e7bc3888af4a04894c8f52a304a255dc1f262976ce544dd94bd1246d6bb8",
+  "size": 792
+ },
+ {
+  "path": "files/synthetic/mail/meeting.ics",
+  "format": "ICS (iCalendar invite)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "bb82a508ed4dc547484bc3959a8271f2f683f0726c7ec66a835a22d885136d64",
+  "size": 478
+ },
+ {
+  "path": "files/synthetic/mail/meeting_request.eml",
+  "format": "EML calendar invite (text/calendar REQUEST)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "91f8484ff16f7a421d6ef15df272cd62b4d39e1d5eba4de79e3fe0c4cc34520a",
+  "size": 1339
+ },
+ {
+  "path": "files/synthetic/mail/contacts.vcf",
+  "format": "VCF (vCard 2.1/3.0/4.0)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "205b81b97fbea64f55cc1aee324a3f7573aef6c88ac81fa7bd460606ed02e2ef",
+  "size": 489
+ },
+ {
+  "path": "files/synthetic/mail/mboxo.mbox",
+  "format": "MBOX (mboxo)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "6937378e6e8c0dac435e7fdb7436597c61c42ef34b0ef7f3a19b47f9f65db465",
+  "size": 1168
+ },
+ {
+  "path": "files/synthetic/mail/mboxrd.mbox",
+  "format": "MBOX (mboxrd)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "2c2abe5a1d801194c5b3e993e1a1b28ab1cac0c262d242e476ba5b13c598adb1",
+  "size": 1169
+ },
+ {
+  "path": "files/synthetic/mail/mboxcl2.mbox",
+  "format": "MBOX (mboxcl2, Content-Length)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "1f502a677464aeea271ce5ffdd3a4f80ac46c8950769b32d14e1c01ea63927a8",
+  "size": 1223
+ },
+ {
+  "path": "files/synthetic/mail/crlf_windows.mbx",
+  "format": "MBOX (CRLF, .mbx extension)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "94c4533ec0408d521cbc626854ca6fbff979413d833181b4b7ff4b326dee5d62",
+  "size": 1206
+ },
+ {
+  "path": "files/synthetic/mail/Takeout/Mail/All mail Including Spam and Trash.mbox",
+  "format": "Google Takeout MBOX",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "23a473a6421cde67d2cc3303cd467805264401598b2228b21675f3ff30048278",
+  "size": 1408
+ },
+ {
+  "path": "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox",
+  "format": "Thunderbird mbox (no extension)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "bb76715a0678150fc67ce78d5ad74f94be0a20644418f67eaa2d4c3cf25857ea",
+  "size": 1369
+ },
+ {
+  "path": "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.msf",
+  "format": "Thunderbird Mork summary (.msf)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "95fd3fc8622450d5ee83382cadc3c608266dc5a4e59ea38d41aba3748812d602",
+  "size": 183
+ },
+ {
+  "path": "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.sbd/Archive",
+  "format": "Thunderbird subfolder mbox",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "4037273535064db3b9e6ca4974115cc27bb766da3bdc3857e04d5ba12005eb23",
+  "size": 473
+ },
+ {
+  "path": "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.sbd/Archive.msf",
+  "format": "Thunderbird Mork summary (.msf)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "95fd3fc8622450d5ee83382cadc3c608266dc5a4e59ea38d41aba3748812d602",
+  "size": 183
+ },
+ {
+  "path": "files/synthetic/mail/eudora/In.mbx",
+  "format": "Eudora MBX",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "1b6e34519d99c84002351e596822fcc7c4d925dc7019175c8f6a5846072076e4",
+  "size": 1169
+ },
+ {
+  "path": "files/synthetic/mail/eudora/In.toc",
+  "format": "Eudora TOC (index)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "synthetic layout approximating Eudora 7 .toc",
+  "sha256": "35270c11554447ad8351d7a29eb25b78fe3a2300e76f03cb7ebffc298e3cd60c",
+  "size": 758
+ },
+ {
+  "path": "files/synthetic/mail/Maildir/new/1700000000.M0P100.host",
+  "format": "Maildir message (no extension)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "66153ae7fb90f1e3997be3f8e518e1bfb9a76fe4227dcb755c7362b9a8f7d553",
+  "size": 353
+ },
+ {
+  "path": "files/synthetic/mail/Maildir/cur/1700000001.M1P100.host!2,S",
+  "format": "Maildir message (no extension)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "ec7b35b89c6d7355e9810e943a8bcdf146c86a7be9b7f7e2ad22aad03117de88",
+  "size": 317
+ },
+ {
+  "path": "files/synthetic/mail/Maildir/cur/1700000002.M2P100.host!2,S",
+  "format": "Maildir message (no extension)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "e3cced9542a0808731349fe6bbe89754e99bda3108300973021361d873429007",
+  "size": 338
+ },
+ {
+  "path": "files/synthetic/mail/Maildir/.Sent/cur/1700009999.M9P100.host!2,S",
+  "format": "Maildir++ subfolder message",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "ec7b35b89c6d7355e9810e943a8bcdf146c86a7be9b7f7e2ad22aad03117de88",
+  "size": 317
+ },
+ {
+  "path": "files/synthetic/mail/zimbra_export.tgz",
+  "format": "Zimbra mailbox export (tgz)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "a09312932cc7ac98b40a42b7d95cff7eece6742f8d09db11b3fe7e7e04933734",
+  "size": 499
+ },
+ {
+  "path": "files/synthetic/mail/outlook_mac.olm",
+  "format": "OLM (Outlook for Mac)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "synthetic approximation of the OLM layout",
+  "sha256": "e56a2aa59ebb253a53466f8c42e634344d180032c0829a006ddea98cac32d1b6",
+  "size": 1028
+ },
+ {
+  "path": "files/synthetic/mail/saved_email.mht",
+  "format": "MHT (email saved as web archive)",
+  "source": "synthetic",
+  "licence": "CC0-1.0",
+  "derived_from": "",
+  "note": "",
+  "sha256": "e7620357deaa4daa675005f9950ef86717058a38718d7bd7fa61e570613519ba",
+  "size": 552
+ },
+ {
+  "path": "files/synthetic/mail/eml_with_winmail_dat.eml",
+  "format": "EML with TNEF (winmail.dat) attachment",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "files/mail/winmail-sample1.dat",
+  "note": "",
+  "sha256": "a4596f9bddc232d0137ffff027a63c3a38240a076c3ecc36e797dfed59089a5e",
+  "size": 133303
+ },
+ {
+  "path": "files/synthetic/mail/template.oft",
+  "format": "OFT (Outlook template; MSG bytes)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "files/mail/example_received_unicode.msg",
+  "note": "byte copy of an MSG saved with .oft extension",
+  "sha256": "d1aa06234247d23f1ebe0338488c02c20b98cb2e164c38c2aeef28820bfe95da",
+  "size": 56832
+ },
+ {
+  "path": "files/synthetic/mail/offline_store.ost",
+  "format": "OST (offline store)",
+  "source": "derived",
+  "licence": "see derived_from",
+  "derived_from": "files/mail/testPST_variousBodyTypes.pst",
+  "note": "Unicode PST with client magic patched to 'SO' and header CRC recomputed",
+  "sha256": "43b1942bde351a9a678c279d3d6e55822b48fb544710ff452aac898670d0b903",
+  "size": 271360
+ }
+]

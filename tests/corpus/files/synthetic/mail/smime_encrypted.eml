@@ -1,0 +1,23 @@
+From: Asha Rao <asha.rao@example.org>
+To: Vikram Singh <vikram@example.net>
+Date: Tue, 14 Nov 2023 23:13:20 -0000
+Message-ID: <smime1@example.org>
+Subject: S/MIME test: smime_encrypted.eml
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/x-pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIICJQYJKoZIhvcNAQcDoIICFjCCAhICAQAxggFsMIIBaAIBADBQMDgxETAPBgNV
+BAMMCEFzaGEgUmFvMSMwIQYJKoZIhvcNAQkBFhRhc2hhLnJhb0BleGFtcGxlLm9y
+ZwIUH1d0HlXLmSiWlt4wNLLgAgl2umwwDQYJKoZIhvcNAQEBBQAEggEAKu6As641
+oaNuu/2D5P+NV2NnazmQtTjeItJjL2zl+LFTZyw/ro+hYbf+JtEBcG09v7XyRNVN
+TEvIkXDzcSlEbIaXioHIxb/CYlbDVIj6rBzVs4zgjHh2dxrXmtAB/KUMTRE7b3Zz
+JjbtOWxTcNafyLOgh0wt9PFCylD2QeZ+Opqm2iPxpApqCSqEtfQxNKs42KslbmGW
+PpwBBGvT+SaBgGtTl7b1bZMyiwqZS4mqSC7XoeYg6O5cW5i3rKM7F3vEZV9s/3f9
+Gg8F6oAxvYvAFlDavo4qByaOBb4MjeBbj5YoRhOD+zYhyH0w02QQas5LQIqI9mjZ
+cCsxqO+gk1V+HDCBnAYJKoZIhvcNAQcBMB0GCWCGSAFlAwQBKgQQrS7JQ/Z0v2p3
+uJOpnFt+B4BwayjSOMpFoTqOk1N9+nfo2EUbxZvYTLu1ciTs1Fkv3iaatHscdK+0
+4nX8etAiCWxXe1vn/qQY3KFfVkmWSx4z1EwBYDbZ5SIF1qRQitQbPposs29Hteiz
+9tP6XQFBCR8eQRZX2MfC5WjT7OJ4RY9D3A==
+

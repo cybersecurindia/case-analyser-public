@@ -1,0 +1,14 @@
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="----=_NextPart_01"; type="text/html"
+Subject: Shipment schedule
+From: Asha Rao <asha.rao@example.org>
+To: vikram@example.net
+Date: Tue, 14 Nov 2023 22:13:20 +0000
+
+------=_NextPart_01
+Content-Type: text/html; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+
+<html><body><table><tr><td><b>From:</b></td><td>Asha Rao</td></tr><tr><td><b>Subject:</b></td><td>Shipment schedule</td></tr></table>
+<p>The container leaves Mundra on Friday.</p></body></html>
+------=_NextPart_01--

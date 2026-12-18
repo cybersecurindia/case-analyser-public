@@ -38,6 +38,9 @@ _STYLE_MAP = "\n".join([
 ])
 def render_docx(data: bytes) -> dict:
     import mammoth
+    from analyser.extract.formats.ooxml import is_strict, strict_to_transitional
+    if is_strict(data):
+        data = strict_to_transitional(data)
 
     def conv(image):
         with image.open() as f:
@@ -110,15 +113,19 @@ def _oq(ns, tag):
     return "{%s}%s" % (_O[ns], tag)
 
 
-def render_odt(data: bytes) -> dict:
-    z = zipfile.ZipFile(io.BytesIO(data))
-    root = ET.fromstring(z.read("content.xml"))
-    names = set(z.namelist())
+def render_odt(data: bytes, pkg=None) -> dict:
+    from analyser.extract.formats.odf import Package
+    pkg = pkg or Package(data)
+    root = pkg.content()
+    names = pkg.names
+
+    class _Z:   # image access for packaged documents (flat XML embeds images as office:binary-data)
+        @staticmethod
+        def read(n):
+            return pkg.read(n) or b""
+    z = _Z()
     styles: dict[str, str] = {}
-    try:
-        sroot = ET.fromstring(z.read("styles.xml")) if "styles.xml" in names else None
-    except ET.ParseError:
-        sroot = None
+    sroot = pkg.styles()
     for container in (root.find(_oq("office", "automatic-styles")), sroot):
         if container is None:
             continue
@@ -181,6 +188,9 @@ def render_odt(data: bytes) -> dict:
         img = fr.find(_oq("draw", "image"))
         if img is not None:
             href = img.get(_oq("xlink", "href")) or ""
+            emb = pkg.image(href, img) if pkg.flat else None
+            if emb:
+                return f'<img src="{_img_tag(emb[0], emb[1])}" alt="">'
             if href in names:
                 ext = href.rsplit(".", 1)[-1].lower()
                 ct = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",

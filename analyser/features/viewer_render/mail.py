@@ -3,8 +3,6 @@ from the message's own parts, remote content blocked), plain-text body, attachme
 from __future__ import annotations
 
 import base64
-import email
-import email.policy
 import html
 import re
 
@@ -33,87 +31,70 @@ def _decode_part(part) -> str:
 
 
 def render_eml(data: bytes) -> dict:
-    msg = email.message_from_bytes(data, policy=email.policy.default)
+    """RFC 822 / .emlx / S/MIME (.p7m) / TNEF: headers + sanitised body + attachments + security banner."""
+    from analyser.extract.mailformats.mime import walk
+    from analyser.extract.mailformats.tnef import is_tnef
+    if is_tnef(data):
+        from analyser.extract.mailformats.msg import msg_to_eml
+        from analyser.extract.mailformats.tnef import parse_tnef
+        data = msg_to_eml(parse_tnef(data))
+    pm = walk(data)
+    msg = pm.headers
+    from analyser.extract.mailformats.mime import dec_header
     headers = []
     for k in HEADER_ORDER:
         for v in msg.get_all(k, []) or []:
-            headers.append([k, str(v)])
-    html_body = text_body = None
+            headers.append([k, dec_header(v)])
     cids: dict[str, str] = {}
     atts: list[dict] = []
-    for part in msg.walk():
-        if part.is_multipart():
-            continue
-        ctype = part.get_content_type()
-        disp = (part.get_content_disposition() or "").lower()
-        fname = part.get_filename()
-        cid = (part.get("Content-ID") or "").strip().strip("<>")
-        if cid and ctype in BROWSER_IMAGES:
-            payload = part.get_payload(decode=True) or b""
-            if len(payload) <= MAX_IMAGE:
-                cids[cid] = f"data:{ctype};base64,{base64.b64encode(payload).decode()}"
-        if disp == "attachment" or (fname and disp != "inline") or (fname and not cid):
-            atts.append({"name": fname or "(unnamed)", "mime": ctype,
-                         "size": len(part.get_payload(decode=True) or b""), "cid": cid or None,
-                         "inline": bool(cid)})
-            continue
-        if cid and ctype.startswith("image/"):
-            atts.append({"name": fname or f"cid:{cid}", "mime": ctype, "size": len(part.get_payload(decode=True) or b""),
-                         "cid": cid, "inline": True})
-            continue
-        if ctype == "text/html" and html_body is None:
-            html_body = _decode_part(part)
-        elif ctype == "text/plain" and text_body is None:
-            text_body = _decode_part(part)
-        elif cid:
-            atts.append({"name": fname or cid, "mime": ctype, "size": len(part.get_payload(decode=True) or b""),
-                         "cid": cid, "inline": True})
-    return _finish(headers, html_body, text_body, cids, atts, str(msg.get("Subject", "") or ""))
+    for a in pm.attachments:
+        ctype = a.mime or "application/octet-stream"
+        if a.cid and ctype in BROWSER_IMAGES and len(a.data) <= MAX_IMAGE:
+            cids[a.cid] = f"data:{ctype};base64,{base64.b64encode(a.data).decode()}"
+        atts.append({"name": a.name, "mime": ctype, "size": len(a.data), "cid": a.cid, "inline": bool(a.inline),
+                     **({"origin": a.origin} if a.origin != "mime" else {})})
+    for name, d in pm.messages:
+        atts.append({"name": name, "mime": "message/rfc822", "size": len(d), "cid": None, "inline": False})
+    p = _finish(headers, pm.html, pm.plain, cids, atts, dec_header(msg.get("Subject", "")))
+    banners = []
+    for s in pm.security:
+        if s.get("type") == "encrypted":
+            who = ", ".join(r.get("issuer", r.get("key_id", "")) or str(r) for r in
+                            (s.get("recipients") or s.get("recipient_key_ids") or [])[:5])
+            banners.append(f"{s.get('scheme', 'Encrypted')}: encrypted message (not decrypted)"
+                           + (f"; recipients: {who}" if who else ""))
+        elif s.get("type") == "signed":
+            v = s.get("signature_valid")
+            signer = ", ".join(x.get("subject", "") for x in s.get("signers", []) if x.get("subject")) or \
+                ", ".join(s.get("key_ids") or [])
+            banners.append(f"{s.get('scheme', 'Signed')}: signed by {signer or 'unknown'} - "
+                           + ("signature VALID" if v is True else "signature INVALID" if v is False
+                              else "signature not verified"))
+    if pm.notes:
+        banners.extend(n for n in pm.notes if "TNEF" in n or "emlx" in n.lower())
+    if banners:
+        p["security"] = pm.security
+        p["banner"] = " | ".join(banners)
+    if pm.events:
+        p["calendar_events"] = [dict(e.get("data") or {}, title=e.get("title")) for e in pm.events]
+    return p
 
 
 def render_msg(data: bytes) -> dict:
-    import extract_msg
-    m = extract_msg.openMsg(data) if hasattr(extract_msg, "openMsg") else extract_msg.Message(data)
-    try:
-        headers = []
-        for k, v in (("From", m.sender), ("To", m.to), ("Cc", m.cc), ("Bcc", getattr(m, "bcc", None)),
-                     ("Date", m.date), ("Subject", m.subject), ("Message-ID", getattr(m, "messageId", None))):
-            if v:
-                headers.append([k, str(v)])
-        hb = None
-        try:
-            hb = m.htmlBody
-        except Exception:  # noqa: BLE001
-            hb = None
-        if isinstance(hb, bytes):
-            m_cs = re.search(rb'charset=["\']?([A-Za-z0-9_\-]+)', hb[:4096])
-            cs = m_cs.group(1).decode() if m_cs else "utf-8"
-            try:
-                hb = hb.decode(cs, "replace")
-            except LookupError:
-                hb = hb.decode("utf-8", "replace")
-        tb = m.body
-        cids, atts = {}, []
-        for a in getattr(m, "attachments", []) or []:
-            name = getattr(a, "longFilename", None) or getattr(a, "shortFilename", None) or getattr(a, "name", None) \
-                or "(unnamed)"
-            blob = getattr(a, "data", None)
-            cid = (getattr(a, "cid", None) or getattr(a, "contentId", None) or "").strip("<>")
-            mime = getattr(a, "mimetype", None) or ""
-            size = len(blob) if isinstance(blob, (bytes, bytearray)) else 0
-            if cid and isinstance(blob, (bytes, bytearray)) and size <= MAX_IMAGE:
-                ct = mime if mime in BROWSER_IMAGES else {
-                    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}.get(
-                    name.rsplit(".", 1)[-1].lower(), "")
-                if ct:
-                    cids[cid] = f"data:{ct};base64,{base64.b64encode(bytes(blob)).decode()}"
-            atts.append({"name": name, "mime": mime, "size": size, "cid": cid or None, "inline": bool(cid)})
-        return _finish(headers, hb, tb, cids, atts, m.subject or "")
-    finally:
-        try:
-            m.close()
-        except Exception:  # noqa: BLE001
-            pass
+    """Outlook .msg / .oft via the own MS-OXMSG parser (EML equivalent rendered like any e-mail)."""
+    from analyser.extract.mailformats.msg import item_bytes, parse_msg, summary
+    m = parse_msg(data)
+    kind, out = item_bytes(m)
+    if kind == "eml":
+        p = render_eml(out)
+    else:
+        text = out.decode("utf-8", "replace")
+        p = _finish([["Subject", m.subject]], None, text, {}, [
+            {"name": a.name, "mime": a.mime, "size": len(a.data or b""), "cid": a.cid, "inline": False}
+            for a in m.attachments], m.subject)
+    p["outlook"] = {k: v for k, v in summary(m).items() if k in ("message_class", "item_type", "event", "flags",
+                                                                  "body_source")}
+    return p
 
 
 def _finish(headers, html_body, text_body, cids, atts, subject) -> dict:

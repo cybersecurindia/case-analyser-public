@@ -1,0 +1,29 @@
+From: Asha Rao <asha.rao@example.org>
+To: Vikram Singh <vikram@example.net>
+Date: Wed, 15 Nov 2023 00:13:20 -0000
+MIME-Version: 1.0
+Subject: PGP/MIME signed
+Message-ID: <pgp1@example.org>
+Content-Type: multipart/signed; micalg=pgp-sha256; protocol="application/pgp-signature"; boundary="pgpb0undary"
+
+--pgpb0undary
+Content-Type: text/plain; charset=utf-8
+
+Meet at the Mundra yard, gate 4, 22:00.
+
+--pgpb0undary
+Content-Type: application/pgp-signature; name="signature.asc"
+
+-----BEGIN PGP SIGNATURE-----
+
+iQEzBAABCAAdFiEED1vwMx40xAD30N7CLGvX6zgTf0gFAmsk78sACgkQLGvX6zgT
+f0iUhQf/ZbLDc6mlXqoOP2redvU4O9JCB6QStL/wrrx25SA6pczBwTx9nqiJXXEM
+kZlGv9eIF2JWqr97dHoP45WPwgU2E/aEK18cB4EItVdUAwTr+GWny85rBDsDfQGC
+zyB2jtR861u16GogdqY01+sir8OTMFT+euBvE8ObGLezl/3G9ydQ5N3MoYkfcyPA
+kJ1yk2j5s2squeuzvIx7sOfT144ml6ITJvoLyQ+hwhz4HOWN4RwrpTaTloP9haMP
+nLbaAI4K7yUumy8GAYGvi+HXtcwmLWkJCCh6qCNaI0XMbwV6noRU9YtQpe1L4Nim
+HPdvrO8BeGV4RCuPe96XtFDvxow+Sg==
+=YuvS
+-----END PGP SIGNATURE-----
+
+--pgpb0undary--

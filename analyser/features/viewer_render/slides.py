@@ -259,7 +259,8 @@ def _shape(shape, sw: int, sh: int, slide=None) -> list[dict]:
 
 def render_pptx(data: bytes) -> dict:
     from pptx import Presentation
-    prs = Presentation(io.BytesIO(data))
+    from analyser.extract.formats.ooxml import normalise_pptx
+    prs = Presentation(io.BytesIO(normalise_pptx(data)))
     sw, sh = prs.slide_width or 9144000, prs.slide_height or 6858000
     slides = []
     notices: list[str] = []

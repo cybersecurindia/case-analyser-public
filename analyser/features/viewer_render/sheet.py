@@ -87,8 +87,13 @@ class XlsxBook:
 
     def __init__(self, data: bytes):
         import openpyxl
+        from analyser.extract.formats.ooxml import is_strict, strict_to_transitional
+        self.notes_pre: list[str] = []
+        if is_strict(data):
+            data = strict_to_transitional(data)
+            self.notes_pre.append("ISO/IEC 29500 Strict workbook: converted to Transitional namespaces for display.")
         self.read_only = len(data) > FULL_LOAD_MAX
-        self.notes: list[str] = []
+        self.notes: list[str] = list(self.notes_pre)
         self.wb = openpyxl.load_workbook(io.BytesIO(data), read_only=self.read_only, data_only=True)
         self.wbf = None
         try:
@@ -268,7 +273,22 @@ class XlsBook:
             self.bk = xlrd.open_workbook(file_contents=data, on_demand=False)
             self.fmt_ok = False
             self.notes.append("Cell formatting could not be read; values only.")
-        self.notes.append("Legacy XLS: formulas are not available (cached values shown).")
+        self.formulas: dict = {}
+        try:
+            import olefile
+            from analyser.extract.formats.biff import workbook_formulas
+            ole = olefile.OleFileIO(io.BytesIO(data))
+            try:
+                self.formulas = workbook_formulas(ole)[0]
+            finally:
+                ole.close()
+        except Exception:  # noqa: BLE001
+            self.formulas = {}
+        if self.formulas:
+            self.notes.append("Legacy XLS: formulas decoded by the built-in BIFF parser (cached values shown in the "
+                              "grid; select a cell to see its formula).")
+        else:
+            self.notes.append("Legacy XLS: cached values shown.")
 
     def sheets(self) -> list[dict]:
         out = []
@@ -332,8 +352,11 @@ class XlsBook:
                 disp, t = format_value(v, fmt)
                 ent = [c + 1, disp, t, styles.add(st)]
                 raw = _raw(v)
-                if raw is not None and str(raw) != disp:
+                f = self.formulas.get(index, {}).get((r, c))
+                if f or (raw is not None and str(raw) != disp):
                     ent.append(raw)
+                if f:
+                    ent.append(f)
                 cells.append(ent)
             rd: dict = {"r": r + 1, "c": cells}
             ri = sh.rowinfo_map.get(r) if self.fmt_ok else None
@@ -398,8 +421,8 @@ class OdsBook:
 
     def __init__(self, data: bytes):
         self.notes: list[str] = []
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            root = ET.fromstring(z.read("content.xml"))
+        from analyser.extract.formats.odf import content_root
+        root = content_root(data)
         styles = {}
         auto = root.find(_q("office", "automatic-styles"))
         for s in (auto if auto is not None else []):

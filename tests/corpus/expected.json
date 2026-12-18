@@ -1,0 +1,1092 @@
+{
+ "files/mail/attachment_message_rfc822.eml": {
+  "format": "EML with message/rfc822 attachment",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/attachment_msg_pdf.msg": {
+  "format": "MSG with PDF attachment",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/attachment_nonascii_filename.eml": {
+  "format": "EML (non-ASCII attachment name)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/bug52400-winmail-with-attachments.dat": {
+  "format": "TNEF with attachments",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/content_transfer_encoding_x_uuencode.eml": {
+  "format": "EML (uuencode)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/cyrillic_message.msg": {
+  "format": "MSG (Cyrillic)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/example_received_regular.msg": {
+  "format": "MSG (ANSI)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/example_received_unicode.msg": {
+  "format": "MSG (Unicode)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/japanese_iso_2022.eml": {
+  "format": "EML (ISO-2022-JP)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/ks_c_5601-1987.eml": {
+  "format": "EML (Korean KS C 5601)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/mail_outlook_1.eml": {
+  "format": "EML (Outlook generated)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/msgClassAppointment.msg": {
+  "format": "MSG (calendar invite)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/multi_address_bounce1.eml": {
+  "format": "EML (DSN bounce, multipart/report)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/outlook_30_msg.msg": {
+  "format": "MSG (Outlook 3.0)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/raw_email_with_nested_attachment.eml": {
+  "format": "EML nested multipart",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/test-outlook2003.msg": {
+  "format": "MSG (Outlook 2003)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testDetached.p7s": {
+  "format": "P7S (detached signature)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testEMLX.emlx": {
+  "format": "EMLX (Apple Mail)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testEMLX_multipart_html.emlx": {
+  "format": "EMLX (multipart HTML)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testEML_embedded_xhtml_and_img.eml": {
+  "format": "EML (xhtml + image)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testFOXMAIL.box": {
+  "format": "Foxmail .box",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testGroupWiseEml.eml": {
+  "format": "EML (GroupWise)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testICalendar.ics": {
+  "format": "ICS",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testLotusEml.eml": {
+  "format": "EML (Lotus Notes export)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMBOX_complex.mbox": {
+  "format": "MBOX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG.msg": {
+  "format": "MSG",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_Appointment.msg": {
+  "format": "MSG (appointment)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_Contact.msg": {
+  "format": "MSG (contact)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_att_doc.msg": {
+  "format": "MSG with DOC attachment",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_att_msg.msg": {
+  "format": "MSG with embedded MSG",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_chinese.msg": {
+  "format": "MSG (Unicode, Chinese)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMSG_nativeBodyRtf.msg": {
+  "format": "MSG (RTF-only body)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testMessageNews.txt": {
+  "format": "Usenet news message (.txt)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testPGPEncrypted.gpg": {
+  "format": "PGP encrypted",
+  "min": "Detected",
+  "reason_fixed": "OpenPGP encrypted, no private key: only recipient key ids recoverable",
+  "target": "Detected"
+ },
+ "files/mail/testPKCS7_enveloped_def.p7m": {
+  "format": "P7M (PKCS#7 enveloped)",
+  "min": "Text+metadata",
+  "reason_fixed": "PKCS#7 enveloped-data, no private key: content not recoverable",
+  "target": "Text+metadata"
+ },
+ "files/mail/testPKCS7_signed_data_def.p7m": {
+  "format": "P7M (PKCS#7 signed-data)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testPST.pst": {
+  "format": "PST (Unicode)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testPST_variousBodyTypes.pst": {
+  "format": "PST (Unicode, mixed body types)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testRFC822_i18nheaders": {
+  "format": "EML (no extension, i18n headers)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testRFC822_multipart_attachments.eml": {
+  "format": "EML multipart with attachments",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testThunderbirdEml.eml": {
+  "format": "EML (Thunderbird)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testVCalendar.vcs": {
+  "format": "VCS (vCalendar)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/testWINMAIL.dat": {
+  "format": "TNEF (winmail.dat)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/mail/winmail-sample1.dat": {
+  "format": "TNEF (winmail.dat)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/LibreOfficeBase_odb_1.3.odb": {
+  "format": "ODB",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/other/LibreOfficeDraw_odg_1.3.odg": {
+  "format": "ODG",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/Test_Visio-Some_Random_Text.vsd": {
+  "format": "VSD (Visio)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/russian.cp866.txt": {
+  "format": "TXT (CP866)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/test.fb2": {
+  "format": "FB2",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/test.json": {
+  "format": "JSON",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testACCESS.mdb": {
+  "format": "MDB (Access)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testAccess2.accdb": {
+  "format": "ACCDB (Access 2007+)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testBIBTEX.bib": {
+  "format": "BibTeX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testChm.chm": {
+  "format": "CHM",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/other/testDBF.dbf": {
+  "format": "DBF (dBase)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testDJVU.djvu": {
+  "format": "DjVu",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testEPUB.epub": {
+  "format": "EPUB",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testHTML.html": {
+  "format": "HTML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testIndesign.idml": {
+  "format": "IDML (InDesign)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testJupyter.ipynb": {
+  "format": "Jupyter notebook",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testMARKDOWN.md": {
+  "format": "Markdown",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testMHTMLFirefox.mhtml": {
+  "format": "MHTML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testMIF.mif": {
+  "format": "MIF (FrameMaker)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testMOBI.mobi": {
+  "format": "MOBI",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testMOBI_kf8.azw3": {
+  "format": "AZW3 (Kindle KF8)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testOCR.pdf": {
+  "format": "PDF (scanned, image only)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testOneNote.one": {
+  "format": "ONE (OneNote 2010)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testOneNote2016.one": {
+  "format": "ONE (OneNote 2016)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testOpenOffice2.odf": {
+  "format": "ODF formula",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testPDF.pdf": {
+  "format": "PDF",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testPDF_Version.11.x.PDFA-1b.pdf": {
+  "format": "PDF/A-1b",
+  "min": "Detected",
+  "reason": "status ok",
+  "target": "Full"
+ },
+ "files/other/testPDF_childAttachments.pdf": {
+  "format": "PDF with file attachments",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testPDF_protected.pdf": {
+  "format": "PDF (encrypted)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testPROJECT2003.mpp": {
+  "format": "MPP (Project 2003)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testPROJECT2007.mpp": {
+  "format": "MPP (Project 2007)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testRDF.rdf": {
+  "format": "RDF",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testTXTNonASCIIUTF8.txt": {
+  "format": "TXT (UTF-8)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testTXT_win-1252.txt": {
+  "format": "TXT (Windows-1252)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testVISIO.vsd": {
+  "format": "VSD (Visio)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/other/testVISIO.vsdx": {
+  "format": "VSDX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testWEBARCHIVE.webarchive": {
+  "format": "Safari webarchive",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testXML.xml": {
+  "format": "XML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testXPS_various.xps": {
+  "format": "XPS",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/test_text_extraction.vsdx": {
+  "format": "VSDX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/other/testiBooks.ibooks": {
+  "format": "iBooks",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/encrypted.xlsb": {
+  "format": "XLSB (encrypted)",
+  "min": "Detected",
+  "reason_fixed": "password not published upstream: correct outcome is status=encrypted",
+  "target": "Detected"
+ },
+ "files/sheet/excel4_sample_macro.slk": {
+  "format": "SYLK (.slk)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testCSV.csv": {
+  "format": "CSV",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL.strict.xlsx": {
+  "format": "XLSX (OOXML Strict)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL.xls": {
+  "format": "XLS (BIFF8)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL.xlsb": {
+  "format": "XLSB",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL.xlsx": {
+  "format": "XLSX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL2003.xml": {
+  "format": "SpreadsheetML 2003 XML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_4.xls": {
+  "format": "XLS (BIFF4)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_5.xls": {
+  "format": "XLS (BIFF5)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_95.xls": {
+  "format": "XLS (Excel 95)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_embeded.xlsx": {
+  "format": "XLSX with embedded objects",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_macro.xls": {
+  "format": "XLS with VBA macros",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_macro.xlsm": {
+  "format": "XLSM (VBA macros)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_protected_passtika.xls": {
+  "format": "XLS (password-protected)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_protected_passtika.xlsx": {
+  "format": "XLSX (password-protected)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testEXCEL_template.xltx": {
+  "format": "XLTX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testLotus123.wk1": {
+  "format": "Lotus 1-2-3 WK1",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testNumbers.numbers": {
+  "format": "Numbers ('09)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/sheet/testNumbers2013.numbers": {
+  "format": "Numbers (2013, IWA)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/sheet/testODSMacro.fods": {
+  "format": "FODS",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testODSMacro.ods": {
+  "format": "ODS",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testQuattro.wb2": {
+  "format": "Quattro Pro WB2",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testStarOffice-6.0-calc.sxc": {
+  "format": "SXC (StarOffice Calc)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/sheet/testWORKSSpreadsheet7.0.xlr": {
+  "format": "XLR (Works spreadsheet)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/embedded-simple-2007.potx": {
+  "format": "POTX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/embedded-simple-2007.pps": {
+  "format": "PPS (with embedded OLE)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/encrypted.ppt": {
+  "format": "PPT (encrypted)",
+  "min": "Detected",
+  "reason_fixed": "password not published upstream: correct outcome is status=encrypted",
+  "target": "Detected"
+ },
+ "files/slides/testKeynote.key": {
+  "format": "Keynote ('09)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/slides/testKeynote2013.key": {
+  "format": "Keynote (2013, IWA)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/slides/testODPMacro.fodp": {
+  "format": "FODP",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testODPMacro.odp": {
+  "format": "ODP",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT.potm": {
+  "format": "POTM",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT.ppsx": {
+  "format": "PPSX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT.ppt": {
+  "format": "PPT",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT.pptm": {
+  "format": "PPTM (macros)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT.pptx": {
+  "format": "PPTX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT_embeded.ppt": {
+  "format": "PPT with embedded objects",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testPPT_protected_passtika.pptx": {
+  "format": "PPTX (password-protected)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/slides/testStarOffice-6.0-draw.sxi": {
+  "format": "SXI (StarOffice Impress)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/config.yaml": {
+  "format": "YAML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/cyrillic_cp1251.txt": {
+  "format": "TXT (Windows-1251)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/encrypted_userpw_secret.pdf": {
+  "format": "PDF (AES-256, user password 'secret')",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/hindi_utf8.txt": {
+  "format": "TXT (UTF-8 Devanagari)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/japanese_sjis.txt": {
+  "format": "TXT (Shift_JIS)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/ledger.tsv": {
+  "format": "TSV",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/ledger_semicolon.csv": {
+  "format": "CSV (semicolon, Windows-1252)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/legacy_page.htm": {
+  "format": "HTML (Windows-1252)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/notes.rst": {
+  "format": "reStructuredText",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/page.xhtml": {
+  "format": "XHTML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/paper.tex": {
+  "format": "LaTeX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/single_page.mht": {
+  "format": "MHT (web archive)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/testODPMacro.otp": {
+  "format": "OTP (ODF presentation template)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/testODSMacro.ots": {
+  "format": "OTS (ODF spreadsheet template)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/testOpenOffice2.ott": {
+  "format": "OTT (ODF text template)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/testWORD.uot": {
+  "format": "UOT (Uniform Office Format text)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/synthetic/docs/utf16be_bom.txt": {
+  "format": "TXT (UTF-16BE BOM)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/utf16le_bom.txt": {
+  "format": "TXT (UTF-16LE BOM)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/docs/utf16le_nobom.txt": {
+  "format": "TXT (UTF-16LE, no BOM)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/Maildir/.Sent/cur/1700009999.M9P100.host!2,S": {
+  "format": "Maildir++ subfolder message",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/Maildir/cur/1700000001.M1P100.host!2,S": {
+  "format": "Maildir message (no extension)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/Maildir/cur/1700000002.M2P100.host!2,S": {
+  "format": "Maildir message (no extension)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/Maildir/new/1700000000.M0P100.host": {
+  "format": "Maildir message (no extension)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/Takeout/Mail/All mail Including Spam and Trash.mbox": {
+  "format": "Google Takeout MBOX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/contacts.vcf": {
+  "format": "VCF (vCard 2.1/3.0/4.0)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/crlf_windows.mbx": {
+  "format": "MBOX (CRLF, .mbx extension)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/eml_with_winmail_dat.eml": {
+  "format": "EML with TNEF (winmail.dat) attachment",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/eudora/In.mbx": {
+  "format": "Eudora MBX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/eudora/In.toc": {
+  "format": "Eudora TOC (index)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate (fallback)",
+  "target": "Full"
+ },
+ "files/synthetic/mail/mboxcl2.mbox": {
+  "format": "MBOX (mboxcl2, Content-Length)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/mboxo.mbox": {
+  "format": "MBOX (mboxo)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/mboxrd.mbox": {
+  "format": "MBOX (mboxrd)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/meeting.ics": {
+  "format": "ICS (iCalendar invite)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/meeting_request.eml": {
+  "format": "EML calendar invite (text/calendar REQUEST)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/offline_store.ost": {
+  "format": "OST (offline store)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/outlook_mac.olm": {
+  "format": "OLM (Outlook for Mac)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/pgp_inline_clearsigned.eml": {
+  "format": "EML inline PGP (clearsigned)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/pgp_mime_encrypted.eml": {
+  "format": "EML PGP/MIME encrypted",
+  "min": "Text+metadata",
+  "reason_fixed": "PGP/MIME encrypted, no private key: headers only",
+  "target": "Text+metadata"
+ },
+ "files/synthetic/mail/pgp_mime_signed.eml": {
+  "format": "EML PGP/MIME signed",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/saved_email.mht": {
+  "format": "MHT (email saved as web archive)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/smime.p7m": {
+  "format": "P7M (S/MIME signed-data, DER)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/smime_encrypted.eml": {
+  "format": "EML S/MIME encrypted (enveloped-data)",
+  "min": "Text+metadata",
+  "reason_fixed": "S/MIME encrypted, no private key: headers only",
+  "target": "Text+metadata"
+ },
+ "files/synthetic/mail/smime_signed_detached.eml": {
+  "format": "EML S/MIME multipart/signed",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/smime_signed_opaque.eml": {
+  "format": "EML S/MIME opaque signed (application/pkcs7-mime)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/template.oft": {
+  "format": "OFT (Outlook template; MSG bytes)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox": {
+  "format": "Thunderbird mbox (no extension)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.msf": {
+  "format": "Thunderbird Mork summary (.msf)",
+  "min": "Text+metadata",
+  "reason": "viewer: text (source text)",
+  "target": "Full"
+ },
+ "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.sbd/Archive": {
+  "format": "Thunderbird subfolder mbox",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/synthetic/mail/thunderbird_profile/Mail/Local Folders/Inbox.sbd/Archive.msf": {
+  "format": "Thunderbird Mork summary (.msf)",
+  "min": "Text+metadata",
+  "reason": "viewer: text (source text)",
+  "target": "Full"
+ },
+ "files/synthetic/mail/zimbra_export.tgz": {
+  "format": "Zimbra mailbox export (tgz)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/Sample2_2010.pub": {
+  "format": "PUB (Publisher 2010)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/word/Sample98.pub": {
+  "format": "PUB (Publisher 98)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/word/SampleDoc.docx": {
+  "format": "DOCX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/Word95.doc": {
+  "format": "DOC (Word 95)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/embedded-simple-2007.docx": {
+  "format": "DOCX with embedded OLE",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/embedded-simple-2007.dotm": {
+  "format": "DOTM",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/encrypted.doc": {
+  "format": "DOC (RC4 encrypted)",
+  "min": "Detected",
+  "reason_fixed": "password not published upstream: correct outcome is status=encrypted",
+  "target": "Detected"
+ },
+ "files/word/protected_sample.docx": {
+  "format": "DOCX (document protection)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testHWP_5.0.hwp": {
+  "format": "HWP (Hangul 5)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testMSWriteFile.wri": {
+  "format": "WRI (MS Write)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/word/testODTEncrypted.odt": {
+  "format": "ODT (encrypted)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testODTMacro.fodt": {
+  "format": "FODT (flat ODF text)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testOpenOffice2.odt": {
+  "format": "ODT",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testOptionalHyphen.docx": {
+  "format": "DOCX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testPUBLISHER.pub": {
+  "format": "PUB (Publisher)",
+  "min": "Partial",
+  "reason": "strings only",
+  "target": "Full"
+ },
+ "files/word/testPages.pages": {
+  "format": "Pages (iWork '09)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testPages2013.pages": {
+  "format": "Pages (iWork 2013, IWA)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/word/testRTF.rtf": {
+  "format": "RTF",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testRTFEmbeddedFiles.rtf": {
+  "format": "RTF with embedded objects",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testRTFJapanese.rtf": {
+  "format": "RTF (Japanese)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testStarOffice-6.0-writer-template.stw": {
+  "format": "STW (StarOffice template)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testStarOffice-6.0-writer.sxw": {
+  "format": "SXW (StarOffice 6 Writer)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD.doc": {
+  "format": "DOC (Word 97-2003)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD.docx": {
+  "format": "DOCX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD2003.xml": {
+  "format": "WordprocessingML 2003 XML",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD6.doc": {
+  "format": "DOC (Word 6.0)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_embedded_pdf.docx": {
+  "format": "DOCX with embedded PDF",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_embeded.doc": {
+  "format": "DOC with embedded OLE objects",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_macros.docm": {
+  "format": "DOCM (VBA macros)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_protected_passtika.doc": {
+  "format": "DOC (password-protected)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_protected_passtika.docx": {
+  "format": "DOCX (password-protected, agile encryption)",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORD_template.dotx": {
+  "format": "DOTX",
+  "min": "Full",
+  "target": "Full"
+ },
+ "files/word/testWORKS.wps": {
+  "format": "WPS (MS Works 8 / Kingsoft)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/word/testWORKSWordProcessor4.0.wps": {
+  "format": "WPS (MS Works 4)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/word/testWordPerfect.wpd": {
+  "format": "WPD (WordPerfect 6+)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ },
+ "files/word/testWordPerfect_5_1.wp": {
+  "format": "WP (WordPerfect 5.1)",
+  "min": "Text+metadata",
+  "reason": "viewer: document/approximate",
+  "target": "Full"
+ }
+}

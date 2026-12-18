@@ -141,9 +141,41 @@ def extract_pdf(f, opts) -> dict:
         if buf.full:
             break
     text = buf.text()
+    if pages and not text.strip() and not ocr_text:
+        alt = _pdfium_text(f, used_pw, opts)      # pypdf found nothing: second engine (PDFium) before giving up
+        if alt.strip():
+            text = alt
+            meta["text_engine"] = "pdfium"
     if pages and not text.strip():
         meta["no_text_layer"] = True  # scanned PDF with no OCR result
     return {"text": text, "meta": meta, "doc_time": c}
+
+
+def _pdfium_text(f, password, opts) -> str:
+    try:
+        import pypdfium2 as pdfium
+        f.seek(0)
+        doc = pdfium.PdfDocument(f.read(), password=password or None)
+    except Exception:  # noqa: BLE001
+        return ""
+    buf = TextBuf(opts.max_text_chars)
+    try:
+        n = len(doc)
+        for i in range(n):
+            try:
+                tp = doc[i].get_textpage()
+                t = tp.get_text_range() or ""
+            except Exception:  # noqa: BLE001
+                t = ""
+            buf.add((f"\n\n--- Page {i + 1} ---\n" if n > 1 else "") + t)
+            if buf.full:
+                break
+    finally:
+        try:
+            doc.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return buf.text()
 
 
 # ------------------------------------------------------------------ OOXML

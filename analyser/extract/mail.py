@@ -1,4 +1,5 @@
-"""E-mail extraction: RFC822 .eml / Apple .emlx (stdlib), Outlook .msg (extract_msg).
+"""E-mail extraction: RFC 822 .eml / Apple .emlx / MHT-saved mail (mailformats.mime), Outlook .msg / .oft
+(own MS-OXMSG parser, mailformats.msg), TNEF, S/MIME (.p7m) and OpenPGP objects, Eudora .toc.
 
 Also helpers used by container expansion: compose_eml() (synthesise an RFC 822
 message from parts, used for PST/OST and OLM items) and olm_messages()
@@ -6,28 +7,22 @@ message from parts, used for PST/OST and OLM items) and olm_messages()
 """
 from __future__ import annotations
 
-import email
 import hashlib
 import json
 import logging
+import os
 import re
-from email.header import decode_header, make_header
 from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from typing import Optional
 
-from .textutil import decode_bytes, iso, tidy, to_epoch
+from .textutil import iso, tidy, to_epoch
 
-logging.getLogger("extract_msg").setLevel(logging.ERROR)
 logging.getLogger("olefile").setLevel(logging.ERROR)
 
 
 def dec_header(v) -> str:
-    if v is None:
-        return ""
-    try:
-        return str(make_header(decode_header(str(v)))).strip()
-    except Exception:
-        return str(v).strip()
+    from .mailformats.mime import dec_header as _d
+    return _d(v)
 
 
 def _addrs(values) -> list[tuple[str, str]]:
@@ -87,23 +82,6 @@ def header_block(from_name, from_addr, to, cc, bcc, sent_at, subject) -> str:
     return "\n".join(lines)
 
 
-def _payload_text(part) -> str:
-    try:
-        raw = part.get_payload(decode=True)
-    except Exception:
-        raw = None
-    if raw is None:
-        p = part.get_payload()
-        return p if isinstance(p, str) else ""
-    cs = part.get_content_charset()
-    if cs:
-        try:
-            return raw.decode(cs, "replace")
-        except LookupError:
-            pass
-    return decode_bytes(raw)[0]
-
-
 def _build(res: dict, message_id, in_reply_to, refs, subject, from_name, from_addr, to, cc, bcc, sent_at,
            body, att_names, extra_headers: dict) -> dict:
     email_row = {
@@ -142,24 +120,50 @@ def _build(res: dict, message_id, in_reply_to, refs, subject, from_name, from_ad
     return res
 
 
-_EMLX_LEN = re.compile(rb"^\s*(\d{1,12})[ \t]*\r?\n")
-
-
 def strip_emlx(data: bytes) -> bytes:
     """Apple Mail .emlx: '<byte count>\\n' + RFC 822 message + XML plist. Returns the message."""
-    m = _EMLX_LEN.match(data[:32])
-    if not m:
-        return data
-    n = int(m.group(1))
-    body = data[m.end():]
-    if 0 < n <= len(body) + 2:
-        return body[:n]
-    return body
+    from .mailformats.mime import strip_emlx as _s
+    return _s(data)[0]
+
+
+_KEEP_HEADERS = ("X-Mailer", "User-Agent", "X-Originating-IP", "X-Originating-Email", "Return-Path", "Reply-To",
+                 "Sender", "Organization", "Importance", "Priority", "X-Priority", "Sensitivity",
+                 "Disposition-Notification-To", "Return-Receipt-To", "Thread-Index", "Thread-Topic",
+                 "X-MS-Exchange-Organization-AuthAs", "Authentication-Results", "Received-SPF", "DKIM-Signature",
+                 "X-Gmail-Labels", "X-GM-THRID", "X-Outlook-Folder", "X-Outlook-Message-Class",
+                 "X-Analyser-Source", "X-Analyser-Note", "X-Analyser-Header-Source", "X-Analyser-Derived-Headers",
+                 "X-Outlook-Delivery-Time", "List-Id", "Auto-Submitted", "X-Spam-Status", "X-Apparently-To")
+RAW_HEADERS_MAX = 64 * 1024
+
+
+def _raw_headers_text(head: bytes) -> str:
+    h = head[:RAW_HEADERS_MAX]
+    try:
+        t = h.decode("utf-8")
+    except UnicodeDecodeError:
+        t = h.decode("latin-1")
+    return t + ("\n[... headers truncated]" if len(head) > RAW_HEADERS_MAX else "")
+
+
+def _date_of(v) -> Optional[float]:
+    if not v:
+        return None
+    try:
+        return to_epoch(parsedate_to_datetime(str(v)))
+    except Exception:
+        m = re.search(r"(\d{1,2} \w{3} \d{4} \d{1,2}:\d{2}(?::\d{2})?(?: [+-]\d{4})?)", str(v))
+        if m:
+            try:
+                return to_epoch(parsedate_to_datetime(m.group(1)))
+            except Exception:
+                return None
+    return None
 
 
 def parse_eml_bytes(data: bytes, want_email: bool = True) -> dict:
-    data = strip_emlx(data)
-    msg = email.message_from_bytes(data)
+    from .mailformats.mime import walk
+    pm = walk(data)
+    msg = pm.headers
     subject = dec_header(msg.get("Subject"))
     fn, fa = parseaddr(dec_header(msg.get("From")) if msg.get("From") else "")
     if not fa and msg.get("From"):
@@ -170,53 +174,84 @@ def parse_eml_bytes(data: bytes, want_email: bool = True) -> dict:
         # display name only (e.g. Exchange sender without SMTP address)
         fn, fa = (fn or dec_header(msg.get("From")).strip().strip('"')), ""
     from_name, from_addr = dec_header(fn), (fa or "").strip("<>").lower()
-    to = _addrs(msg.get_all("To") or [])
-    cc = _addrs(msg.get_all("Cc") or [])
-    bcc = _addrs(msg.get_all("Bcc") or [])
-    sent_at = None
-    if msg.get("Date"):
-        try:
-            sent_at = to_epoch(parsedate_to_datetime(str(msg.get("Date"))))
-        except Exception:
-            sent_at = None
-    mid = (_ids(str(msg.get("Message-ID") or "")) or [None])[0]
+    to = _addrs([dec_header(x) if "=?" in str(x) else x for x in (msg.get_all("To") or [])])
+    cc = _addrs([dec_header(x) if "=?" in str(x) else x for x in (msg.get_all("Cc") or [])])
+    bcc = _addrs([dec_header(x) if "=?" in str(x) else x for x in (msg.get_all("Bcc") or [])])
+    sent_at = _date_of(msg.get("Date"))
+    mid = (_ids(str(msg.get("Message-ID") or msg.get("Message-Id") or "")) or [None])[0]
     irt = (_ids(str(msg.get("In-Reply-To") or "")) or [None])[0]
     refs = " ".join(_ids(str(msg.get("References") or ""))) or None
 
-    plain, html, att_names = None, None, []
-    for part in msg.walk():
-        if part.is_multipart():
-            continue
-        ctype = part.get_content_type()
-        disp = (part.get("Content-Disposition") or "").lower()
-        fname = part.get_filename()
-        if fname or "attachment" in disp:
-            att_names.append(dec_header(fname) or "(unnamed)")
-            continue
-        if ctype == "text/plain" and plain is None:
-            plain = _payload_text(part)
-        elif ctype == "text/html" and html is None:
-            html = _payload_text(part)
-        elif ctype in ("message/rfc822",):
-            att_names.append("(attached message)")
-    body = ""
-    title = None
-    if plain and plain.strip():
-        body = tidy(plain)
-    elif html:
-        body, title = html_to_text(html)
+    att_names = [a.name for a in pm.attachments if a.origin != "calendar" or True]
+    att_names += [n for n, _ in pm.messages]
+    body, title = "", None
+    if pm.plain and pm.plain.strip():
+        body = tidy(pm.plain)
+    elif pm.html:
+        body, title = html_to_text(pm.html)
     extra = {}
-    for h in ("X-Mailer", "User-Agent", "X-Originating-IP", "Return-Path", "Reply-To", "Organization",
-              "X-Outlook-Folder", "X-Outlook-Message-Class", "X-Analyser-Source", "X-Analyser-Note"):
-        if msg.get(h):
-            extra[h] = dec_header(msg.get(h))[:500]
+    for h in _KEEP_HEADERS:
+        v = msg.get(h)
+        if v:
+            extra[h] = dec_header(v)[:500]
     recv = msg.get_all("Received") or []
     if recv:
-        extra["Received"] = [" ".join(str(r).split())[:300] for r in recv[:20]]
+        extra["Received"] = [" ".join(str(r).split())[:300] for r in recv[:50]]
     res: dict = {}
     _build(res, mid, irt, refs, subject, from_name, from_addr, to, cc, bcc, sent_at, body, att_names, extra)
+    meta = res["meta"]
     if title:
-        res["meta"]["title"] = title
+        meta["title"] = title
+    meta["raw_headers"] = _raw_headers_text(pm.header_bytes)
+    hs = str(msg.get("X-Analyser-Header-Source") or "").strip()
+    meta["header_source"] = hs or "transport (original message headers)"
+    der = str(msg.get("X-Analyser-Derived-Headers") or "").strip()
+    if der:
+        meta["derived_headers"] = [x.strip() for x in der.split(",") if x.strip()]
+    if pm.security:
+        meta["security"] = pm.security
+    if pm.events:
+        meta["calendar_events"] = [dict(e.get("data") or {}, title=e.get("title")) for e in pm.events][:100]
+        res["artifacts"] = pm.events
+    if pm.defects:
+        meta["mime_defects"] = sorted(set(pm.defects))[:50]
+    if pm.charsets:
+        meta["charsets"] = pm.charsets[:20]
+    if pm.formats:
+        meta["mail_formats"] = sorted(set(pm.formats))
+    if pm.notes:
+        meta["mail_notes"] = pm.notes[:50]
+    if getattr(pm, "emlx", None):
+        meta["emlx"] = pm.emlx
+    if pm.body_source:
+        meta["body_source"] = pm.body_source
+    labels = msg.get("X-Gmail-Labels")
+    if labels:
+        meta["labels"] = [x.strip().strip('"') for x in re.split(r',(?=(?:[^"]*"[^"]*")*[^"]*$)',
+                                                                  dec_header(labels)) if x.strip()]
+        meta["label_source"] = "Google Takeout (X-Gmail-Labels)"
+    if msg.get("X-GM-THRID"):
+        meta["gmail_thread_id"] = str(msg.get("X-GM-THRID")).strip()
+    ctype = str(msg.get("Content-Type") or "").lower()
+    if "multipart/report" in ctype:
+        meta["report"] = ("read receipt / disposition notification (MDN)" if "disposition-notification" in ctype
+                          else "delivery status notification (DSN)" if "delivery-status" in ctype else "report")
+    if msg.get("Disposition-Notification-To") or msg.get("Return-Receipt-To"):
+        meta["read_receipt_requested"] = True
+    # support level
+    enc = [s for s in pm.security if s.get("type") == "encrypted"]
+    if enc:
+        meta["support_level"] = "partial"
+        meta["support_note"] = ("message body is encrypted (" + ", ".join(sorted({s.get("scheme", "") for s in enc}))
+                                + "): headers, recipients and key identifiers extracted; content not decrypted")
+        res["status"] = ("encrypted", meta["support_note"])
+        res["text"] += "\n\n[Encrypted content - not decrypted]"
+    elif any(d.startswith(("MIME nesting", "invalid base64")) for d in pm.defects):
+        meta["support_level"] = "partial"
+        meta["support_note"] = "; ".join(sorted(set(pm.defects)))[:300]
+    else:
+        meta["support_level"] = "full"
+    res["parsed"] = pm
     if not want_email:
         res["email"] = None
         res["comms"] = []
@@ -240,80 +275,165 @@ def _msg_addrs(s) -> list[tuple[str, str]]:
     return out
 
 
-def parse_msg_bytes(data: bytes) -> dict:
-    import extract_msg
-    m = extract_msg.openMsg(data, delayAttachments=True)
+def parse_msg_bytes(data: bytes, name: str = "") -> dict:
+    """Outlook .msg / .oft (own MS-OXMSG parser, see mailformats/msg.py)."""
+    from .mailformats.msg import item_bytes, parse_msg, summary
+    m = parse_msg(data)
+    kind, out = item_bytes(m)
+    info = summary(m)
+    if kind == "eml":
+        res = parse_eml_bytes(out, want_email=True)
+        res["meta"].update(info)
+        res["meta"]["message_class"] = m.msg_class
+    else:
+        res = _pim_item(kind, out, info)
+    if name.lower().endswith(".oft") or (m.p.int(0x0E07) or 0) & 8 and name.lower().endswith(".oft"):
+        res["meta"]["template"] = True
+    res["meta"]["source_format"] = "Outlook template (.oft)" if name.lower().endswith(".oft") else "Outlook .msg"
+    res["meta"]["parser"] = "case-analyser MS-OXMSG (olefile)"
+    res["eml"] = out if kind == "eml" else None
+    return res
+
+
+def _pim_item(kind: str, out: bytes, info: dict) -> dict:
+    """Non-mail Outlook items (contact / appointment / task / note): text + artifacts, no email row."""
+    from . import pim
+    text = out.decode("utf-8", "replace")
+    res: dict = {"meta": dict(info), "email": None, "comms": [], "persons": []}
+    if kind == "vcf":
+        arts, _s = pim.parse_vcf(text, 1000)
+        res["artifacts"] = arts
+        res["text"] = text
+    elif kind == "ics":
+        arts, summ = pim.parse_ics(text, 1000)
+        res["artifacts"] = arts
+        res["text"] = summ + "\n\n" + text
+        ts = [a.get("ts") for a in arts if a.get("ts")]
+        if ts:
+            res["doc_time"] = min(ts)
+    else:
+        res["text"] = text
+    res["meta"]["support_level"] = "full"
+    return res
+
+
+# ----------------------------------------------------------------- analysis entry point
+
+MAIL_KINDS = {"eml", "msg", "mht", "tnef", "p7m", "pgp", "toc", "msf"}
+
+
+def _maildir_flags(name: str) -> Optional[dict]:
+    m = re.search(r"[:!;]2,([A-Za-z]*)$", name or "")
+    if not m:
+        return None
+    letters = m.group(1)
+    names = {"P": "passed (resent/forwarded)", "R": "replied", "S": "seen", "T": "trashed", "D": "draft",
+             "F": "flagged"}
+    return {"flags": [names.get(c, c) for c in letters if c.isupper()],
+            "keywords": [c for c in letters if c.islower()], "raw": letters}
+
+
+def analyse_mail(kind: str, data: bytes, name: str = "") -> dict:
+    """Analysis of one mail-family object (called from analyse.py). Returns a dict with keys
+    text / meta / email / comms / persons / artifacts / doc_time and optional status=(status, detail).
+    Never raises for malformed input that can be partially read; unsupported -> strings + note."""
+    k = kind or "eml"
     try:
-        subject = (getattr(m, "subject", None) or "").strip()
-        sender = getattr(m, "sender", None) or ""
-        lst = _addrs([sender]) if sender else []
-        from_name, from_addr = lst[0] if lst else ("", "")
-        if not from_addr:
-            from_name = sender
-        try:
-            sea = m.getStringStream("__substg1.0_5D01") or m.getStringStream("__substg1.0_0C1F")
-            if sea and "@" in sea and (not from_addr or "@" not in from_addr):
-                from_addr = sea.strip().lower()
-        except Exception:
-            pass
-        to = _msg_addrs(getattr(m, "to", None))
-        cc = _msg_addrs(getattr(m, "cc", None))
-        bcc = _msg_addrs(getattr(m, "bcc", None))
-        sent_at = None
-        try:
-            d = m.date
-            if d is not None:
-                sent_at = to_epoch(d) if not isinstance(d, str) else to_epoch(parsedate_to_datetime(d))
-        except Exception:
-            sent_at = None
-        hdr = None
-        try:
-            hdr = m.header
-        except Exception:
-            hdr = None
-        mid = irt = refs = None
-        if hdr is not None:
-            mid = (_ids(str(hdr.get("Message-ID") or "")) or [None])[0]
-            irt = (_ids(str(hdr.get("In-Reply-To") or "")) or [None])[0]
-            refs = " ".join(_ids(str(hdr.get("References") or ""))) or None
-        if not mid:
-            try:
-                mid = (_ids(getattr(m, "messageId", None) or "") or [None])[0]
-            except Exception:
-                mid = None
-        body = ""
-        try:
-            body = m.body or ""
-        except Exception:
-            body = ""
-        if not body.strip():
-            try:
-                hb = m.htmlBody
-                if hb:
-                    body = html_to_text(hb.decode("utf-8", "replace") if isinstance(hb, bytes) else hb)[0]
-            except Exception:
-                pass
-        body = tidy(body)
-        att_names = []
-        try:
-            for a in m.attachments:
-                att_names.append(getattr(a, "longFilename", None) or getattr(a, "shortFilename", None)
-                                 or getattr(a, "name", None) or "(unnamed)")
-        except Exception:
-            pass
-        extra = {}
-        try:
-            extra["message_class"] = m.classType
-        except Exception:
-            pass
-        res: dict = {}
-        _build(res, mid, irt, refs, subject, from_name, from_addr, to, cc, bcc, sent_at, body, att_names, extra)
+        if k == "msg":
+            return parse_msg_bytes(data, name)
+        if k == "tnef":
+            return _analyse_tnef(data)
+        if k == "p7m":
+            return _analyse_p7m(data, name)
+        if k == "pgp":
+            return _analyse_pgp(data)
+        if k == "toc":
+            from .mailformats.stores import eudora_toc
+            return eudora_toc(data)
+        if k == "msf":
+            from .mailformats.stores import msf_analysis
+            return msf_analysis(data)
+        res = parse_eml_bytes(data, want_email=(k == "eml"))
+        if k == "eml":
+            fl = _maildir_flags(os.path.basename(name or ""))
+            if fl:
+                res["meta"]["maildir"] = fl
+            if (name or "").lower().endswith(".partial.emlx"):
+                res["meta"]["support_level"] = "partial"
+                res["meta"]["support_note"] = ("Apple Mail .partial.emlx: attachment bodies are stored separately "
+                                               "(Attachments/ folder next to the message)")
         return res
-    finally:
-        try:
-            m.close()
-        except Exception:
-            pass
+    except Exception as e:  # noqa: BLE001
+        from .textutil import strings
+        return {"text": strings(data[:32 * 1024 * 1024]), "meta": {
+            "support_level": "partial", "extraction": "strings", "support_note": f"{k} parser failed ({type(e).__name__}: {str(e)[:200]}); "
+                                                       f"text from strings fallback"},
+            "status": ("corrupt", f"{k}: {type(e).__name__}: {str(e)[:200]}")}
+
+
+def _analyse_tnef(data: bytes) -> dict:
+    from .mailformats.msg import attachments_for_mime, summary
+    from .mailformats.tnef import parse_tnef
+    m = parse_tnef(data)
+    plain, html = m.item.bodies()
+    body = plain or (html_to_text(html)[0] if html else "")
+    atts, notes = attachments_for_mime(m)
+    meta = summary(m)
+    meta.update({"source_format": "TNEF (winmail.dat)", "attachments": [a[0] for a in atts],
+                 "support_level": "full"})
+    if notes:
+        meta["mail_notes"] = notes
+    text = f"Subject: {m.subject}\nMessage class: {m.msg_class}\n"
+    if atts:
+        text += "Attachments: " + ", ".join(a[0] for a in atts) + "\n"
+    return {"text": text + "\n" + tidy(body), "meta": meta}
+
+
+def _analyse_p7m(data: bytes, name: str) -> dict:
+    from .mailformats import smime
+    info = smime.parse_cms(data)
+    meta = {"security": [smime.summary(info)], "source_format": "PKCS#7 / CMS (" + info.get("type", "?") + ")"}
+    content = info.get("content")
+    lines = [f"PKCS#7 {info.get('type')}"]
+    for s in info.get("signers", []):
+        lines.append(f"Signer: {s.get('subject', '?')} serial {s.get('serial', '?')} - {s.get('verification', '')}")
+    for r in info.get("recipients", []):
+        lines.append(f"Recipient: {r.get('issuer', r.get('subject_key_id', '?'))} serial {r.get('serial', '?')}")
+    res: dict = {"meta": meta}
+    if info.get("type") == "encrypted":
+        meta["support_level"] = "partial"
+        meta["support_note"] = "encrypted CMS envelope: recipients recorded; content not decrypted"
+        res["status"] = ("encrypted", meta["support_note"])
+    else:
+        meta["support_level"] = "full"
+        if content is not None:
+            meta["content_size"] = len(content)
+            meta["support_note"] = "signed content is extracted as a child item"
+    res["text"] = "\n".join(lines)
+    return res
+
+
+def _analyse_pgp(data: bytes) -> dict:
+    from .mailformats import pgp
+    text = data.decode("utf-8", "replace")
+    blocks = pgp.find_inline(text)
+    if not blocks:
+        info = pgp.parse_packets(data)
+        blocks = [{"scheme": "OpenPGP (binary)", "type": "encrypted" if info.get("encrypted") else "signed",
+                   "key_ids": info.get("key_ids"), "recipient_key_ids": info.get("recipient_key_ids"),
+                   "text": info["content"].decode("utf-8", "replace") if info.get("content") is not None else None}]
+    meta = {"security": [{k: v for k, v in b.items() if k not in ("span", "text")} for b in blocks],
+            "source_format": "OpenPGP"}
+    out = [b["text"] for b in blocks if b.get("text")]
+    res = {"meta": meta, "text": "\n\n".join(out) or ("" if any(b.get("type") == "encrypted" for b in blocks)
+                                                       else text[:100000])}
+    if any(b.get("type") == "encrypted" for b in blocks) and not out:
+        meta["support_level"] = "partial"
+        meta["support_note"] = "OpenPGP encrypted: recipient key ids recorded; content not decrypted"
+        res["status"] = ("encrypted", meta["support_note"])
+    else:
+        meta["support_level"] = "full"
+    return res
 
 
 # ----------------------------------------------------------------- synthesis
@@ -421,7 +541,20 @@ def olm_messages(xml: bytes) -> list[dict]:
     """Parse an OLM message XML file (<emails><email>...</email></emails>)."""
     import xml.etree.ElementTree as ET
     from email.utils import format_datetime
-    root = ET.fromstring(xml)
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        # hardening: invalid XML characters / undeclared entities / truncated exports
+        fixed = re.sub(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]", b"", xml)
+        fixed = re.sub(rb"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)", b"&amp;", fixed)
+        try:
+            root = ET.fromstring(fixed)
+        except ET.ParseError:
+            try:
+                from lxml import etree as LET
+                root = ET.fromstring(LET.tostring(LET.fromstring(fixed, LET.XMLParser(recover=True))))
+            except Exception:
+                raise
     emails = [e for e in root.iter() if _local(e.tag).lower() == "email"] or [root]
     out = []
     for em in emails:

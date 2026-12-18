@@ -1,0 +1,31 @@
+From: Asha Rao <asha.rao@example.org>
+To: Vikram Singh <vikram@example.net>
+Date: Wed, 15 Nov 2023 00:13:20 -0000
+MIME-Version: 1.0
+Subject: PGP/MIME encrypted
+Message-ID: <pgp2@example.org>
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted"; boundary="pgpb0undary"
+
+--pgpb0undary
+Content-Type: application/pgp-encrypted
+
+Version: 1
+
+--pgpb0undary
+Content-Type: application/octet-stream; name="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+hQEMAyxr1+s4E39IAQf+ON+If4NT6T4j3tDOPoqbWgxsVNLgEPT+hOhRLL0Grxtw
+CvUhddJHz45oTdh7bbVtOqlck5KAI5VmMmx1L8OJKvZ6wMkwx5HvUTkSwDhaG4a2
+IqiqXJ48zQgqU4uh5sEQCHnDv493nTN8Ug+vOww6tCKxgIaUskaJzL5tVEQQZ6lO
+hN/YeDKL8JZ73YNTu3UnYEQ8p+OsLgFP4IeC43d1bekHeHO4ZOtTuYRvVY5ZD48m
+0wJzvhniwa2CtR+xuVYYO+1ZWXQICZjtssKQyRMglQWT4VCgCs7sn47SVyoqIUeG
+6QqMV7kyAVXAxWhxVSol8fj1stW3zfz/YKZ5bGkiLNSZAQkCEGlc3eOQt1ohuI6o
+EgcoXkO0fcGgYJ40BUJJUtJxaVxnCfJ7bNCxk+6rGm8QtH7nM8zs3MRwusfpKisC
+e717EoLXxqytLCVlkEc/JUVnKHqgdwlsuwEgmG0C+GklsKaxDhPNRlCwiD5R9RbC
+8iV0LcyE/Uh2D6+G2htsXLO6gxEgS4ZfR36aXvQ+tvQYLMV6Yngz3kD5
+=FfyU
+-----END PGP MESSAGE-----
+
+--pgpb0undary--

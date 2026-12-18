@@ -1,0 +1,5 @@
+// <!-- <mdb:mork:z v="1.4"/> -->
+< <(a=c)> // (f=iso-8859-1)
+  (B8=subject)(B9=sender)>
+<(80=Shipment schedule)(81=asha.rao@example.org)>
+{1:^80 {(k^BF:c)(s=9)} [1(^B8^80)(^B9^81)]}

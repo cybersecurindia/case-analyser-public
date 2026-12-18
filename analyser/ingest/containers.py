@@ -464,11 +464,51 @@ def _drop_last_if(sink: ChildSink, member: str):
                 pass
 
 
-def expand_office(src: Source, sink: ChildSink):
-    def flt(n: str) -> bool:
-        low = n.lower()
-        return "/embeddings/" in low or low.rsplit("/", 1)[-1].startswith("oleobject")
-    expand_zip(src, sink, flt)
+def expand_office(src: Source, sink: ChildSink, outer_name: str = ""):
+    """Embedded objects of documents. OOXML: */embeddings/* parts; other families (legacy OLE Office, RTF,
+    OneNote, CHM, webarchive, iWork) via analyser/extract/formats/embedded.py."""
+    with src.open() as f:
+        head = f.read(4096)
+    if head[:4] == b"ITSF":                                   # CHM: topic pages via 7-Zip
+        expand_7zcli(src, sink, outer_name or "help.chm", fmt="CHM")
+        bad = [c for c in sink.children if c.get("status") == "corrupt"]
+        if bad and all(c["member"].lstrip("/").startswith(("#", "$", "::")) or not c.get("size") for c in bad):
+            sink.children = [c for c in sink.children if c not in bad]   # CHM-internal index streams only
+            if sink.status == "corrupt":
+                sink.status, sink.detail = None, None
+        return
+    if head[:2] == b"PK":
+        try:
+            with src.open() as f, zipfile.ZipFile(f) as z:
+                names = z.namelist()
+        except zipfile.BadZipFile:
+            names = []
+        if any(n.startswith("Index/") or n in ("index.xml", "index.apxl", "index.xml.gz", "index.apxl.gz")
+               for n in names):                               # Apple iWork: media + preview
+            expand_zip(src, sink, lambda n: n.startswith(("Data/", "QuickLook/Preview")) or n == "preview.pdf")
+            return
+
+        def flt(n: str) -> bool:
+            low = n.lower()
+            return "/embeddings/" in low or low.rsplit("/", 1)[-1].startswith("oleobject")
+        expand_zip(src, sink, flt)
+        return
+    from analyser.extract.formats import embedded
+    data = src.bytes()
+    if head[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        gen = embedded.ole_children(data)
+    elif head.lstrip()[:5] == b"{\\rtf":
+        gen = embedded.rtf_children(data)
+    elif head[:16] in (bytes.fromhex("e4525c7b8cd8a74daeb15378d02996d3"),):
+        gen = embedded.onenote_children(data)
+    elif head.startswith(b"bplist"):
+        gen = embedded.webarchive_children(data)
+    else:
+        return
+    for member, payload, name in gen:
+        if not sink.check_room():
+            break
+        sink.add_bytes(member, payload, None, name=name)
 
 
 # ======================================================================
@@ -1215,6 +1255,9 @@ def expand_mbox(src: Source, sink: ChildSink):
             prev_blank = line in (b"\n", b"\r\n")
             line = f.readline()
         finish()
+    from analyser.extract.mailformats.recon import reconciliation
+    sink.item_meta["mail_reconciliation"] = reconciliation(
+        "none (mbox has no index; separators counted)", None, idx, 0, {"separators_found": idx})
 
 
 def _content_length(head: bytes) -> int | None:
@@ -1256,128 +1299,206 @@ def _cl_body(f, cur: ChildBuffer, clen: int) -> bool:
         return False
 
 
-def _attachment_parts(msg):
-    """Yield (filename, bytes) for attachments of a parsed email (compat32)."""
-    n = 0
-    for part in msg.walk():
-        if part.is_multipart():
-            continue
-        ctype = part.get_content_type()
-        maintype = part.get_content_maintype()
-        fname = part.get_filename()
-        disp = (part.get("Content-Disposition") or "").lower()
-        if fname:
-            fname = _decode_header(fname)
-        if maintype == "message" or ctype == "message/rfc822":
-            continue  # handled by parent loop below
-        is_body = (maintype == "text" and not fname and "attachment" not in disp)
-        if is_body:
-            continue
-        if maintype == "multipart":
-            continue
-        payload = part.get_payload(decode=True)
-        if payload is None:
-            continue
-        n += 1
-        if not fname:
-            ext = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "application/pdf": "pdf"}.get(ctype)
-            if not ext:
-                import mimetypes
-                ext = (mimetypes.guess_extension(ctype) or ".bin").lstrip(".")
-            fname = f"attachment-{n}.{ext}"
-        yield fname, payload
-
-
-def expand_eml(src: Source, sink: ChildSink):
-    from analyser.extract.mail import strip_emlx
-    raw = strip_emlx(src.bytes())
-    msg = email.message_from_bytes(raw, policy=email.policy.compat32)
+def _uniq_namer():
     seen: dict[str, int] = {}
 
     def uniq(n: str) -> str:
-        n = safe_name(n.replace("\\", "/").rsplit("/", 1)[-1])
-        if n in seen:
-            seen[n] += 1
+        n = safe_name((n or "attachment").replace("\\", "/").rsplit("/", 1)[-1])
+        key = n.lower()
+        if key in seen:
+            seen[key] += 1
             root, dot, ext = n.rpartition(".")
-            n = f"{root} ({seen[n]}).{ext}" if dot else f"{n} ({seen[n]})"
+            n = f"{root} ({seen[key]}).{ext}" if dot else f"{n} ({seen[key]})"
         else:
-            seen[n] = 1
+            seen[key] = 1
         return n
-
-    # attached messages (message/rfc822): keep as .eml
-    for part in _without_rfc822(msg).walk():
-        if part.get_content_type() == "message/rfc822":
-            inner = part.get_payload()
-            if isinstance(inner, list) and inner:
-                inner = inner[0]
-            try:
-                data = inner.as_bytes() if hasattr(inner, "as_bytes") else bytes(inner)
-            except Exception:
-                data = part.as_bytes()
-            fname = part.get_filename()
-            name = _decode_header(fname) if fname else (safe_name(_decode_header(inner.get("Subject", "")) or
-                                                                  "attached message", 80) + ".eml")
-            sink.add_bytes(uniq(name), data)
-    for fname, payload in _attachment_parts(_without_rfc822(msg)):
-        sink.add_bytes(uniq(fname), payload)
+    return uniq
 
 
-def _without_rfc822(msg):
-    """Walk wrapper that yields message/rfc822 parts but does not descend into them
-    (attachments of an attached message belong to that message's own expansion)."""
-    class _W:
-        def walk(self_inner):
-            stack = [msg]
-            while stack:
-                p = stack.pop(0)
-                yield p
-                if p is not msg and p.get_content_type() == "message/rfc822":
-                    continue
-                if p.is_multipart():
-                    stack[0:0] = list(p.get_payload())
-    return _W()
+def expand_eml(src: Source, sink: ChildSink):
+    """Attachments of an RFC 822 message (mailformats.mime walker): MIME attachments, attached messages
+    (.eml), TNEF (winmail.dat) contents, uuencode / yEnc files, S/MIME-wrapped content, calendar invites."""
+    from analyser.extract.mailformats.mime import walk
+    pm = walk(src.bytes())
+    uniq = _uniq_namer()
+    for name, data in pm.messages:
+        sink.add_bytes(uniq(name), data)
+    for a in pm.attachments:
+        sink.add_bytes(uniq(a.name), a.data)
+    if pm.formats:
+        sink.item_meta["mail_formats"] = sorted(set(pm.formats))
 
 
 def expand_msg(src: Source, sink: ChildSink):
-    import extract_msg
-    m = extract_msg.openMsg(src.path if src.data is None else src.data, delayAttachments=False)
+    """Attachments of an Outlook .msg/.oft (own MS-OXMSG parser): files, embedded items (as .eml/.ics/.vcf),
+    OLE objects (as compound files / packaged files); by-reference links recorded as placeholders."""
+    from analyser.extract.mailformats.msg import parse_msg
+    m = parse_msg(src.bytes())
+    _emit_mapi_attachments(m, sink)
+
+
+def _emit_mapi_attachments(m, sink: ChildSink):
+    from analyser.extract.mailformats.msg import attachments_for_mime
+    uniq = _uniq_namer()
+    atts, notes = attachments_for_mime(m)
+    for name, data, _mime, _cid in atts:
+        sink.add_bytes(uniq(name), data)
+    for a in m.attachments:
+        if a.embedded is None and a.data is None:
+            sink.add_placeholder(uniq(a.name), "unsupported", a.note or "attachment without content")
+    if notes:
+        sink.item_meta["attachment_notes"] = notes[:100]
+
+
+def expand_tnef(src: Source, sink: ChildSink):
+    from analyser.extract.mailformats.tnef import parse_tnef
+    _emit_mapi_attachments(parse_tnef(src.bytes()), sink)
+
+
+def expand_p7m(src: Source, sink: ChildSink, outer_name: str = ""):
+    """CMS signed data: the signed content becomes the child (name without the .p7m suffix)."""
+    from analyser.extract.mailformats import smime
+    info = smime.parse_cms(src.bytes())
+    content = info.get("content")
+    sink.item_meta["security"] = [smime.summary(info)]
+    if content is None:
+        return
+    base = os.path.basename(outer_name.replace("\\", "/")) or "content"
+    name = base[:-4] if base.lower().endswith((".p7m", ".p7s", ".p7z")) else base + ".content"
+    if "." not in name:
+        name += ".bin"
+    sink.add_bytes(safe_name(name), content)
+
+
+def _buffer(src: Source):
+    """mmap of a file source (or the bytes) for large binary stores."""
+    import mmap
+    if src.data is not None:
+        return src.data, None
+    fh = open(src.path, "rb")
     try:
-        seen: dict[str, int] = {}
-        for i, att in enumerate(getattr(m, "attachments", []) or [], 1):
-            data = getattr(att, "data", None)
-            name = None
-            for a in ("longFilename", "shortFilename", "displayName", "name"):
-                v = getattr(att, a, None)
-                if isinstance(v, str) and v.strip():
-                    name = v.strip()
-                    break
-            if data is not None and not isinstance(data, (bytes, bytearray)):
-                # embedded message
-                sub = data
-                try:
-                    data = sub.exportBytes()
-                except Exception:
-                    data = None
-                subj = getattr(sub, "subject", None) or name or f"embedded-{i}"
-                name = safe_name(str(subj), 80) + ".msg"
-            if not name:
-                name = f"attachment-{i}.bin"
-            name = safe_name(name)
-            if name in seen:
-                seen[name] += 1
-                root, dot, ext = name.rpartition(".")
-                name = f"{root} ({seen[name]}).{ext}" if dot else f"{name} ({seen[name]})"
-            else:
-                seen[name] = 1
-            if data is None:
-                sink.add_placeholder(name, "unsupported", "attachment type not supported (link/OLE)")
+        return mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ), fh
+    except ValueError:  # empty file
+        fh.close()
+        return b"", None
+
+
+def expand_dbx(src: Source, sink: ChildSink):
+    from analyser.extract.mailformats import dbx
+    from analyser.extract.mailformats.recon import reconciliation
+    buf, fh = _buffer(src)
+    try:
+        st = dbx.parse_store(buf)
+        if st["kind"] == "folders":
+            sink.item_meta.update({"mail_store": "Outlook Express Folders.dbx", "dbx_folders": st["folders"][:2000],
+                                   "support_level": "full",
+                                   "support_note": "folder tree of the Outlook Express store (no messages)"})
+            return
+        n_ok = 0
+        for i, (info, raw) in enumerate(st["messages"], 1):
+            subj = info.get("subject") or _subject_of(raw[:65536].split(b"\r\n\r\n", 1)[0])
+            nm = _msg_name(i, subj)
+            rec = info.get("received") or info.get("created")
+            if not raw:
+                sink.add_placeholder(nm, "corrupt", "DBX index entry without message data")
                 continue
-            sink.add_bytes(name, bytes(data))
+            hdr = (f"X-Analyser-Source: Outlook Express DBX message\r\n"
+                   f"X-Analyser-Note: DBX flags {', '.join(dbx.flags_text(info.get('flags'))) or 'none'}\r\n")
+            sink.add_bytes(nm, hdr.encode() + raw, rec.timestamp() if rec else None, name=nm)
+            n_ok += 1
+        for i, raw in enumerate(st["recovered"], 1):
+            nm = _msg_name(i, _subject_of(raw[:65536].split(b"\r\n\r\n", 1)[0]))
+            sink.add_bytes(f"[Recovered]/{nm}", b"X-Analyser-Source: Outlook Express DBX (recovered, not in index)"
+                                                b"\r\n" + raw, name=nm)
+        sink.item_meta.update({"mail_store": "Outlook Express DBX", "support_level": "full",
+                               "mail_reconciliation": reconciliation(
+                                   "DBX header item count", st["declared_count"], n_ok, st["errors"],
+                                   {"recovered_items": len(st["recovered"]),
+                                    "index_entries": len(st["messages"])})})
     finally:
+        if fh is not None:
+            buf.close()
+            fh.close()
+
+
+def _expand_store(src: Source, sink: ChildSink, fn):
+    buf, fh = _buffer(src)
+    try:
+        def emit(member, data, mtime):
+            sink.add_bytes(member, data, mtime)
+        sink.item_meta.update(fn(buf, emit))
+    finally:
+        if fh is not None:
+            buf.close()
+            fh.close()
+
+
+_FOXMAIL_SEP = re.compile(rb"\x10{7}\x11{6}(.?)\r?\n", re.S)
+
+
+def expand_foxmail(src: Source, sink: ChildSink):
+    """Foxmail .box mailbox: messages separated by 0x10*7 0x11*6 + status byte + newline."""
+    from analyser.extract.mailformats.recon import reconciliation
+    buf, fh = _buffer(src)
+    try:
+        seps = list(_FOXMAIL_SEP.finditer(buf))
+        n = 0
+        for i, m in enumerate(seps):
+            end = seps[i + 1].start() if i + 1 < len(seps) else len(buf)
+            raw = bytes(buf[m.end():end])
+            if not raw.strip():
+                continue
+            n += 1
+            nm = _msg_name(n, _subject_of(raw[:65536].split(b"\n\n", 1)[0].split(b"\r\n\r\n", 1)[0]))
+            st = m.group(1).decode("latin-1")
+            hdr = f"X-Analyser-Source: Foxmail .box message (status byte '{st}')\r\n".encode()
+            sink.add_bytes(nm, hdr + raw, _email_date(raw[:65536]), name=nm)
+        sink.item_meta.update({"mail_store": "Foxmail mailbox (.box)", "support_level": "full",
+                               "mail_reconciliation": reconciliation("Foxmail separators", len(seps), n, 0)})
+    finally:
+        if fh is not None:
+            buf.close()
+            fh.close()
+
+
+def expand_nsf(src: Source, sink: ChildSink):
+    from analyser.extract.mailformats.stores import nsf_expand
+    _expand_store(src, sink, nsf_expand)
+
+
+def expand_oe4(src: Source, sink: ChildSink):
+    from analyser.extract.mailformats.stores import oe4_expand
+    _expand_store(src, sink, oe4_expand)
+
+
+def expand_groupwise(src: Source, sink: ChildSink, outer_name: str):
+    from analyser.extract.mailformats.stores import groupwise_expand
+    _expand_store(src, sink, lambda b, e: groupwise_expand(b, e, os.path.basename(outer_name)))
+
+
+def expand_edb(src: Source, sink: ChildSink):
+    from analyser.extract.mailformats.stores import edb_expand
+
+    def emit(member, data, mtime):
+        sink.add_bytes(member, data, mtime)
+    try:
+        with src.open() as fo:
+            sink.item_meta.update(edb_expand(fo, emit))
+    except LimitReached:
+        raise
+    except Exception as e:  # damaged / dirty-shutdown database: strings fallback
+        buf, fh = _buffer(src)
         try:
-            m.close()
-        except Exception:
-            pass
+            from analyser.extract.mailformats.stores import text_runs
+            sink.add_bytes("[EDB extracted text].txt", text_runs(buf).encode("utf-8"))
+        finally:
+            if fh is not None:
+                buf.close()
+                fh.close()
+        sink.item_meta.update({"mail_store": "ESE database (EDB)", "support_level": "partial",
+                               "extraction": "strings",
+                               "support_note": f"libesedb could not open the database ({type(e).__name__}: "
+                                               f"{str(e)[:150]}); readable text extracted"})
 
 
 # ======================================================================
@@ -1394,11 +1515,14 @@ def expand_olm(src: Source, sink: ChildSink):
         used: set[str] = set()
         counters: dict[str, int] = {}
         n_msgs = 0
+        n_xml = n_bad = 0
         for info in infos:
             fn = info.filename
             if "com.microsoft.__Messages/" not in fn or not fn.lower().endswith(".xml"):
                 continue
+            n_xml += 1
             if info.file_size > OLM_XML_MAX or info.flag_bits & 1:
+                n_bad += 1  # kept as a raw member below
                 continue
             try:
                 xml = zf.read(info)
@@ -1406,6 +1530,7 @@ def expand_olm(src: Source, sink: ChildSink):
             except LimitReached:
                 raise
             except Exception:
+                n_bad += 1  # kept as a raw member below (searchable XML)
                 continue
             if not msgs:
                 continue
@@ -1434,6 +1559,10 @@ def expand_olm(src: Source, sink: ChildSink):
                 sink.add_bytes(f"{prefix}/{nm}" if prefix else nm, data, m.get("time"), name=nm)
                 n_msgs += 1
         sink.item_meta["olm_messages"] = n_msgs
+        from analyser.extract.mailformats.recon import reconciliation
+        sink.item_meta["mail_reconciliation"] = reconciliation(
+            "OLM message XML files", n_xml, n_xml - n_bad, n_bad,
+            {"messages": n_msgs, "note": "unparseable message XML files are kept as raw members" if n_bad else None})
         for info in infos:
             if info.filename in used:
                 continue
@@ -1512,7 +1641,7 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     if kind == "zip":
         _with_cli_fallback(lambda: expand_zip(src, sink), src, sink, outer_name, "ZIP")
     elif kind == "office":
-        expand_office(src, sink)
+        expand_office(src, sink, outer_name)
     elif kind == "7z":
         _with_cli_fallback(lambda: expand_7z(src, sink), src, sink, outer_name, "7z")
     elif kind == "rar":
@@ -1534,6 +1663,22 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
         expand_pst(src, sink, outer_name)
     elif kind == "olm":
         _with_cli_fallback(lambda: expand_olm(src, sink), src, sink, outer_name, "OLM")
+    elif kind == "tnef":
+        expand_tnef(src, sink)
+    elif kind == "p7m":
+        expand_p7m(src, sink, outer_name)
+    elif kind == "dbx":
+        expand_dbx(src, sink)
+    elif kind == "oe4":
+        expand_oe4(src, sink)
+    elif kind == "nsf":
+        expand_nsf(src, sink)
+    elif kind == "edb":
+        expand_edb(src, sink)
+    elif kind == "groupwise":
+        expand_groupwise(src, sink, outer_name)
+    elif kind == "foxmail":
+        expand_foxmail(src, sink)
     elif kind == "split":
         expand_split(src, sink, outer_name)
     elif kind in CLI_KINDS:

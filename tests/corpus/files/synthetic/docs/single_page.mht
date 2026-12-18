@@ -1,0 +1,21 @@
+From: <Saved by Windows Internet Explorer 8>
+Subject: Order page
+Date: Tue, 14 Nov 2023 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/related; type="text/html"; boundary="----=_NextPart_000"
+
+------=_NextPart_000
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+Content-Location: http://shop.example/order/117
+
+<html><body><h1>Order 117</h1><p>Paid GBP 14,820 to Baltic Rotor.</p><img src=3D"logo.png"></body></html>
+
+------=_NextPart_000
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Location: http://shop.example/order/logo.png
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==
+
+------=_NextPart_000--

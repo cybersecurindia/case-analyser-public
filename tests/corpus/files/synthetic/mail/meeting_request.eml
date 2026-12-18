@@ -1,0 +1,31 @@
+Content-Type: multipart/alternative;
+ boundary="===============5446423471128171049=="
+MIME-Version: 1.0
+From: Asha Rao <asha.rao@example.org>
+To: vikram@example.net
+Subject: Invitation: Handover at Mundra gate 4
+Date: Wed, 15 Nov 2023 01:13:20 -0000
+Message-ID: <invite1@example.org>
+
+--===============5446423471128171049==
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+You have been invited: Handover at Mundra gate 4, 17 Nov 2023 16:30 UTC.
+--===============5446423471128171049==
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-Type: text/calendar; charset="utf-8"; method="REQUEST"
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KUFJPRElEOi0vL01pY3Jvc29mdCBDb3Jwb3Jh
+dGlvbi8vT3V0bG9vayAxNi4wIE1JTUVESVIvL0VODQpNRVRIT0Q6UkVRVUVTVA0KQkVHSU46VkVW
+RU5UDQpVSUQ6MDQwMDAwMDA4MjAwRTAwMDc0QzVCNzEwMUE4MkUwMDgwMDAwMDAwMDENCkRUU1RB
+TVA6MjAyMzExMTRUMTAwMDAwWg0KRFRTVEFSVDoyMDIzMTExN1QxNjMwMDBaDQpEVEVORDoyMDIz
+MTExN1QxNzMwMDBaDQpTVU1NQVJZOkhhbmRvdmVyIGF0IE11bmRyYSBnYXRlIDQNCkxPQ0FUSU9O
+Ok11bmRyYSBQb3J0DQpPUkdBTklaRVI7Q049QXNoYSBSYW86bWFpbHRvOmFzaGEucmFvQGV4YW1w
+bGUub3JnDQpBVFRFTkRFRTtDTj1WaWtyYW0gU2luZ2g7UlNWUD1UUlVFOm1haWx0bzp2aWtyYW1A
+ZXhhbXBsZS5uZXQNCkRFU0NSSVBUSU9OOkJyaW5nIHRoZSBiaWxsIG9mIGxhZGluZy4NCkVORDpW
+RVZFTlQNCkVORDpWQ0FMRU5EQVINCg==
+
+--===============5446423471128171049==--

@@ -1,0 +1,23 @@
+From: Asha Rao <asha.rao@example.org>
+To: Vikram Singh <vikram@example.net>
+Date: Wed, 15 Nov 2023 00:13:20 -0000
+MIME-Version: 1.0
+Subject: inline PGP
+Message-ID: <pgp3@example.org>
+Content-Type: text/plain
+
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Inline PGP: payment 14,820 confirmed.
+-----BEGIN PGP SIGNATURE-----
+
+iQEzBAEBCgAdFiEED1vwMx40xAD30N7CLGvX6zgTf0gFAmsk78sACgkQLGvX6zgT
+f0gv6ggAkcVR0FI9uGYcQ2DM0fUOXrvXqampJHR1jOZ9SdMQDa9Hd3oYVRVsoQ4v
+bc7JGr3bqOCkYLahl0zPhyZ6p6/C3QP3TWPBI9EuFvZbo+pOLpf9YwDsiyGF6Nhp
+VAma6jL+gVZ3/WtWn1PQyWOsBGUM4BTb7mojugJfoOE1XWQIVnehu78UQiPFezjz
+y36+2KHStOB+bFQKkMB+wjMA+DViY2L/jifV3fvOvSvYbQU+jgWBhU2aBkjxwgvm
+yrbuS0QpyKXYNFKmC7nMwLwNcI7Cp3kLb5kTQy7RfH4CZwJBOylyCUUqJZBfHwpv
+4GY1xrpUdXSr27uDOZVa0zj0Hg/e6g==
+=BIzT
+-----END PGP SIGNATURE-----

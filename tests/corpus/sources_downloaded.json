@@ -1,0 +1,1290 @@
+[
+ {
+  "path": "files/word/testWORD.doc",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD.doc",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "5ca19b67876f284a0e04ed06df44a004f850629a871fe522d014e1fdff912799",
+  "size": 32768
+ },
+ {
+  "path": "files/word/testWORD6.doc",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD6.doc",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50",
+  "size": 6656
+ },
+ {
+  "path": "files/word/testWORD.docx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD.docx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "67797f5691cb5346201f1c40000a959f9f08d05d0b4493b4291e8d5f16e81e65",
+  "size": 13436
+ },
+ {
+  "path": "files/word/testWORD_macros.docm",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_macros.docm",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "8c30f81956e2f8c9e243bab09038fadb1cce36b593540484e5edcbcc1b56c1d3",
+  "size": 17322
+ },
+ {
+  "path": "files/word/testWORD_template.dotx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_template.dotx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "e21a1c1e7c1f30176bf03e5228282750afd6a6708f6706eb9906c6254c08fbae",
+  "size": 59583
+ },
+ {
+  "path": "files/word/testWORD_protected_passtika.doc",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_protected_passtika.doc",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "9231e724bb17a2e5f74815728d90b06e15684cf5fb2443a6fa24deebd33be952",
+  "size": 22016
+ },
+ {
+  "path": "files/word/testWORD_protected_passtika.docx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_protected_passtika.docx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "09b941cabd222172dfd0b213a6a3fd404348b930ca285fa951bad14afb0fdf5c",
+  "size": 14336
+ },
+ {
+  "path": "files/word/testWORD_embedded_pdf.docx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_embedded_pdf.docx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "8af6790699d2bea7b91720b6ecda45f30c0bdffa43300924447bba32b2571401",
+  "size": 63294
+ },
+ {
+  "path": "files/word/testWORD_embeded.doc",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_embeded.doc",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "032d225f3437e8c3f126b45869056b603292cbb9d077ead55b312293e8e829c5",
+  "size": 319488
+ },
+ {
+  "path": "files/word/testWORD2003.xml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD2003.xml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "e2c569f2c71b898310816fc5934887a7bbfc3592ea402309c30d2a8ccef224b4",
+  "size": 237572
+ },
+ {
+  "path": "files/word/testRTF.rtf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTF.rtf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "c0f8456daa73640c7c9aeda5c7c2c70284ece2bc1df3ff902f8dc07f0f6ab465",
+  "size": 3410
+ },
+ {
+  "path": "files/word/testRTFJapanese.rtf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFJapanese.rtf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "99dc05c1bcbddf00e3421b04fabd6014c62194ea4fe82b67b25045667a90669b",
+  "size": 24956
+ },
+ {
+  "path": "files/word/testRTFEmbeddedFiles.rtf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFEmbeddedFiles.rtf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "98c43e4364197125640bdfff5ca8bf56a7bdec42cfd0e8883632bca583345a8e",
+  "size": 1234084
+ },
+ {
+  "path": "files/word/testODTMacro.fodt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODTMacro.fodt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "f493856d75336c8aed0436f9245a7d855a2982ef62ce5c4fa6a2bb768a580b45",
+  "size": 55104
+ },
+ {
+  "path": "files/word/testOpenOffice2.odt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testOpenOffice2.odt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "daee7b62602780f2599c19b3593a1e455a21e041959416304c112bdb136640bb",
+  "size": 26460
+ },
+ {
+  "path": "files/word/testODTEncrypted.odt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODTEncrypted.odt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "93bc474db83b18ac77226265f12d82f94bc0c39a83f37d71e7dad0d8f57030b0",
+  "size": 12714
+ },
+ {
+  "path": "files/word/testWordPerfect.wpd",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testWordPerfect.wpd",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "45ec5771e60fc55c07f398ddec80e9463f3cd7b80bfadacf93743dcfcef866e7",
+  "size": 2074
+ },
+ {
+  "path": "files/word/testWordPerfect_5_1.wp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testWordPerfect_5_1.wp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "c5b3c18d2c1ba2c99c2fbb1aababcbee15b744f2539605927e589c3c7eeb6bdc",
+  "size": 18267
+ },
+ {
+  "path": "files/word/testWORKS.wps",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testWORKS.wps",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "d0509430a42b94f0b3bc8c2ab665f9171404ef7f123c076ab49bc7bf5b013309",
+  "size": 9728
+ },
+ {
+  "path": "files/word/testWORKSWordProcessor4.0.wps",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testWORKSWordProcessor4.0.wps",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "3b25d51081eadbd03d9763270f016d31db994657dc8b2fc9ff023467d7675bca",
+  "size": 3584
+ },
+ {
+  "path": "files/word/testMSWriteFile.wri",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testMSWriteFile.wri",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "dbe3326fb06190255a46e632ed26ca70227d65d58d30dffceab0804c430618a0",
+  "size": 2816
+ },
+ {
+  "path": "files/word/testStarOffice-6.0-writer.sxw",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testStarOffice-6.0-writer.sxw",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "afcdd7f552ce6cd16dc81f12e66edbe011e2a4d6d16654ea00fbf4717ab19bcd",
+  "size": 5200
+ },
+ {
+  "path": "files/word/testStarOffice-6.0-writer-template.stw",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testStarOffice-6.0-writer-template.stw",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ea7e92cdf5b31769d99a265cb2c3d3e4fab9e6a7008345585ee72911269b4523",
+  "size": 5669
+ },
+ {
+  "path": "files/word/testHWP_5.0.hwp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testHWP_5.0.hwp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4f49032f8d841a9ef90330e5be5f331958a24a4cb7916d354fe45b0d83c09fe0",
+  "size": 16384
+ },
+ {
+  "path": "files/word/testPUBLISHER.pub",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPUBLISHER.pub",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "2606f530052a818c7949b88c9bf245dbc0a74ddc6b5a60004f37b387fe4b955d",
+  "size": 65536
+ },
+ {
+  "path": "files/word/testPages.pages",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testPages.pages",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "a276a2784a9ce6ea4aba7fe2cbfd555fe2edecf4db7dbe1f0998c803a150f446",
+  "size": 134152
+ },
+ {
+  "path": "files/word/testPages2013.pages",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testPages2013.pages",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1819dd1f4a04fd22018afcaa3743802f891e092c0974a4193498fb4a1173f2ee",
+  "size": 237567
+ },
+ {
+  "path": "files/word/testOptionalHyphen.docx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testOptionalHyphen.docx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "647cb4fae2d7bf7d209c1b33c98f1d72363798289e9fb37eede118dd3a45e110",
+  "size": 10382
+ },
+ {
+  "path": "files/sheet/testEXCEL.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "8f279fb44b131070347d82320c5e7900b0e4d77ead38371b1f26ce95092b211b",
+  "size": 13824
+ },
+ {
+  "path": "files/sheet/testEXCEL_5.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_5.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "5f3f309a41e3998d6e292db59bc566fbf1c46e40db182b92ccbb199a2add391c",
+  "size": 7168
+ },
+ {
+  "path": "files/sheet/testEXCEL_95.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_95.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "08d3b02a0c9c80332ae75d98a9a76b65cb5c798630df6b1ea34dab5b387249d0",
+  "size": 20992
+ },
+ {
+  "path": "files/sheet/testEXCEL_4.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_4.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "97bc2987cdca76eabff155566db9c9a1b474b1e8803ef8c4f97faa758310bccf",
+  "size": 39942
+ },
+ {
+  "path": "files/sheet/testEXCEL.xlsx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL.xlsx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "960ba8f1cfa5838b563c369d281babe4ac0219100e00cecc93147fad22c549c3",
+  "size": 9453
+ },
+ {
+  "path": "files/sheet/testEXCEL.strict.xlsx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL.strict.xlsx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "cbfff2096b33055de1686ae99ff649f78f3cc97d7271c242840be6b40837f6e6",
+  "size": 10006
+ },
+ {
+  "path": "files/sheet/testEXCEL_macro.xlsm",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_macro.xlsm",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4a82d32be9bbe6cbc0e232727668f2344edb249c8c0bcd8d3f3e1e16ffddd859",
+  "size": 14561
+ },
+ {
+  "path": "files/sheet/testEXCEL_macro.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_macro.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "c89ad115e042403052f01f8381dac2c5f2a5a324def46d1f2a9f98bd113a906a",
+  "size": 30720
+ },
+ {
+  "path": "files/sheet/testEXCEL.xlsb",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL.xlsb",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "41b0c82bfa682f968d69e05e23137232d6c89ea4f24439786f0b779be319929b",
+  "size": 9161
+ },
+ {
+  "path": "files/sheet/testEXCEL_template.xltx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_template.xltx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "124ba0a3e3d613fd64808fa9a70efa6b8eacd128727cbb365b678ee2d7e772fb",
+  "size": 8589
+ },
+ {
+  "path": "files/sheet/testEXCEL_protected_passtika.xls",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_protected_passtika.xls",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "79e11c5245f4e5e5892a5864e8d10f581cf50b7aa4cbfb4924ff2b934684bcdc",
+  "size": 17408
+ },
+ {
+  "path": "files/sheet/testEXCEL_protected_passtika.xlsx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_protected_passtika.xlsx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "e58713895915de62efead6d99018245cc5490cddd2493c84508b4a67fb001581",
+  "size": 12800
+ },
+ {
+  "path": "files/sheet/testEXCEL_embeded.xlsx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL_embeded.xlsx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1c373b197c13df4414320441830c5df3acfa048bea6f9b7ed4dbbdf88e458bc6",
+  "size": 348405
+ },
+ {
+  "path": "files/sheet/testEXCEL2003.xml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEXCEL2003.xml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "681dc523220a2fd2cc194fd04d156c811b8df143c0f7047328bd674d20d55654",
+  "size": 3712
+ },
+ {
+  "path": "files/sheet/testODSMacro.ods",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODSMacro.ods",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1bbcc2e1753af18cd94d9c56645f1a5d695ec09c7758ffa0eb45b0f8646c28ca",
+  "size": 30726
+ },
+ {
+  "path": "files/sheet/testODSMacro.fods",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODSMacro.fods",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "9a6bdbe8372a765c8d2c1ea2ea603bb204bb6d68b51bcae712c4c2d71fe71f19",
+  "size": 50923
+ },
+ {
+  "path": "files/sheet/testCSV.csv",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testCSV.csv",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4e73e64a48d176abb8f697fa716bf52cd4d74b8a5ad5e62148923800140e1ef9",
+  "size": 217
+ },
+ {
+  "path": "files/sheet/testNumbers.numbers",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testNumbers.numbers",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "6fb57a2fc3cfc532713ac3e58d2b7e9de93342f7d84cf76599901281a26d56cc",
+  "size": 134571
+ },
+ {
+  "path": "files/sheet/testNumbers2013.numbers",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testNumbers2013.numbers",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "74a834857c02d06dbc399aff8ba475f7708092e42501cc665d7fa489f385831f",
+  "size": 179147
+ },
+ {
+  "path": "files/sheet/testLotus123.wk1",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testLotus123.wk1",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "08280f2d38c48f332a011b59f61c0775c747c6f4175de845c7bde0d3ccec5a6a",
+  "size": 24291
+ },
+ {
+  "path": "files/sheet/testQuattro.wb2",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testQuattro.wb2",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "64273c74942b0b7456bc8f7da3828311d07f2acf08e9ab756e07dda549a9b569",
+  "size": 4804
+ },
+ {
+  "path": "files/sheet/testWORKSSpreadsheet7.0.xlr",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORKSSpreadsheet7.0.xlr",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "b5a951c1f54716ea5b07cec2e010d248f6474af21cdddbb6ab20fa048ce67184",
+  "size": 10752
+ },
+ {
+  "path": "files/sheet/testStarOffice-6.0-calc.sxc",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testStarOffice-6.0-calc.sxc",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "f905a69724ba78830b37b65879e37e0509059327de7952b5a2fafc73fdd3c292",
+  "size": 7406
+ },
+ {
+  "path": "files/slides/testPPT.ppt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT.ppt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "499ccd0de7c0778afa4f6ed08793afd2406b62547373a619a5a78658ae65c4b7",
+  "size": 16384
+ },
+ {
+  "path": "files/slides/testPPT.pptx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT.pptx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "730a6ade20208eaad375160949db37b2ffb52af4d3704b51976ff45564bff83b",
+  "size": 36518
+ },
+ {
+  "path": "files/slides/testPPT.ppsx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT.ppsx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "82dcd905dfeb155d8ffea9d4f7e69d03a39895148407c32fa971a1addbea5656",
+  "size": 36521
+ },
+ {
+  "path": "files/slides/testPPT.potm",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT.potm",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4c795ce701a8ae1e796f6732798d0aebd32422430ccf6c6f2ef3bfe9954a6326",
+  "size": 40102
+ },
+ {
+  "path": "files/slides/testPPT.pptm",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT.pptm",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "d8c6e14116eafecc8c6efa30aa40d755729d4cd3d97550dc9f77fa3c1562eb5b",
+  "size": 36541
+ },
+ {
+  "path": "files/slides/testPPT_protected_passtika.pptx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT_protected_passtika.pptx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "c06c45e88ab3dcb17ae2c662085be504cad48c836c245367491c448b96c1c02a",
+  "size": 41472
+ },
+ {
+  "path": "files/slides/testPPT_embeded.ppt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT_embeded.ppt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "b45d23e75ba0c8a1608f6784f2a412bf98203bbcd1340cc7f0fdaca5c3b9e541",
+  "size": 224768
+ },
+ {
+  "path": "files/slides/testODPMacro.odp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODPMacro.odp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "9132f1a2a5193fe415a9542f096ed705d008d69577f0ba1fab5ba83cd4e3e3f0",
+  "size": 14505
+ },
+ {
+  "path": "files/slides/testODPMacro.fodp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODPMacro.fodp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "7da2f6645303c861dd494efd90550830a7836d182b3f085250a955d20d7dc633",
+  "size": 69793
+ },
+ {
+  "path": "files/slides/testKeynote.key",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testKeynote.key",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4a270c2427f11d77f82fae696e3fd6eda945bae0422ae87c5fac6cf2bd06015c",
+  "size": 221745
+ },
+ {
+  "path": "files/slides/testKeynote2013.key",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testKeynote2013.key",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "8da93f6b566bc9eb22f4791bbfd5f2179162f39bf80968187b164c33d31824db",
+  "size": 274397
+ },
+ {
+  "path": "files/slides/testStarOffice-6.0-draw.sxi",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testStarOffice-6.0-draw.sxi",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "a8c2ef7f677c67b28b999dc5bdeca86be2214b6a523f7bd71987c2bb2d6ddef6",
+  "size": 7581
+ },
+ {
+  "path": "files/other/testVISIO.vsd",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testVISIO.vsd",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "31de63a4d06b699c2f4b64d66efd8c2e6e91ebcfb88f72dd2556026f8ce3807e",
+  "size": 45568
+ },
+ {
+  "path": "files/other/testVISIO.vsdx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testVISIO.vsdx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "558c09c518848c98a815c9684f511d5260585fa0c893f2d570b6284d6a9b29a8",
+  "size": 32350
+ },
+ {
+  "path": "files/other/testXPS_various.xps",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testXPS_various.xps",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "012724092977a0f3882d9c899ad564c96db6ee684fd03fc997d5183357365fa1",
+  "size": 560946
+ },
+ {
+  "path": "files/other/testEPUB.epub",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testEPUB.epub",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e",
+  "size": 30552
+ },
+ {
+  "path": "files/other/testMOBI.mobi",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testMOBI.mobi",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "38404c95c163715b58b5ca71c4eea0d20212061aeed777b97bc21fcfd75d9c92",
+  "size": 3172
+ },
+ {
+  "path": "files/other/testMOBI_kf8.azw3",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testMOBI_kf8.azw3",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1b4b66948de0969a456489bbb92618cf28f93b90913b461a5098afd3c3e13653",
+  "size": 3259
+ },
+ {
+  "path": "files/other/test.fb2",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-xml-module/src/test/resources/test-documents/test.fb2",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "72a33d899fc296dff978dc56289aefc9dc09a9f16d0c0661b52b1ffb0548f22a",
+  "size": 29826
+ },
+ {
+  "path": "files/other/testChm.chm",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testChm.chm",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "b4633ee97a45cd17c63220abeeb84bf07892abb08c61447c57ebae41eacb4ba6",
+  "size": 186259
+ },
+ {
+  "path": "files/other/testDJVU.djvu",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testDJVU.djvu",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "09921d5e7ac4418c79683a45139d36d49c072afb24dcb8b828c68c66d5c2e1bb",
+  "size": 89
+ },
+ {
+  "path": "files/other/testPDF.pdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-detectors/tika-detector-magika/src/test/resources/test-documents/testPDF.pdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "8035bc3f748d8b97b8a9978bd812197bf40cf2b294a7e9b30e39d7167ddc720e",
+  "size": 34824
+ },
+ {
+  "path": "files/other/testPDF_protected.pdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_protected.pdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ff4f3a11b2ae08e8a38cd026317a4aac84cd489ebc5a4015f51503c99711f729",
+  "size": 506064
+ },
+ {
+  "path": "files/other/testPDF_Version.11.x.PDFA-1b.pdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_Version.11.x.PDFA-1b.pdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "960385281c54d25372d6bd02ddecfabe743e13b66c6161b099ab2d7c195da39c",
+  "size": 23081
+ },
+ {
+  "path": "files/other/testOCR.pdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testOCR.pdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ca4e1851095ea410a7c5dbbfa064fef7c4b36da3ef0d49bddf29619e88b301de",
+  "size": 41936
+ },
+ {
+  "path": "files/other/testPDF_childAttachments.pdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_childAttachments.pdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "9396d203b78cc367d8879c867f45de0f8ea16e15ecd5831e570240aba081083e",
+  "size": 2318262
+ },
+ {
+  "path": "files/other/testOneNote.one",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testOneNote.one",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "b614dc94b890b53db7cb2d3053382cb398c59385533c256e2509850cc3247270",
+  "size": 30288
+ },
+ {
+  "path": "files/other/testOneNote2016.one",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testOneNote2016.one",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "fcfc3c2e65482dc6f70f6a613b058e908f67db2ebb16a343bc2367e02bbb471c",
+  "size": 14744
+ },
+ {
+  "path": "files/other/testPROJECT2007.mpp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPROJECT2007.mpp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "923355351a6fda61b9b2efa30e21f154506c9afe3aeefec0da11c47a1473ca2e",
+  "size": 147968
+ },
+ {
+  "path": "files/other/testPROJECT2003.mpp",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPROJECT2003.mpp",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "6427a74affd6e6c41382bff4a76fa03797734e699bac9ee62670adcfc9c17c45",
+  "size": 125440
+ },
+ {
+  "path": "files/other/testACCESS.mdb",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testACCESS.mdb",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "622c94bf32d6fae6ad699e0f96c2734f1889d5a2c0ca68a3f5e6f2e16f1cca26",
+  "size": 110592
+ },
+ {
+  "path": "files/other/testAccess2.accdb",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testAccess2.accdb",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "93e7d6dcc9312a74c979b799d938fcf9953fa836fec54f44c785122efcd2d2e1",
+  "size": 794624
+ },
+ {
+  "path": "files/other/testDBF.dbf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testDBF.dbf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1107cce1aafd9e46c55bce0527f2c43acc405f788966ee7113dd778a1566d51d",
+  "size": 890
+ },
+ {
+  "path": "files/other/testHTML.html",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-html-module/src/test/resources/test-documents/testHTML.html",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "c84561ac87f7339275f9d6619babcff230e2e6fe32e2e4cd3802caf16ffed1fd",
+  "size": 1163
+ },
+ {
+  "path": "files/other/testMHTMLFirefox.mhtml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testMHTMLFirefox.mhtml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "cfe25ea7b13d9c3843280ab224bb06ba2cfcf5896a85b5849bbcdc2075afbc59",
+  "size": 13759
+ },
+ {
+  "path": "files/other/testXML.xml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-xml-module/src/test/resources/test-documents/testXML.xml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "6e05f1a6097355fc2635437015e3a4190f5dd043ee9d7f8f264ea8b6108050b2",
+  "size": 1611
+ },
+ {
+  "path": "files/other/test.json",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-pipes/tika-pipes-plugins/tika-pipes-json/src/test/resources/test-documents/test.json",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "92f1ca2583c8da8d7b3de517afacaec12e82dbafd91efdd7be94dc947abc9429",
+  "size": 14170
+ },
+ {
+  "path": "files/other/testMARKDOWN.md",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-text-module/src/test/resources/test-documents/testMARKDOWN.md",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "33f4415793ca862ac2c24f5957488e79df5b798330c2ad664b3a44fa0923d10d",
+  "size": 320
+ },
+ {
+  "path": "files/other/testTXT_win-1252.txt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-encoding-detectors/tika-encoding-detector-icu4j/src/test/resources/test-documents/testTXT_win-1252.txt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "75190a38e583959a54bccf7f4d80bfa8300a32e3480ebb4e0cab029b88e93217",
+  "size": 94
+ },
+ {
+  "path": "files/other/testTXTNonASCIIUTF8.txt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testTXTNonASCIIUTF8.txt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "53071426a28802e6b26ee43d2a4481447e3828ef6f92b3d6252ea573ba522482",
+  "size": 229
+ },
+ {
+  "path": "files/other/russian.cp866.txt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-text-module/src/test/resources/test-documents/russian.cp866.txt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "a8c95330e32292a02dcad7b0181289a0f63e6cc16ad1ba9e90b4e5aee8bdac18",
+  "size": 207
+ },
+ {
+  "path": "files/other/testBIBTEX.bib",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testBIBTEX.bib",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "7a6f21edb417b965762bb9b2d041dfd64279eef39d70898e1fc006dbdcfd7ef4",
+  "size": 1124
+ },
+ {
+  "path": "files/other/testiBooks.ibooks",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testiBooks.ibooks",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "1080238d4654495cc9985ebf3752c61a1e50793ae6df17cc872958ef3719b740",
+  "size": 970636
+ },
+ {
+  "path": "files/other/testWEBARCHIVE.webarchive",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-apple-module/src/test/resources/test-documents/testWEBARCHIVE.webarchive",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "3018c98865c57cd17a4b1800abf1cfa895cb0c1398acc4e207763c264c83c321",
+  "size": 78692
+ },
+ {
+  "path": "files/other/testIndesign.idml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testIndesign.idml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "d6039c75e443af957d40c04e4994e08ff8d5df5c87b40b56c69a0893bf1fe4f9",
+  "size": 30574
+ },
+ {
+  "path": "files/other/testMIF.mif",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testMIF.mif",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "36ebb0e062d3e1799095fe9b2f239a3ab8f2bd57c7f158485b16931335396843",
+  "size": 12477
+ },
+ {
+  "path": "files/other/testRDF.rdf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testRDF.rdf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "6970af2eda899eb12ef9953ce30d0ac9823fd8cc0d27ef3e4481baccc6a440d3",
+  "size": 1044
+ },
+ {
+  "path": "files/other/testJupyter.ipynb",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testJupyter.ipynb",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "80134d14e0a3fff55ffb40c1a76c6db11e5f929f908a408027d4e6ff9f2f42d3",
+  "size": 2028
+ },
+ {
+  "path": "files/other/testOpenOffice2.odf",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testOpenOffice2.odf",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "72dab3f71c943c18c8e8a9aea6b5f1126014c83c11e44cfce618a6c0d2bef889",
+  "size": 10977
+ },
+ {
+  "path": "files/other/LibreOfficeDraw_odg_1.3.odg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/versions/LibreOfficeDraw_odg_1.3.odg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "7754c7631ef989d0dcabd3e7445b69f782f96888a079b6e68792ee93f2c9a9d7",
+  "size": 9166
+ },
+ {
+  "path": "files/other/LibreOfficeBase_odb_1.3.odb",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/versions/LibreOfficeBase_odb_1.3.odb",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ed8b448481d55cd91b5135b2af1ce98985c1ce4d9a3b94374314eb9f3cade248",
+  "size": 2419
+ },
+ {
+  "path": "files/mail/testMSG.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "972901d1a0049ed54dc993ba57f6612db4c370acea818601b2133423885070cf",
+  "size": 20480
+ },
+ {
+  "path": "files/mail/testMSG_chinese.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_chinese.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "b84c12748155dc57b41de02c6d43aa47e82b879020df070290633e9fd5ce7fdd",
+  "size": 48129
+ },
+ {
+  "path": "files/mail/testMSG_att_msg.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_att_msg.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "439a1fb117edd4c84b780fcf44bf1d5167166694130ced5743a70132a83c6970",
+  "size": 71680
+ },
+ {
+  "path": "files/mail/testMSG_att_doc.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_att_doc.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4f5ab34d4e6bbb04945319dc0decdcfce785779bda618c89ca2eb0fe82e9caf0",
+  "size": 52224
+ },
+ {
+  "path": "files/mail/testMSG_nativeBodyRtf.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_nativeBodyRtf.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "390e4b505aad6206a7fefa8ed6738521c7ffe681ef81aab01eb714b07915d548",
+  "size": 5120
+ },
+ {
+  "path": "files/mail/testMSG_Appointment.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_Appointment.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "e0a8fb568bc837c4f835a9e85e70280beb1b604b6223a3fa547b22c4860f3eb9",
+  "size": 30208
+ },
+ {
+  "path": "files/mail/testMSG_Contact.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testMSG_Contact.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ce4f7a28959ec6bbe95bdd3459ea7d805d1fec3ae8ab5673b79b6d29ff72dad0",
+  "size": 29184
+ },
+ {
+  "path": "files/mail/test-outlook2003.msg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/test-outlook2003.msg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "ba3c378c3612a1a72a030f3c198ddede9304ffe466f871585956cb87b553d0b3",
+  "size": 83968
+ },
+ {
+  "path": "files/mail/testWINMAIL.dat",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWINMAIL.dat",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "628a17f328eeda3712175f0e6199aca69658889cd5a9f7723c078e7920799c9f",
+  "size": 66276
+ },
+ {
+  "path": "files/mail/testPST.pst",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPST.pst",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "f2a6b1d2cad00f574e3d1c1211c4b1c854d6526caea77213adc3da92b7813ae3",
+  "size": 2302976
+ },
+ {
+  "path": "files/mail/testPST_variousBodyTypes.pst",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPST_variousBodyTypes.pst",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "24c5e6bbb8bf26a817c977283e40e7b69d2661fec0845abbe177f97efcb05fb0",
+  "size": 271360
+ },
+ {
+  "path": "files/mail/testEMLX.emlx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEMLX.emlx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "187e88ce3f4e1b9d5610b25f4e18f267191861b71a2ee88a5457728fa4f07116",
+  "size": 2267
+ },
+ {
+  "path": "files/mail/testEMLX_multipart_html.emlx",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/testEMLX_multipart_html.emlx",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "bd7a97987ae26c7c5d6de5761d9d0ddfa3729894fa535b3efaba8968eab311d5",
+  "size": 3261
+ },
+ {
+  "path": "files/mail/testMBOX_complex.mbox",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/testMBOX_complex.mbox",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "e5e46325c81c074b70338f217e8ce4e8ecb20c5a75a26d0069374b211ec85b7e",
+  "size": 8223
+ },
+ {
+  "path": "files/mail/testFOXMAIL.box",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testFOXMAIL.box",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "5275f327f3118244a95a97de93a60c7d4be0cfa35c086e80d8a01594cbe1429c",
+  "size": 94090
+ },
+ {
+  "path": "files/mail/testThunderbirdEml.eml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testThunderbirdEml.eml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "4a8c263fefb76311314f961d3733b9f8859a717626e089f47e6d682bbd12bac5",
+  "size": 1025
+ },
+ {
+  "path": "files/mail/testLotusEml.eml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testLotusEml.eml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "5190e77d06567279dc2427c001974ae642e12be700b30961f2da330cbbef0884",
+  "size": 1848
+ },
+ {
+  "path": "files/mail/testGroupWiseEml.eml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/testGroupWiseEml.eml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "9e313395e35efe1e0d0eab9410b2820bbc354965144d017c42e91740815f2233",
+  "size": 2411
+ },
+ {
+  "path": "files/mail/testRFC822_multipart_attachments.eml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/testRFC822_multipart_attachments.eml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "86e5feb18e16178359d6aaa704bd74ceebe7a41f302df5b656f5e6fe0ea34cc5",
+  "size": 1904
+ },
+ {
+  "path": "files/mail/testRFC822_i18nheaders",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-mail-module/src/test/resources/test-documents/testRFC822_i18nheaders",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "17751d665d9dd96b3ac08a56fa9b25d05c56804c480b64dd60c77ae8923bef86",
+  "size": 329
+ },
+ {
+  "path": "files/mail/testEML_embedded_xhtml_and_img.eml",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testEML_embedded_xhtml_and_img.eml",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "f1bfae592591b28d973cbd07606117fe3e3a45a61c85f11a7c488dff836ca5d0",
+  "size": 7946
+ },
+ {
+  "path": "files/mail/testPKCS7_signed_data_def.p7m",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testPKCS7_signed_data_def.p7m",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "bfeabc703983e1cda533e88ac03f3f480db7efead5a7d8a799931a014e6f342a",
+  "size": 1574
+ },
+ {
+  "path": "files/mail/testPKCS7_enveloped_def.p7m",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-crypto-module/src/test/resources/test-documents/testPKCS7_enveloped_def.p7m",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "6c0a330d5facd31c2c7ea5d389f29758bbb6c379c33fa725757baa640c2c0eb5",
+  "size": 350
+ },
+ {
+  "path": "files/mail/testDetached.p7s",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-crypto-module/src/test/resources/test-documents/testDetached.p7s",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "f6bae71ed093e81d6acdd5126a26e9ac736c65f75e27a62b155482b614bee47a",
+  "size": 2941
+ },
+ {
+  "path": "files/mail/testPGPEncrypted.gpg",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testPGPEncrypted.gpg",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "47e1e57066a1c9a3848b81a1eb34e18267d045fe5e42c495b451f9e100819415",
+  "size": 1187
+ },
+ {
+  "path": "files/mail/testICalendar.ics",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testICalendar.ics",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "45dfe80f7391f4edc87df58405b8125fa6d0570d167f4392416c4edce0b72265",
+  "size": 957
+ },
+ {
+  "path": "files/mail/testVCalendar.vcs",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-text-module/src/test/resources/test-documents/testVCalendar.vcs",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "a914377d12bd648c896f5dd6e3652522e4a7e1d990e4c17239980089556f6dca",
+  "size": 319
+ },
+ {
+  "path": "files/mail/testMessageNews.txt",
+  "source": "https://raw.githubusercontent.com/apache/tika/76c7d9be1a9de4572ffd4217d8ce699a8b43064e/tika-parsers/tika-parsers-standard/tika-parsers-standard-integration-tests/src/test/resources/test-documents/testMessageNews.txt",
+  "repo": "apache/tika",
+  "licence": "Apache-2.0",
+  "sha256": "bcad1fa9ff1e38af01991e8b312856fddd3c027cd086d439e216a61c0a53c928",
+  "size": 262
+ },
+ {
+  "path": "files/word/Word95.doc",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/document/Word95.doc",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789",
+  "size": 102400
+ },
+ {
+  "path": "files/word/SampleDoc.docx",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/document/SampleDoc.docx",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "ea2c517bd7be4628887eb97f630334b93b894f4522d2c0adae263e602d76df92",
+  "size": 11611
+ },
+ {
+  "path": "files/word/protected_sample.docx",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/document/protected_sample.docx",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "688b994faa8c909d7d3fc3f48fdccce538426affb1cf562d107a2847ec561beb",
+  "size": 10082
+ },
+ {
+  "path": "files/word/Sample98.pub",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/publisher/Sample98.pub",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "8912f295ff0cd1f55b873b3b98a182218f33c420877e025d2f0fd795f12dd0c0",
+  "size": 61440
+ },
+ {
+  "path": "files/word/Sample2_2010.pub",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/publisher/Sample2_2010.pub",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "931ff20980b8f72aab227fa3cbe61b017be8d17c337fecb9aca3c97075940777",
+  "size": 73216
+ },
+ {
+  "path": "files/other/test_text_extraction.vsdx",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/diagram/test_text_extraction.vsdx",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "5a5117a6c41313a6e7253689d7ae09c7e46bfbb958a670f60f7f5d0bbaef27f9",
+  "size": 22343
+ },
+ {
+  "path": "files/other/Test_Visio-Some_Random_Text.vsd",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/diagram/Test_Visio-Some_Random_Text.vsd",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "31de63a4d06b699c2f4b64d66efd8c2e6e91ebcfb88f72dd2556026f8ce3807e",
+  "size": 45568
+ },
+ {
+  "path": "files/mail/example_received_regular.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/example_received_regular.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "d6da9ebf3cd20ea23df5fbc2225681269e67f6808e93c68bf6a0162ccb642b4c",
+  "size": 53248
+ },
+ {
+  "path": "files/mail/example_received_unicode.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/example_received_unicode.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "d1aa06234247d23f1ebe0338488c02c20b98cb2e164c38c2aeef28820bfe95da",
+  "size": 56832
+ },
+ {
+  "path": "files/mail/attachment_msg_pdf.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/attachment_msg_pdf.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "439a1fb117edd4c84b780fcf44bf1d5167166694130ced5743a70132a83c6970",
+  "size": 71680
+ },
+ {
+  "path": "files/mail/msgClassAppointment.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/msgClassAppointment.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "e0a8fb568bc837c4f835a9e85e70280beb1b604b6223a3fa547b22c4860f3eb9",
+  "size": 30208
+ },
+ {
+  "path": "files/mail/cyrillic_message.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/cyrillic_message.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "8378273915639c4affdbe74a07105a653e3da752cd61882444deb5df771562c8",
+  "size": 25600
+ },
+ {
+  "path": "files/mail/outlook_30_msg.msg",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hsmf/outlook_30_msg.msg",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "4ca32fdfeba6317ad0c818e4c12948bdbb385465e4665430b10751e13ea2adeb",
+  "size": 97280
+ },
+ {
+  "path": "files/mail/winmail-sample1.dat",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hmef/winmail-sample1.dat",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "058fea7a0e60c0c163cbab6e32322ad2d20b04aaefb63e2e2ee363f9690fcd20",
+  "size": 98184
+ },
+ {
+  "path": "files/mail/bug52400-winmail-with-attachments.dat",
+  "source": "https://raw.githubusercontent.com/apache/poi/3069f50e36db917fa2e92bdf0e3f00b2717c7be4/test-data/hmef/bug52400-winmail-with-attachments.dat",
+  "repo": "apache/poi",
+  "licence": "Apache-2.0",
+  "sha256": "9e883063273f21855f1812fbd90f28e6719abe03ad3b8e11ea4d361b1ac6d9eb",
+  "size": 321402
+ },
+ {
+  "path": "files/word/encrypted.doc",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/encrypted/encrypted.doc",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "27448002fe365f2297bb76904181c1919b0ac8363be209f748d6b20e5a8b8cce",
+  "size": 22016
+ },
+ {
+  "path": "files/sheet/encrypted.xlsb",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/encrypted/encrypted.xlsb",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "c60629e25bf0eb24d208d64e1893dba02009d9dd990e23f587dc28f4d03d4aa1",
+  "size": 13824
+ },
+ {
+  "path": "files/slides/encrypted.ppt",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/encrypted/encrypted.ppt",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "1a8638aad9c2305c68bb9e95ddeeb2e50c6c24d62fa73c9d0d311997bc9d0f40",
+  "size": 43520
+ },
+ {
+  "path": "files/word/embedded-simple-2007.docx",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/oleobj/embedded-simple-2007.docx",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "00a2f70b731e340d6173ec7af5c1b2cc141ae3692235fd2e4832444d4da6c4c6",
+  "size": 13514
+ },
+ {
+  "path": "files/slides/embedded-simple-2007.potx",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/oleobj/embedded-simple-2007.potx",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "8ee30235d15b828cbb88bbe7edd3ae4fe5edb1548c1f4404bd176ea89022760c",
+  "size": 52836
+ },
+ {
+  "path": "files/slides/embedded-simple-2007.pps",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/oleobj/embedded-simple-2007.pps",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "ef4105f99bdc17be379c81d6681e6fec92a36ff157a430391ccff51d5532817d",
+  "size": 100864
+ },
+ {
+  "path": "files/word/embedded-simple-2007.dotm",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/oleobj/embedded-simple-2007.dotm",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "9ecd7d1a4bf44fb04889c7ff04f0ef17ab8502926342c8b2b810447aa2ea1107",
+  "size": 13699
+ },
+ {
+  "path": "files/sheet/excel4_sample_macro.slk",
+  "source": "https://raw.githubusercontent.com/decalage2/oletools/ec10260989dbc48b9109e3d05d22beee19cf2333/tests/test-data/excel4-macros/excel4_sample_macro.slk",
+  "repo": "decalage2/oletools",
+  "licence": "BSD-2-Clause",
+  "sha256": "4783649b23f2750bdd236689d790a2182f43fca29e4e54e78ddae1664dd6baf6",
+  "size": 1455
+ },
+ {
+  "path": "files/mail/attachment_message_rfc822.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/attachment_emails/attachment_message_rfc822.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "c8e24f5307691738342ef4d1bf1fffa224ffad8806ccc3e0bcee08ada63dabd4",
+  "size": 4367
+ },
+ {
+  "path": "files/mail/japanese_iso_2022.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/multi_charset/japanese_iso_2022.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "82004fe1135e935d53ce728024672ecad5cacc0acacf93db1e7098013b0275ad",
+  "size": 262
+ },
+ {
+  "path": "files/mail/ks_c_5601-1987.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/multi_charset/ks_c_5601-1987.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "0f30840b0a07e682208a9fc590b6064d87dec3867948542fc7bb494f77fcca25",
+  "size": 290
+ },
+ {
+  "path": "files/mail/raw_email_with_nested_attachment.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/mime_emails/raw_email_with_nested_attachment.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "726a7affbd671a8b193d231834bea9a66e69ca323a13c8bed30feabeca9e12c0",
+  "size": 5051
+ },
+ {
+  "path": "files/mail/multi_address_bounce1.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/multipart_report_emails/multi_address_bounce1.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "1f9c44225fc19f7f56a516fa9a7f5001f3ec0498ad79f6cc89582303eb86adef",
+  "size": 7933
+ },
+ {
+  "path": "files/mail/content_transfer_encoding_x_uuencode.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/error_emails/content_transfer_encoding_x_uuencode.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "e5344804266f13c04d01ba334db3813387f9efc8714cb58e942a136fca3a26a5",
+  "size": 4123
+ },
+ {
+  "path": "files/mail/attachment_nonascii_filename.eml",
+  "source": "https://raw.githubusercontent.com/mikel/mail/d645d7b5b7d03218b0bc8971ef041c991a63f5f7/spec/fixtures/emails/attachment_emails/attachment_nonascii_filename.eml",
+  "repo": "mikel/mail",
+  "licence": "MIT",
+  "sha256": "01af7f5a2d13eaa3396e485771fa04b36d17db647488298ffbaa138ff0a3f428",
+  "size": 668
+ },
+ {
+  "path": "files/mail/mail_outlook_1.eml",
+  "source": "https://raw.githubusercontent.com/SpamScope/mail-parser/031165484d46da99d4311d9efc5b8c4cd04d871f/tests/mails/mail_outlook_1",
+  "repo": "SpamScope/mail-parser",
+  "licence": "Apache-2.0",
+  "sha256": "5b8dc2ab80a35f2ff3a93d49ffddcb8d103ade180bca0a865c6a00f6b17a3909",
+  "size": 165376
+ }
+]
