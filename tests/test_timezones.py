@@ -206,7 +206,7 @@ def test_api_evidence_timezone_recompute(tz_case):
         assert "Asia/Kolkata" in z["zones"] and z["windows"]["India Standard Time"] == "Asia/Kolkata"
 
 
-def test_registry_suggestion_auto_applied(tmp_path):
+def test_registry_suggestion_is_suggest_only_by_default(tmp_path):
     from analyser.features import timezones as ftz
     from analyser.ingest import add_evidence
     case = Case.create(str(tmp_path), "Reg")
@@ -225,7 +225,15 @@ def test_registry_suggestion_auto_applied(tmp_path):
     case.db.commit()
     s = ftz.suggestions(case.db, ev)
     assert s[0]["source"] == "registry" and s[0]["tz_name"] == "Asia/Kolkata" and "India Standard Time" in s[0]["reason"]
-    out = ftz.on_ingest_finalise(case, "tester")
+    # default policy: suggest only — nothing is applied until the examiner confirms
+    assert ftz.on_ingest_finalise(case, "tester") is None
+    assert ftz.get_setting(case.db, ev) is None
+    # lab SOP may enable automatic application
+    ftz.AUTO_APPLY_REGISTRY_TZ = True
+    try:
+        out = ftz.on_ingest_finalise(case, "tester")
+    finally:
+        ftz.AUTO_APPLY_REGISTRY_TZ = False
     case.db.commit()
     assert out[str(ev)]["artifacts_changed"] == 1
     st = ftz.get_setting(case.db, ev)

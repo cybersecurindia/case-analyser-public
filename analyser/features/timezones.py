@@ -292,6 +292,9 @@ def apply(case, evidence_id: int, actor: str | None, progress=None) -> dict:
     return res
 
 
+AUTO_APPLY_REGISTRY_TZ = False
+
+
 def on_ingest_finalise(case, actor):
     """New records of evidence with a zone get it applied; evidence without one gets the Windows registry zone
     when every SYSTEM hive in it agrees (source 'registry')."""
@@ -299,7 +302,10 @@ def on_ingest_finalise(case, actor):
     out = {}
     for (ev,) in con.execute("SELECT id FROM evidence ORDER BY id").fetchall():
         s = get_setting(con, ev)
-        if s is None:
+        # Policy: a detected zone (e.g. Windows registry) is only SUGGESTED (GET .../timezone -> suggestions);
+        # the examiner confirms it, so a person takes responsibility for the setting. Set AUTO_APPLY_REGISTRY_TZ
+        # to True only if the lab's SOP allows automatic application.
+        if s is None and AUTO_APPLY_REGISTRY_TZ:
             reg = [x for x in suggestions(con, ev) if x["source"] == "registry"]
             if reg and len({x["tz_name"] for x in reg}) == 1:
                 set_setting(case, ev, reg[0]["tz_name"], "registry", actor or "system",
