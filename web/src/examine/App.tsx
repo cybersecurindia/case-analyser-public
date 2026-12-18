@@ -16,6 +16,7 @@ import {
   AutomationPage, ConnectionsPage, ConversationsPage, FindingsPage, HashSetsPage, LocationsPage, PicturesPage, PortableCasePage, ReportsPage,
   ReviewPage, SearchTermReportPage,
 } from '../features';
+import { TakeoutPage } from '../features/takeout';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
@@ -100,6 +101,7 @@ export default function App() {
           <Route path="pictures" element={<PicturesPage />} />
           <Route path="review" element={<ReviewPage />} />
           <Route path="review/*" element={<ReviewPage />} />
+          <Route path="takeout" element={<TakeoutPage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -6,6 +6,10 @@ Sources
   * ``video`` - ``media.gps`` artifacts from a QuickTime/MP4 ISO 6709 atom    (locator ``moov:udta``)
   * ``chat``  - map links shared in chat messages (Google / Apple / OpenStreetMap links, ``geo:`` URIs);
                 coordinates parsed from the ``chat.message`` text, with the exact character span (``text_span``)
+  * ``takeout`` - Google Takeout Location History / Timeline (analyser/extract/parsers/takeout): ``location.visit``
+                (place name, address, duration), ``location.trip`` (start; end in ``end_lat``/``end_lon``) and
+                ``location.point`` (raw fixes, thinned at ingest), plus Photos sidecar geoData (``media.gps`` with a
+                ``takeout:`` locator)
   * ``other`` - ``media.gps`` artifacts with any other locator
 
 The evidence coordinates are reported exactly as recorded. ``place`` is DERIVED (nearest gazetteer entry by
@@ -13,7 +17,7 @@ great-circle distance, mean Earth radius 6371.0088 km) and always carries ``dist
 how far the fix is from the named place; the gazetteer is coarse (~7,300 towns and cities worldwide).
 
   GET /api/cases/{c}/locations?custodian=&date_from=&date_to=&source=&item_id=&page=&page_size=&dir=asc|desc
-      -> {total, sources: {exif, video, chat, other}, page, page_size, items: Location[]}
+      -> {total, sources: {exif, video, chat, takeout, other}, page, page_size, items: Location[]}
   GET /api/cases/{c}/locations.csv?<same filters>   (all rows; audit ``locations.export``)
 
   Location = {artifact_id, item_id, item_name, vpath, ts, time_basis, lat, lon, alt?, source, basis, locator,
@@ -45,7 +49,8 @@ router = APIRouter()
 
 EARTH_RADIUS_KM = 6371.0088          # IUGG mean Earth radius
 MAX_PAGE_SIZE = 10000
-SOURCES = ("exif", "video", "chat", "other")
+SOURCES = ("exif", "video", "chat", "takeout", "other")
+TAKEOUT_TYPES = ("location.visit", "location.trip", "location.point")
 
 
 # ======================================================================= gazetteer
@@ -270,6 +275,8 @@ def _time_basis(source: str, meta: dict, data: dict) -> str:
 
 def _source_of(locator: str | None, category: str | None) -> tuple[str, str]:
     loc = (locator or "").lower()
+    if loc.startswith("takeout:"):
+        return "takeout", "Google Photos sidecar geoData (Google Takeout; the photo has no EXIF GPS)"
     if loc.startswith("exif"):
         return "exif", "EXIF GPS (picture metadata)"
     if loc.startswith("moov") or (category or "") == "Video":
@@ -278,7 +285,8 @@ def _source_of(locator: str | None, category: str | None) -> tuple[str, str]:
 
 
 def collect(con, custodian: list[str] | None = None, date_from: float | None = None, date_to: float | None = None,
-            sources: list[str] | None = None, item_id: int | None = None) -> list[dict]:
+            sources: list[str] | None = None, item_id: int | None = None,
+            evidence_id: int | None = None) -> list[dict]:
     """All location records matching the filters (no place lookup), sorted by time (unknown time last)."""
     w, p = [], []
     if custodian:
@@ -293,14 +301,17 @@ def collect(con, custodian: list[str] | None = None, date_from: float | None = N
     if item_id is not None:
         w.append("a.item_id = ?")
         p.append(item_id)
+    if evidence_id is not None:
+        w.append("i.evidence_id = ?")
+        p.append(evidence_id)
     extra = "".join(" AND " + x for x in w)
     cust = {r[0]: r[1] for r in con.execute("SELECT id, name FROM custodians")}
     want = set(sources or SOURCES)
     out: list[dict] = []
     cols = ("a.id, a.item_id, a.ts, a.data, a.locator, i.name, i.vpath, i.custodian_id, i.is_duplicate, i.category, "
-            "i.meta")
-    if want & {"exif", "video", "other"}:
-        for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta in con.execute(
+            "i.meta, i.evidence_id")
+    if want & {"exif", "video", "other", "takeout"}:
+        for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta, ev in con.execute(
                 f"SELECT {cols} FROM artifacts a JOIN items i ON i.id = a.item_id "
                 f"WHERE a.type = 'media.gps'{extra}", p):
             try:
@@ -315,7 +326,9 @@ def collect(con, custodian: list[str] | None = None, date_from: float | None = N
                 continue
             rec = {"artifact_id": aid, "item_id": iid, "item_name": name, "vpath": vpath, "_ts": ts, "lat": lat,
                    "lon": lon, "source": src, "basis": basis, "locator": loc, "custodian": cust.get(cid),
-                   "is_duplicate": bool(dup), "time_basis": _time_basis(src, _meta(meta), d)}
+                   "is_duplicate": bool(dup), "evidence_id": ev,
+                   "time_basis": "Google Photos photoTakenTime (UTC)" if src == "takeout"
+                   else _time_basis(src, _meta(meta), d)}
             alt = _num(d.get("alt"))
             if alt is not None:
                 rec["alt"] = alt
@@ -325,7 +338,7 @@ def collect(con, custodian: list[str] | None = None, date_from: float | None = N
             out.append(rec)
     if "chat" in want:
         like = " OR ".join("a.data LIKE ?" for _ in _CHAT_PREFILTER)
-        for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta in con.execute(
+        for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta, ev in con.execute(
                 f"SELECT {cols} FROM artifacts a JOIN items i ON i.id = a.item_id "
                 f"WHERE a.type = 'chat.message' AND ({like}){extra}",
                 [f"%{x}%" for x in _CHAT_PREFILTER] + p):
@@ -343,8 +356,59 @@ def collect(con, custodian: list[str] | None = None, date_from: float | None = N
                             "lat": lat, "lon": lon, "source": "chat",
                             "basis": "map link in chat message text (coordinates parsed from the link)",
                             "locator": loc, "text_span": [s, e], "sender": d.get("sender"), "chat": d.get("chat"),
-                            "custodian": cust.get(cid), "is_duplicate": bool(dup), "time_basis": tb})
+                            "custodian": cust.get(cid), "is_duplicate": bool(dup), "time_basis": tb,
+                            "evidence_id": ev})
+    if "takeout" in want:
+        out += _takeout_records(con, cols, extra, p, cust)
     out.sort(key=lambda r: (r["_ts"] is None, r["_ts"] or 0.0, r["artifact_id"], (r.get("text_span") or [0])[0]))
+    return out
+
+
+_TK_BASIS = {
+    "location.visit": "Google Takeout Location History: place visit (start of the stay)",
+    "location.trip": "Google Takeout Location History: trip / activity segment (start point; end in end_lat/end_lon)",
+    "location.point": "Google Takeout Location History: raw location fix (thinned at ingest, see the item's meta)",
+}
+
+
+def _takeout_records(con, cols: str, extra: str, p: list, cust: dict) -> list[dict]:
+    out = []
+    for aid, iid, ts, data, loc, name, vpath, cid, dup, cat, meta, ev, typ in con.execute(
+            f"SELECT {cols}, a.type FROM artifacts a JOIN items i ON i.id = a.item_id "
+            f"WHERE a.type IN ({qmarks(len(TAKEOUT_TYPES))}) AND a.locator LIKE 'takeout:%'{extra}",
+            [*TAKEOUT_TYPES, *p]):
+        try:
+            d = json.loads(data) or {}
+        except (ValueError, TypeError):
+            continue
+        lat, lon = _num(d.get("lat")), _num(d.get("lon"))
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            continue
+        kind = typ.split(".", 1)[1]
+        rec = {"artifact_id": aid, "item_id": iid, "item_name": name, "vpath": vpath, "_ts": ts, "lat": lat,
+               "lon": lon, "source": "takeout", "basis": _TK_BASIS[typ], "locator": loc,
+               "custodian": cust.get(cid), "is_duplicate": bool(dup), "evidence_id": ev, "kind": kind,
+               "time_basis": "Google Takeout time (UTC; timeline offsets converted)"}
+        alt = _num(d.get("altitude_m"))
+        if alt is not None:
+            rec["alt"] = alt
+        if kind == "visit":
+            for k in ("name", "address", "semantic_type", "place_id", "duration_min", "start", "end"):
+                if d.get(k) not in (None, ""):
+                    rec["place_name" if k == "name" else k] = d[k]
+        elif kind == "trip":
+            el, eo = _num(d.get("end_lat")), _num(d.get("end_lon"))
+            if el is not None and eo is not None:
+                rec["end_lat"], rec["end_lon"] = el, eo
+            for k in ("mode", "distance_m", "start", "end"):
+                if d.get(k) not in (None, ""):
+                    rec[k] = d[k]
+        else:
+            if d.get("accuracy_m") is not None:
+                rec["accuracy_m"] = d["accuracy_m"]
+            if d.get("activity"):
+                rec["mode"] = d["activity"]
+        out.append(rec)
     return out
 
 
@@ -362,6 +426,8 @@ def finish(rec: dict) -> dict:
     r["ts"] = iso(rec["_ts"])
     r["place"] = nearest_place(rec["lat"], rec["lon"])
     r["maps_url"] = maps_url(rec["lat"], rec["lon"])
+    if rec.get("end_lat") is not None and rec.get("end_lon") is not None:
+        r["end_place"] = nearest_place(rec["end_lat"], rec["end_lon"])
     return r
 
 
@@ -377,12 +443,12 @@ def _filters(custodian, date_from, date_to, source):
 @router.get("/cases/{c}/locations")
 def locations(c: str, request: Request, custodian: str | None = None, date_from: str | None = None,
               date_to: str | None = None, source: str | None = None, item_id: int | None = None, page: int = 1,
-              page_size: int = 500, dir: str = "asc"):
+              page_size: int = 500, dir: str = "asc", evidence_id: int | None = None):
     cust, df, dt, srcs = _filters(custodian, date_from, date_to, source)
     page = max(1, page or 1)
     page_size = min(MAX_PAGE_SIZE, max(1, page_size or 500))
     with state_of(request).ro(c) as case:
-        recs = collect(case.db, cust, df, dt, None, item_id)
+        recs = collect(case.db, cust, df, dt, None, item_id, evidence_id)
     counts = {s: 0 for s in SOURCES}
     for r in recs:
         counts[r["source"]] += 1
@@ -398,7 +464,9 @@ def locations(c: str, request: Request, custodian: str | None = None, date_from:
 CSV_COLUMNS = ["artifact_id", "item_id", "item_name", "vpath", "custodian", "timestamp_utc", "time_basis",
                "latitude", "longitude",
                "altitude_m", "source", "basis", "locator", "text_span", "device", "is_duplicate", "nearest_place",
-               "admin1", "country", "country_code", "distance_km", "gazetteer_ne_id", "maps_url"]
+               "admin1", "country", "country_code", "distance_km", "gazetteer_ne_id", "maps_url",
+               "evidence_id", "kind", "recorded_place_name", "recorded_address", "duration_min", "end_latitude",
+               "end_longitude", "end_nearest_place", "mode", "distance_m"]
 
 
 def to_csv(rows: list[dict]) -> str:
@@ -414,18 +482,23 @@ def to_csv(rows: list[dict]) -> str:
                     r.get("device") or "", "yes" if r.get("is_duplicate") else "no", pl.get("name") or "",
                     pl.get("admin") or "", pl.get("country") or "", pl.get("country_code") or "",
                     "" if pl.get("distance_km") is None else pl["distance_km"], pl.get("ne_id") or "",
-                    r["maps_url"]])
+                    r["maps_url"], r.get("evidence_id") or "", r.get("kind") or "", r.get("place_name") or "",
+                    r.get("address") or "", "" if r.get("duration_min") is None else r["duration_min"],
+                    "" if r.get("end_lat") is None else repr(r["end_lat"]),
+                    "" if r.get("end_lon") is None else repr(r["end_lon"]),
+                    (r.get("end_place") or {}).get("name") or "", r.get("mode") or "",
+                    "" if r.get("distance_m") is None else r["distance_m"]])
     return "\ufeff" + buf.getvalue()
 
 
 @router.get("/cases/{c}/locations.csv")
 def locations_csv(c: str, request: Request, custodian: str | None = None, date_from: str | None = None,
                   date_to: str | None = None, source: str | None = None, item_id: int | None = None,
-                  dir: str = "asc"):
+                  dir: str = "asc", evidence_id: int | None = None):
     cust, df, dt, srcs = _filters(custodian, date_from, date_to, source)
     st = state_of(request)
     with st.ro(c) as case:
-        recs = collect(case.db, cust, df, dt, srcs or None, item_id)
+        recs = collect(case.db, cust, df, dt, srcs or None, item_id, evidence_id)
         path = case.path
     if dir.lower() == "desc":
         recs.reverse()
@@ -434,7 +507,8 @@ def locations_csv(c: str, request: Request, custodian: str | None = None, date_f
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     st.audit(path, "locations.export", actor_of(request), None,
              {"rows": len(recs), "sha256": sha, "filters": {"custodian": cust, "date_from": date_from,
-                                                            "date_to": date_to, "source": srcs, "item_id": item_id}})
+                                                            "date_to": date_to, "source": srcs, "item_id": item_id,
+                                                            "evidence_id": evidence_id}})
     return Response(body, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="locations-{c}-{stamp}.csv"',
                              "X-Content-SHA256": sha})

@@ -425,7 +425,8 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
     a = Analysis()
     extra_ents: list = []
     try:
-        _run(opener, name, size or 0, ti, opts, a, extra_ents)
+        if not _takeout(opener, name, size or 0, ti, opts, a):
+            _run(opener, name, size or 0, ti, opts, a, extra_ents)
         if a.status in ("corrupt", "error") and not (a.text or "").strip() and ti.category in DOC_CATEGORIES:
             _strings_fallback(opener, opts, a)
     except MemoryError:
@@ -441,6 +442,27 @@ def analyse(opener: Callable[[], BinaryIO], name: str, size: int, ti: TypeInfo,
         if not a.status:
             a.status, a.status_detail = "error", f"post: {type(e).__name__}: {str(e)[:200]}"
     return a
+
+
+def _takeout(opener, name: str, size: int, ti: TypeInfo, opts: AnalyseOptions, a: Analysis) -> bool:
+    """Google Takeout files (analyser/extract/parsers/takeout): recognised by structure; True when handled."""
+    if (ti.ext or "") not in ("json", "html", "csv", "tsv", "txt", "") or ti.category == "Chat":
+        return False
+    try:
+        from .parsers.takeout import run as takeout_run
+        r = takeout_run(opener, name, size, ti, opts)
+    except Exception as e:  # noqa: BLE001 - fall back to the generic extractor
+        a.meta["takeout_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        return False
+    if not r:
+        return False
+    base = len(a.artifacts)
+    for c in r.get("comms") or []:
+        if c.get("artifact_index") is not None:
+            c["artifact_index"] += base
+    a.comms.extend(r.get("comms") or [])
+    _apply(a, r)
+    return True
 
 
 def _strings_fallback(opener, opts: AnalyseOptions, a: Analysis) -> None:

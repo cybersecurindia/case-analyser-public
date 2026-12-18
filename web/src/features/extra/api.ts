@@ -248,7 +248,7 @@ export interface LocationRow {
   lat: number;
   lon: number;
   alt?: number | null;
-  source: 'exif' | 'video' | 'chat' | 'other' | string;
+  source: 'exif' | 'video' | 'chat' | 'takeout' | 'other' | string;
   basis?: string;
   locator?: string | null;
   device?: string | null;
@@ -256,6 +256,17 @@ export interface LocationRow {
   is_duplicate?: boolean;
   place: Place | null;
   maps_url: string;
+  /** Google Takeout records (source 'takeout'): visit / trip / point, as recorded by Google. */
+  evidence_id?: number;
+  kind?: 'visit' | 'trip' | 'point' | string;
+  place_name?: string;
+  address?: string;
+  duration_min?: number;
+  end_lat?: number;
+  end_lon?: number;
+  end_place?: Place | null;
+  mode?: string;
+  distance_m?: number;
 }
 export interface LocationsResponse {
   total: number;
@@ -264,7 +275,7 @@ export interface LocationsResponse {
   page?: number;
   page_size?: number;
 }
-export interface LocationsQuery { custodian?: string; date_from?: string; date_to?: string; source?: string; page?: number; page_size?: number; dir?: 'asc' | 'desc' }
+export interface LocationsQuery { custodian?: string; evidence_id?: number; date_from?: string; date_to?: string; source?: string; page?: number; page_size?: number; dir?: 'asc' | 'desc' }
 
 // ---------------------------------------------------------------------------------------------------- client
 /** The conversation key is "<item_id>:<chat>" — always url-encode it as one path segment. */

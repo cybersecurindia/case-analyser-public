@@ -7,7 +7,11 @@ status, problem-item list and the processing report.
   GET  /api/cases/{c}/process/info           case_info key/values (+ id, path)
   PUT  /api/cases/{c}/process/info {k: v}    update whitelisted case_info keys (case_number, agency, ...)
   GET  /api/cases/{c}/process/status         jobs + evidence + item statistics + issues + live log
-  GET  /api/cases/{c}/process/issues         paginated problem items (status <> 'ok')
+  GET  /api/cases/{c}/process/issues         paginated problem items (status <> 'ok'; ?status, ?reason, ?evidence_id)
+  GET  /api/cases/{c}/process/stats          item statistics for a set of evidence (?evidence_ids=1,2: "this run")
+  GET  /api/cases/{c}/process/problem-summary  problem items grouped by reason (explanation, examples, retry hint)
+  GET  /api/cases/{c}/process/unknown-breakdown  'Unknown' category by extension / detected type
+  POST /api/cases/{c}/process/retry          re-process problem items in place with new settings (job per evidence)
   POST /api/cases/{c}/process/report         write an HTML processing report into <case>/exports/
 """
 from __future__ import annotations
@@ -24,11 +28,13 @@ from pydantic import BaseModel
 
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
 from analyser.core.categories import GROUP_OF
+from analyser.edition import LICENCE_MESSAGE, licence_ok
 from analyser.ingest.options import DEFAULTS, file_ext, fs_path
+from analyser.ingest.problems import RETRY_STATUSES, classify, describe
 
 from ..state import actor_of, pid_alive, state_of
 from ..util import human_size, iso, jloads, qmarks
-from .cases import job_out
+from .cases import job_out, spawn_ingest
 
 router = APIRouter()
 
@@ -264,13 +270,28 @@ _STATS_CACHE: dict[tuple, tuple[float, tuple, dict]] = {}
 _STATS_LOCK = threading.Lock()
 
 
-def _ev_filter(evidence_id: int | None, alias: str = "") -> tuple[str, list]:
+def _ev_filter(evidence_id, alias: str = "") -> tuple[str, list]:
+    """evidence_id: None (whole case), one id, or a list/tuple of ids."""
     if evidence_id is None:
         return "", []
+    if isinstance(evidence_id, (list, tuple, set, frozenset)):
+        ids = sorted({int(x) for x in evidence_id})
+        if not ids:
+            return " AND 0", []
+        return f" AND {alias}evidence_id IN ({qmarks(len(ids))})", ids
     return f" AND {alias}evidence_id = ?", [int(evidence_id)]
 
 
-def item_stats(con, evidence_id: int | None = None) -> dict:
+def _ids_param(v: str | None) -> tuple[int, ...] | None:
+    if v is None or v == "":
+        return None
+    try:
+        return tuple(sorted({int(x) for x in str(v).split(",") if x.strip()}))
+    except ValueError:
+        raise HTTPException(400, "evidence_ids must be a comma-separated list of numbers")
+
+
+def item_stats(con, evidence_id=None) -> dict:
     """Aggregate item statistics (whole case, or one evidence)."""
     wf, wp = _ev_filter(evidence_id)
     per_ev: dict[int, dict] = {}
@@ -475,7 +496,7 @@ def process_status(c: str, request: Request, evidence_id: int | None = None, log
 
 @router.get("/cases/{c}/process/issues")
 def process_issues(c: str, request: Request, status: str | None = None, evidence_id: int | None = None,
-                   q: str | None = None, page: int = 1, page_size: int = 100):
+                   q: str | None = None, page: int = 1, page_size: int = 100, reason: str | None = None):
     page = max(1, page)
     page_size = max(1, min(page_size, 1000))
     where, params = ["status <> 'ok'"], []
@@ -496,7 +517,17 @@ def process_issues(c: str, request: Request, status: str | None = None, evidence
     w = " AND ".join(where)
     with state_of(request).ro(c) as case:
         con = case.db
-        total = con.execute(f"SELECT COUNT(*) FROM items WHERE {w}", params).fetchone()[0]
+        reasons = {r for r in (reason or "").split(",") if r}
+        if reasons:  # reason buckets are computed in Python (analyser/ingest/problems.py)
+            ids = [i for i, st, det in con.execute(f"SELECT id, status, status_detail FROM items WHERE {w} "
+                                                   "ORDER BY id DESC", params) if classify(st, det) in reasons]
+            total = len(ids)
+            pick = ids[(page - 1) * page_size: page * page_size]
+            w, params = f"id IN ({qmarks(len(pick))})" if pick else "0", list(pick)
+            page_args: list = [len(pick) or 1, 0]
+        else:
+            total = con.execute(f"SELECT COUNT(*) FROM items WHERE {w}", params).fetchone()[0]
+            page_args = [page_size, (page - 1) * page_size]
         counts = {s: n for s, n in con.execute(
             "SELECT status, COUNT(*) FROM items WHERE status <> 'ok'"
             + (" AND evidence_id = ?" if evidence_id is not None else "") + " GROUP BY status",
@@ -506,8 +537,180 @@ def process_issues(c: str, request: Request, status: str | None = None, evidence
                  for r in con.execute(
                      "SELECT id, evidence_id, name, vpath, status, status_detail, category, size, archive_depth "
                      f"FROM items WHERE {w} ORDER BY id DESC LIMIT ? OFFSET ?",
-                     params + [page_size, (page - 1) * page_size])]
+                     params + page_args)]
+    for it in items:
+        it["reason"] = classify(it["status"], it["detail"])
     return {"total": total, "page": page, "page_size": page_size, "counts": counts, "items": items}
+
+
+@router.get("/cases/{c}/process/stats")
+def process_stats(c: str, request: Request, evidence_ids: str | None = None):
+    """Item statistics for a subset of the evidence (the Case Processor's "This run" scope)."""
+    ids = _ids_param(evidence_ids)
+    with state_of(request).ro(c) as case:
+        con = case.db
+        sig = tuple(tuple(r) for r in con.execute(
+            "SELECT id, status, phase FROM jobs WHERE kind='ingest' ORDER BY id DESC LIMIT 200"))
+        v = _cached_stats(case.path, con, ids, sig, False)
+    return {"evidence_ids": list(ids) if ids is not None else None, "totals": v["totals"],
+            "by_category": v["by_category"], "issue_reasons": v["issue_reasons"]}
+
+
+_RATIO = re.compile(r"ratio (\d+):1|exceeds ([\d.]+):1")
+_EXPANDS = re.compile(r"-> (\d+) bytes|expands to >?(\d+) bytes")
+_STATUS_RANK = {s: i for i, s in enumerate(("limit", "encrypted", "error", "corrupt", "unsupported"))}
+
+
+@router.get("/cases/{c}/process/problem-summary")
+def problem_summary(c: str, request: Request, evidence_id: int | None = None, evidence_ids: str | None = None,
+                    examples: int = 3):
+    """Problem items grouped by reason bucket, with plain-words explanation, what to do, examples and
+    whether "Retry with new settings" can help (analyser/ingest/problems.py)."""
+    ids = _ids_param(evidence_ids) if evidence_ids else evidence_id
+    wf, wp = _ev_filter(ids)
+    examples = max(0, min(int(examples), 10))
+    groups: dict[str, dict] = {}
+    with state_of(request).ro(c) as case:
+        for iid, ev, vpath, name, st, det, size in case.db.execute(
+                "SELECT id, evidence_id, vpath, name, status, status_detail, size FROM items "
+                f"WHERE status <> 'ok'{wf} ORDER BY id", wp):
+            key = classify(st, det)
+            g = groups.get(key)
+            if g is None:
+                g = groups[key] = {**describe(key), "count": 0, "bytes": 0, "evidence": {}, "examples": [],
+                                   "details": {}, "hints": {}}
+            g["count"] += 1
+            g["bytes"] += size or 0
+            g["evidence"][ev] = g["evidence"].get(ev, 0) + 1
+            if len(g["examples"]) < examples:
+                g["examples"].append({"id": iid, "evidence_id": ev, "vpath": vpath, "name": name, "detail": det})
+            d = (det or "")[:160]
+            if len(g["details"]) < 50 or d in g["details"]:
+                g["details"][d] = g["details"].get(d, 0) + 1
+            if key == "limit:ratio" and det:
+                m = _RATIO.search(det)
+                if m and m.group(1):
+                    g["hints"]["ratio_max"] = max(g["hints"].get("ratio_max", 0), int(m.group(1)))
+                m = _EXPANDS.search(det)
+                if m:
+                    b = int(m.group(1) or m.group(2))
+                    g["hints"]["expanded_max"] = max(g["hints"].get("expanded_max", 0), b)
+    out = []
+    for g in groups.values():
+        g["detail_sample"] = max(g.pop("details").items(), key=lambda kv: kv[1])[0] if g.get("details") else ""
+        g["evidence"] = [{"evidence_id": k, "count": v} for k, v in sorted(g["evidence"].items())]
+        out.append(g)
+    out.sort(key=lambda g: (_STATUS_RANK.get(g["status"], 9), -g["count"]))
+    by_status = {s: 0 for s in STATUSES if s != "ok"}
+    for g in out:
+        by_status[g["status"]] = by_status.get(g["status"], 0) + g["count"]
+    return {"total": sum(g["count"] for g in out), "by_status": by_status, "groups": out,
+            "retry_statuses": list(RETRY_STATUSES)}
+
+
+# Extensions often seen as 'Unknown' and what they are (shown next to the breakdown)
+UNKNOWN_HINTS = {
+    "": "no file extension — type decided by content only",
+    "bin": "raw binary data", "dat": "application data file", "tmp": "temporary file", "db-wal": "SQLite write-ahead log",
+    "db-shm": "SQLite shared memory", "journal": "SQLite journal", "ldb": "LevelDB table (browser / app storage)",
+    "idx": "index file", "pak": "application resource pack", "crdownload": "incomplete Chrome download",
+    "part": "incomplete download", "enc": "encrypted application data", "crypt14": "WhatsApp encrypted backup",
+    "crypt15": "WhatsApp encrypted backup", "thumbnails": "Android thumbnail cache", "nomedia": "Android marker file",
+    "exo": "ExoPlayer media cache chunk", "cache": "application cache", "ds_store": "macOS folder metadata",
+}
+
+
+@router.get("/cases/{c}/process/unknown-breakdown")
+def unknown_breakdown(c: str, request: Request, evidence_id: int | None = None, evidence_ids: str | None = None,
+                      limit: int = 25):
+    """Items in the 'Unknown' category grouped by file extension, with detected MIME type, status and samples."""
+    ids = _ids_param(evidence_ids) if evidence_ids else evidence_id
+    wf, wp = _ev_filter(ids)
+    limit = max(1, min(int(limit), 200))
+    base = f"FROM items WHERE is_dir=0 AND category='Unknown'{wf}"
+    with state_of(request).ro(c) as case:
+        con = case.db
+        total, total_bytes = con.execute(f"SELECT COUNT(*), COALESCE(SUM(size),0) {base}", wp).fetchone()
+        rows = con.execute(f"SELECT LOWER(COALESCE(ext,'')), COUNT(*), COALESCE(SUM(size),0) {base} "
+                           "GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?", wp + [limit]).fetchall()
+        exts = []
+        for ext, n, b in rows:
+            mimes = [{"mime": m or "", "count": k} for m, k in con.execute(
+                f"SELECT mime, COUNT(*) {base} AND LOWER(COALESCE(ext,''))=? GROUP BY 1 ORDER BY 2 DESC LIMIT 3",
+                wp + [ext])]
+            sts = {s: k for s, k in con.execute(
+                f"SELECT status, COUNT(*) {base} AND LOWER(COALESCE(ext,''))=? GROUP BY 1", wp + [ext])}
+            samples = [{"id": i, "name": nm, "vpath": vp, "size": sz} for i, nm, vp, sz in con.execute(
+                f"SELECT id, name, vpath, size {base} AND LOWER(COALESCE(ext,''))=? ORDER BY size DESC LIMIT 3",
+                wp + [ext])]
+            exts.append({"ext": ext, "count": n, "bytes": b, "mimes": mimes, "status": sts, "samples": samples,
+                         "hint": UNKNOWN_HINTS.get(ext)})
+        by_status = {s: k for s, k in con.execute(f"SELECT status, COUNT(*) {base} GROUP BY 1", wp)}
+        by_mime = [{"mime": m or "", "count": k, "bytes": b} for m, k, b in con.execute(
+            f"SELECT mime, COUNT(*), COALESCE(SUM(size),0) {base} GROUP BY 1 ORDER BY 2 DESC LIMIT 10", wp)]
+    return {"total": total, "bytes": total_bytes, "extensions": exts, "by_status": by_status, "by_mime": by_mime}
+
+
+class RetryIn(BaseModel):
+    evidence_id: int | None = None
+    evidence_ids: list[int] | None = None
+    statuses: list[str] = ["limit", "error", "corrupt", "encrypted"]
+    reasons: list[str] | None = None
+    options: dict | None = None
+
+
+@router.post("/cases/{c}/process/retry")
+def process_retry(c: str, body: RetryIn, request: Request):
+    """Re-process problem items in place with new settings (analyser/ingest/retry.py). One job per evidence;
+    jobs run one after another like ingests."""
+    if not licence_ok():
+        raise HTTPException(403, LICENCE_MESSAGE)
+    bad = [s for s in body.statuses if s not in RETRY_STATUSES]
+    if bad or not body.statuses:
+        raise HTTPException(400, f"statuses must be some of: {', '.join(RETRY_STATUSES)}")
+    opts = dict(body.options or {})
+    unknown = sorted(k for k in opts if k not in ("max_ratio", "ratio_min_bytes", "max_depth", "max_members",
+                                                    "max_expand_bytes", "passwords"))
+    if unknown:
+        raise HTTPException(400, f"Unknown retry option(s): {', '.join(unknown)}")
+    for k in ("max_ratio", "ratio_min_bytes", "max_depth", "max_members", "max_expand_bytes"):
+        v = opts.get(k)
+        if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0):
+            raise HTTPException(400, f"{k} must be a non-negative number")
+    if opts.get("passwords") is not None and not isinstance(opts["passwords"], list):
+        raise HTTPException(400, "passwords must be a list")
+    from analyser.ingest.retry import create_retry_jobs
+    st = state_of(request)
+    actor = actor_of(request)
+    with st.rw(c) as case:
+        if body.evidence_id is not None and not case.db.execute(
+                "SELECT 1 FROM evidence WHERE id=?", (body.evidence_id,)).fetchone():
+            raise HTTPException(404, f"Evidence not found: {body.evidence_id}")
+        try:
+            scope = body.evidence_ids if body.evidence_ids else body.evidence_id
+            jobs = create_retry_jobs(case, scope, body.statuses, body.reasons, opts, actor)
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, f"Invalid option: {e}")
+        case_path = case.path
+        ids = [j["job_id"] for j in jobs]
+        busy = [r["pid"] for r in case.db.execute(
+            f"SELECT pid FROM jobs WHERE kind='ingest' AND id NOT IN ({qmarks(len(ids) or 1)}) AND pid IS NOT NULL "
+            "AND status IN ('running', 'queued')", ids or [-1])]
+    if not jobs:
+        raise HTTPException(400, "No matching problem items to retry")
+    queued = any(pid_alive(p) for p in busy)
+    if not queued:
+        try:
+            pid = spawn_ingest(case_path, jobs[0]["job_id"])   # the process drains the remaining queued jobs
+            with st.rw(path=case_path) as case:
+                case.db.execute("UPDATE jobs SET pid=? WHERE id=? AND pid IS NULL", (pid, jobs[0]["job_id"]))
+        except Exception as e:  # noqa: BLE001
+            with st.rw(path=case_path) as case:
+                for j in jobs:
+                    case.job_update(j["job_id"], status="failed", message=f"Could not start retry process: {e}",
+                                    finished_at=time.time())
+            raise HTTPException(500, f"Could not start retry process: {e}")
+    return {"jobs": jobs, "queued": queued, "items": sum(j["items"] for j in jobs)}
 
 
 # ======================================================================= report
@@ -648,7 +851,18 @@ def build_processing_report(case, cid: str, st_payload: dict, actor: str | None)
         a(f"<tr><td class='st st-{s}'>{s}</td><td class='num'>{_fmt_n(bs.get(s, 0))}</td><td>{meaning[s]}</td></tr>")
     a("</table>")
     if st_payload["issue_reasons"]:
-        a("<h2>Problem items by reason</h2><table><tr><th>Status</th><th>Reason</th><th class='num'>Items</th></tr>")
+        buckets: dict[str, int] = {}
+        for st_, det in con.execute("SELECT status, status_detail FROM items WHERE status <> 'ok'"):
+            k = classify(st_, det)
+            buckets[k] = buckets.get(k, 0) + 1
+        a("<h2>Problem items by reason</h2><table><tr><th>Status</th><th>Reason</th><th>Meaning / what to do</th>"
+          "<th class='num'>Items</th></tr>")
+        for k, n in sorted(buckets.items(), key=lambda kv: -kv[1]):
+            d = describe(k)
+            a(f"<tr><td class='st st-{_e(d['status'])}'>{_e(d['status'])}</td><td>{_e(d['title'])}</td>"
+              f"<td>{_e(d['explain'])} {_e(d['action'])}</td><td class='num'>{_fmt_n(n)}</td></tr>")
+        a("</table>")
+        a("<h2>Problem item details (recorded messages)</h2><table><tr><th>Status</th><th>Detail</th><th class='num'>Items</th></tr>")
         for r in st_payload["issue_reasons"]:
             a(f"<tr><td class='st st-{_e(r['status'])}'>{_e(r['status'])}</td><td>{_e(r['reason'] or '—')}</td>"
               f"<td class='num'>{_fmt_n(r['count'])}</td></tr>")

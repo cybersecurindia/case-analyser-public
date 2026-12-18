@@ -92,8 +92,41 @@ export interface ProcEvidence {
 
 export interface Issue {
   id: number; evidence_id: number; name: string; vpath: string; status: StatusKey; detail: string | null;
-  category: string | null; size: number | null; depth: number;
+  category: string | null; size: number | null; depth: number; reason?: string;
 }
+
+export interface ProblemGroup {
+  key: string; status: StatusKey; title: string; explain: string; action: string;
+  /** settings a retry can change for this reason ('analyse' = re-run analysis) */
+  retry: string[];
+  count: number; bytes: number;
+  evidence: { evidence_id: number; count: number }[];
+  examples: { id: number; evidence_id: number; vpath: string; name: string; detail: string | null }[];
+  detail_sample: string;
+  hints: { ratio_max?: number; expanded_max?: number };
+}
+export interface ProblemSummary { total: number; by_status: Partial<Record<StatusKey, number>>; groups: ProblemGroup[]; retry_statuses: StatusKey[] }
+
+export interface UnknownBreakdown {
+  total: number; bytes: number;
+  extensions: { ext: string; count: number; bytes: number; hint: string | null; mimes: { mime: string; count: number }[];
+    status: Record<string, number>; samples: { id: number; name: string; vpath: string; size: number | null }[] }[];
+  by_status: Record<string, number>;
+  by_mime: { mime: string; count: number; bytes: number }[];
+}
+
+export interface ScopeStats {
+  evidence_ids: number[] | null;
+  totals: ProcTotals;
+  by_category: ProcStatus['by_category'];
+  issue_reasons: ProcStatus['issue_reasons'];
+}
+
+export interface RetryOptions {
+  max_ratio?: number; ratio_min_bytes?: number; max_depth?: number; max_members?: number; max_expand_bytes?: number; passwords?: string[];
+}
+export interface RetryRequest { evidence_id?: number; evidence_ids?: number[]; statuses: StatusKey[]; reasons?: string[]; options: RetryOptions }
+export interface RetryResult { jobs: { evidence_id: number; job_id: number; items: number }[]; queued: boolean; items: number }
 
 export interface LogLine { t: number | null; clock?: string | null; level: 'info' | 'warn' | 'error'; msg: string }
 
@@ -136,8 +169,14 @@ export const papi = {
   info: (cid: string) => req<CaseInfo>('GET', `${c(cid)}/process/info`),
   setInfo: (cid: string, b: CaseInfoPatch) => req<CaseInfo>('PUT', `${c(cid)}/process/info`, b),
   status: (cid: string, o: { evidence_id?: number; log_job?: number } = {}) => req<ProcStatus>('GET', `${c(cid)}/process/status${q(o)}`),
-  issues: (cid: string, o: { status?: string; evidence_id?: number; q?: string; page?: number; page_size?: number }) =>
+  issues: (cid: string, o: { status?: string; evidence_id?: number; reason?: string; q?: string; page?: number; page_size?: number }) =>
     req<IssuesPage>('GET', `${c(cid)}/process/issues${q(o)}`),
+  scopeStats: (cid: string, evidenceIds: number[]) => req<ScopeStats>('GET', `${c(cid)}/process/stats${q({ evidence_ids: evidenceIds.join(',') })}`),
+  problemSummary: (cid: string, evidenceIds?: number[] | null) =>
+    req<ProblemSummary>('GET', `${c(cid)}/process/problem-summary${q({ evidence_ids: evidenceIds ? evidenceIds.join(',') : undefined })}`),
+  unknownBreakdown: (cid: string, evidenceIds?: number[] | null) =>
+    req<UnknownBreakdown>('GET', `${c(cid)}/process/unknown-breakdown${q({ evidence_ids: evidenceIds ? evidenceIds.join(',') : undefined })}`),
+  retry: (cid: string, b: RetryRequest) => req<RetryResult>('POST', `${c(cid)}/process/retry`, b),
   report: (cid: string) => req<ReportFile>('POST', `${c(cid)}/process/report`, {}),
   addEvidence: (cid: string, b: { path: string; label?: string; custodian?: string; options?: Record<string, unknown> }) =>
     req<{ evidence_id: number; job_id: number; queued?: boolean }>('POST', `${c(cid)}/evidence`, b),

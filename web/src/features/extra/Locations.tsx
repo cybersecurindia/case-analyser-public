@@ -14,7 +14,17 @@ import {
 } from './shared';
 
 const PAGE = 500;
-const SOURCE_LABEL: Record<string, string> = { exif: 'EXIF', video: 'Video', chat: 'Chat link', other: 'Other' };
+const SOURCE_LABEL: Record<string, string> = { exif: 'EXIF', video: 'Video', chat: 'Chat link', takeout: 'Takeout', other: 'Other' };
+const KIND_LABEL: Record<string, string> = { visit: 'Visit', trip: 'Trip', point: 'Fix' };
+
+/** Title of a row: the file for picture/video/chat fixes; what Google recorded for Takeout records. */
+function rowTitle(r: LocationRow): string {
+  if (r.source !== 'takeout') return r.item_name;
+  if (!r.kind) return 'Photo position (Google Photos sidecar)';
+  if (r.kind === 'visit') return `Visit: ${r.place_name || r.address || 'unnamed place'}${r.duration_min != null ? ` (${Math.round(r.duration_min)} min)` : ''}`;
+  if (r.kind === 'trip') return `Trip${r.mode ? ` (${r.mode.replace(/_/g, ' ').toLowerCase()})` : ''}${r.distance_m != null ? ` ${(r.distance_m / 1000).toFixed(1)} km` : ''}${r.end_place ? ` → near ${r.end_place.name}` : ''}`;
+  return `Location fix${r.mode ? ` · ${r.mode.replace(/_/g, ' ').toLowerCase()}` : ''}`;
+}
 
 export function placeText(r: Pick<LocationRow, 'place'>): string {
   if (!r.place) return 'No nearby place in the gazetteer';
@@ -24,7 +34,7 @@ export const coordText = (r: Pick<LocationRow, 'lat' | 'lon'>) => `${r.lat}, ${r
 
 function Thumb({ cid, row }: { cid: string; row: LocationRow }) {
   const [failed, setFailed] = useState(false);
-  if (failed || row.source === 'chat') {
+  if (failed || row.source === 'chat' || row.source === 'takeout') {
     return <span className="xa-thumb xa-thumb--icon" aria-hidden="true"><MapPin size={18} /></span>;
   }
   return <img className="xa-thumb" src={api.thumbUrl(cid, row.item_id)} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -57,10 +67,11 @@ export function LocationsPage() {
   const { data: cs } = useCaseDetail();
   const [custodian, setCustodian] = useState('');
   const [source, setSource] = useState('');
+  const [evidence, setEvidence] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [dir, setDir] = useState<'asc' | 'desc'>('asc');
-  const filters: LocationsQuery = { custodian: custodian || undefined, source: source || undefined, date_from: from || undefined, date_to: to || undefined, dir };
+  const filters: LocationsQuery = { custodian: custodian || undefined, evidence_id: evidence ? Number(evidence) : undefined, source: source || undefined, date_from: from || undefined, date_to: to || undefined, dir };
 
   const q = useInfiniteQuery({
     queryKey: qk.sub(cid, 'x-locations', filters),
@@ -80,7 +91,7 @@ export function LocationsPage() {
     rows.forEach((r) => { if (r.custodian) s.add(r.custodian); });
     return [...s].sort();
   }, [cs, rows]);
-  const filtered = !!(custodian || source || from || to);
+  const filtered = !!(custodian || evidence || source || from || to);
 
   const exportCsv = () =>
     saveApiFile(xapi.locationsCsvUrl(cid, filters), stampedName('locations', 'csv', cs?.name), 'CSV file (*.csv)', notify);
@@ -108,6 +119,15 @@ export function LocationsPage() {
           onChange={setCustodian}
           options={[{ value: '', label: 'All custodians' }, ...custodians.map((c) => ({ value: c, label: c }))]}
         />
+        {(cs?.evidence.length ?? 0) > 1 && (
+          <PillSelect
+            label="Evidence"
+            size="sm"
+            value={evidence}
+            onChange={setEvidence}
+            options={[{ value: '', label: 'All evidence' }, ...(cs?.evidence ?? []).map((e) => ({ value: String(e.id), label: e.label }))]}
+          />
+        )}
         <PillSelect
           label="Source"
           size="sm"
@@ -115,7 +135,7 @@ export function LocationsPage() {
           onChange={setSource}
           options={[
             { value: '', label: 'All sources' },
-            ...(['exif', 'video', 'chat', 'other'] as const).map((s) => ({ value: s, label: `${SOURCE_LABEL[s]}${sources ? ` · ${sources[s] ?? 0}` : ''}` })),
+            ...(['exif', 'video', 'chat', 'takeout', 'other'] as const).map((s) => ({ value: s, label: `${SOURCE_LABEL[s]}${sources ? ` · ${sources[s] ?? 0}` : ''}` })),
           ]}
         />
         <label className="xa-field xa-field--inline">
@@ -127,7 +147,7 @@ export function LocationsPage() {
           <input className="xa-input xa-input--sm" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
         </label>
         <PillSelect label="Order" size="sm" value={dir} onChange={(v) => setDir(v)} options={[{ value: 'asc', label: 'Oldest first' }, { value: 'desc', label: 'Newest first' }]} />
-        {filtered && <Button variant="ghost" size="sm" onClick={() => { setCustodian(''); setSource(''); setFrom(''); setTo(''); }}>Clear filters</Button>}
+        {filtered && <Button variant="ghost" size="sm" onClick={() => { setCustodian(''); setEvidence(''); setSource(''); setFrom(''); setTo(''); }}>Clear filters</Button>}
         <span className="xa-filterbar__note ui-small ui-muted">Times in {tzSuffix()}</span>
       </div>
 
@@ -140,8 +160,8 @@ export function LocationsPage() {
           <EmptyState
             icon={<MapPinned size={22} />}
             title={filtered ? 'No locations match these filters' : 'No GPS locations in this case'}
-            description={filtered ? 'Try another custodian or widen the date range.' : 'Locations come from EXIF/video GPS metadata and map links shared in chats.'}
-            actions={filtered ? <Button size="sm" onClick={() => { setCustodian(''); setSource(''); setFrom(''); setTo(''); }}>Clear filters</Button> : undefined}
+            description={filtered ? 'Try another custodian or widen the date range.' : 'Locations come from EXIF/video GPS metadata, map links shared in chats and Google Takeout location history.'}
+            actions={filtered ? <Button size="sm" onClick={() => { setCustodian(''); setEvidence(''); setSource(''); setFrom(''); setTo(''); }}>Clear filters</Button> : undefined}
           />
         </Card>
       ) : (
@@ -163,8 +183,8 @@ export function LocationsPage() {
                     key={r.artifact_id}
                     dense
                     leading={<Thumb cid={cid} row={r} />}
-                    title={r.item_name}
-                    badge={<Badge tone={r.source === 'exif' ? 'info' : r.source === 'chat' ? 'lavender' : 'neutral'} variant="soft" size="sm">{SOURCE_LABEL[r.source] ?? r.source}</Badge>}
+                    title={rowTitle(r)}
+                    badge={<Badge tone={r.source === 'exif' ? 'info' : r.source === 'chat' ? 'lavender' : r.source === 'takeout' ? 'success' : 'neutral'} variant="soft" size="sm">{SOURCE_LABEL[r.source] ?? r.source}{r.source === 'takeout' && r.kind ? ` · ${KIND_LABEL[r.kind] ?? r.kind}` : ''}</Badge>}
                     adornment={r.is_duplicate ? <Badge tone="neutral" variant="outline" size="sm">Duplicate</Badge> : undefined}
                     metrics={[
                       <Tooltip key="t" content={fmtDate(r.ts)}><span tabIndex={-1}>{fmtTime(r.ts, true)}</span></Tooltip>,
@@ -184,7 +204,7 @@ export function LocationsPage() {
                         <ExternalLinkButton href={r.maps_url}>Open in maps</ExternalLinkButton>
                       </span>
                     }
-                    status={r.device || r.basis || undefined}
+                    status={r.source === 'takeout' ? r.item_name : (r.device || r.basis || undefined)}
                     onClick={() => open(r)}
                   />
                 ))}
@@ -198,7 +218,7 @@ export function LocationsPage() {
           )}
           <p className="xa-footnote">
             Coordinates are shown exactly as recorded (WGS 84 decimal degrees). Source <b>EXIF</b>/<b>Video</b>: GPS metadata of the item;
-            <b> Chat link</b>: a map link shared in a chat message. Nearest place: Natural Earth populated places (public domain), great-circle distance.
+            <b> Chat link</b>: a map link shared in a chat message; <b>Takeout</b>: Google Location History / Timeline visits, trips (start point) and thinned raw fixes, and Photos sidecar positions. Nearest place: Natural Earth populated places (public domain), great-circle distance.
           </p>
         </div>
       )}

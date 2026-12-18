@@ -1,28 +1,27 @@
-// Live processing view (ref2): overall striped progress + ETA, hero numbers, per-evidence phase trees,
-// processed vs remaining, items per evidence (dark card), item status, categories, problems and the live log.
-import { useEffect, useRef } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+// Processing dashboard view: overall progress (or the completion summary), a scope switch ("This run" |
+// "Whole case", see Dashboard), one accurate item-status breakdown, problems grouped by reason (with retry),
+// per-evidence rows, categories and, while processing, per-source phase trees and the live log.
+import { useEffect, useMemo, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Ban, Check, CircleCheck, ExternalLink, FileDown, HardDrive, LoaderCircle, Pause, Play, Plus, ScrollText, Trash2, TriangleAlert, X,
 } from 'lucide-react';
-import {
-  Button, Card, Chip, HatchBarPair, ListRow, ProgressLine, SegmentBars, SegmentedPillBar, StatNumber, StripedProgress, TaskTree,
-  type PillSegment, type TaskGroup,
-} from '../../ui';
-import { iconFor } from '../../components/CategoryIcon';
+import { Button, Card, Chip, StatNumber, StripedProgress, TaskTree, type TaskGroup } from '../../ui';
 import { displayPath, fmtBytes, fmtNum } from '../../lib/format';
-import { isActive, papi, type ProcStatus } from '../api';
+import { isActive, papi, type ProcEvidence, type ProcStatus, type ProcTotals } from '../api';
 import {
-  IconTile, ItemStatusBadge, Note, RunBadge, STATUS_HELP, STATUS_LABEL, clock, fmtClock, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, splitUnit,
+  Note, RunBadge, clock, fmtClock, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, splitUnit,
   type RunState,
 } from '../bits';
+import { CategoryList, EvidenceRows, ProblemsSummary, StatusBreakdown, ThroughputCard, type IssueFilter } from './Panels';
 import { setQueue, type QueueState } from '../queue';
 import { useNotify } from '../notify';
 import { jobFraction, type RunRow, type RunSummary } from './run';
 
 interface Props {
   cid: string; status: ProcStatus; rows: RunRow[]; isRun: boolean; sum: RunSummary; queue: QueueState | null; done: boolean;
-  onIssues: (f: { status?: string; evidence_id?: number }) => void; onLog: (jobId: number | null) => void;
+  scope: Scope; runIds: number[];
+  onIssues: (f: IssueFilter) => void; onLog: (jobId: number | null) => void; onOpenEvidence: (id: number) => void;
   onExport: () => void; onExamine: () => void; onAdd: () => void; onTogglePause: () => void; exporting: boolean;
 }
 
@@ -33,12 +32,6 @@ const TILE: Record<RunState, 'cyan' | 'lime' | 'red' | 'lavender' | 'neutral'> =
 const CHIP: Record<RunState, 'cyan' | 'lime' | 'orange' | 'lavender' | 'neutral'> = {
   running: 'cyan', starting: 'cyan', done: 'lime', failed: 'orange', cancelled: 'neutral', waiting: 'lavender', unknown: 'neutral',
 };
-
-/** Round up to a readable axis maximum (1, 1.5, 2, 2.5 … × 10^k). */
-function niceMax(v: number): number {
-  const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => m * p >= v) ?? 10) * p;
-}
 
 const rowState = (r: RunRow, jobs: ProcStatus['jobs']): RunState => (r.kind === 'pending' ? 'waiting' : jobState(r.job, jobs));
 
@@ -101,62 +94,55 @@ function Overall({ status, sum, queue, rows, onTogglePause, onCancel, cancelling
 }
 
 // ------------------------------------------------------------------ completion
-function Completion({ status, sum, onExport, onExamine, onAdd, onIssues, exporting, isRun }: {
-  status: ProcStatus; sum: RunSummary; onExport: () => void; onExamine: () => void; onAdd: () => void; exporting: boolean; isRun: boolean;
-  onIssues: (f: { status?: string }) => void;
+function Completion({ status, sum, totals, scope, scopeCount, onExport, onExamine, onAdd, exporting, isRun }: {
+  status: ProcStatus; sum: RunSummary; totals: ProcTotals; scope: Scope; scopeCount: number;
+  onExport: () => void; onExamine: () => void; onAdd: () => void; exporting: boolean; isRun: boolean;
 }) {
-  const t = status.totals;
+  const t = totals;
   const problems = problemCount(t.by_status);
   const ok = sum.failed === 0;
   const [src, srcUnit] = splitUnit(fmtBytes(t.source_bytes));
+  const nEv = status.evidence.length;
   const facts: { label: string; value: string; unit?: string }[] = [
     { label: 'items', value: fmtNum(t.items) },
+    { label: 'source data', value: src, unit: srcUnit },
+    { label: 'e-mails', value: fmtNum(t.emails) },
     { label: 'containers expanded', value: fmtNum(t.expanded) },
     { label: 'nested items', value: fmtNum(t.nested) },
-    { label: 'e-mails', value: fmtNum(t.emails) },
-    { label: 'OCR documents / pages', value: `${fmtNum(t.ocr_docs)} / ${fmtNum(t.ocr_pages)}` },
-    { label: 'source data', value: src, unit: srcUnit },
     { label: 'duplicates', value: fmtNum(t.duplicates) },
-    { label: 'processing time', value: fmtSecs(isRun ? sum.elapsedSeconds : status.processing_seconds) },
+    { label: 'OCR docs / pages', value: `${fmtNum(t.ocr_docs)} / ${fmtNum(t.ocr_pages)}` },
+    { label: 'processing time', value: fmtSecs(scope === 'run' && isRun ? sum.elapsedSeconds : status.processing_seconds) },
   ];
+  const caseItems = status.totals.items;
   return (
-    <Card variant="floating" padding="lg" className={`pp-complete ${ok ? '' : 'is-warn'}`} aria-label="Processing summary">
+    <Card variant="floating" padding="md" className={`pp-complete ${ok ? '' : 'is-warn'}`} aria-label="Processing summary">
       <div className="pp-complete__head">
-        <span className={`pp-complete__mark ${ok ? '' : 'is-warn'}`} aria-hidden="true">{ok ? <Check size={30} strokeWidth={3} /> : <TriangleAlert size={28} />}</span>
+        <span className={`pp-complete__mark ${ok ? '' : 'is-warn'}`} aria-hidden="true">{ok ? <Check size={26} strokeWidth={3} /> : <TriangleAlert size={24} />}</span>
         <div className="pp-complete__titles">
-          <div className="ui-micro ui-muted">{ok ? 'Processing complete' : 'Processing finished with failures'}</div>
-          <h2 className="ui-display-m pp-complete__title">{fmtNum(t.items)} items ready for examination</h2>
+          <div className="ui-micro ui-muted">{ok ? 'Processing complete' : 'Processing finished with failures'} · {scope === 'run' ? 'this run' : 'whole case'}</div>
+          <h2 className="ui-display-m pp-complete__title">
+            {scope === 'run' ? <>{fmtNum(t.items)} items processed in this run</> : <>{fmtNum(t.items)} items ready for examination</>}
+          </h2>
           <div className="pp-complete__sub">
-            {sum.total} evidence source{sum.total === 1 ? '' : 's'} · {fmtBytes(t.source_bytes)}
+            {scope === 'run'
+              ? `${scopeCount} of ${nEv} evidence sources · whole case now ${fmtNum(caseItems)} items`
+              : `${nEv} evidence source${nEv === 1 ? '' : 's'} · ${fmtBytes(t.source_bytes)}`}
             {sum.failed ? ` · ${sum.failed} failed or cancelled` : ''}
-            {problems ? ` · ${fmtNum(problems)} problem item${problems === 1 ? '' : 's'}` : ' · no problem items'}
+            {problems ? ` · ${fmtNum(problems)} not fully examined` : ' · no problem items'}
             {t.needs_ocr ? ` · ${fmtNum(t.needs_ocr)} scanned document(s) need OCR` : ''}
           </div>
         </div>
         <div className="pp-complete__actions">
-          <Button variant="primary" size="lg" leadingIcon={<ExternalLink size={17} />} onClick={onExamine}>Open in Case Examiner</Button>
+          <Button variant="primary" leadingIcon={<ExternalLink size={16} />} onClick={onExamine}>Open in Case Examiner</Button>
           <div className="pp-complete__secondary">
-            <Button variant="secondary" leadingIcon={<FileDown size={15} />} onClick={onExport} loading={exporting}>{exporting ? 'Preparing…' : 'Export processing report'}</Button>
-            <Button variant="ghost" leadingIcon={<Plus size={15} />} onClick={onAdd}>Add evidence</Button>
+            <Button variant="secondary" size="sm" leadingIcon={<FileDown size={14} />} onClick={onExport} loading={exporting}>{exporting ? 'Preparing…' : 'Processing report'}</Button>
+            <Button variant="ghost" size="sm" leadingIcon={<Plus size={14} />} onClick={onAdd}>Add evidence</Button>
           </div>
         </div>
       </div>
       <div className="pp-facts">
-        {facts.map((f) => <StatNumber key={f.label} size="m" value={f.value} unit={f.unit} label={f.label} />)}
+        {facts.map((f) => <StatNumber key={f.label} size="s" value={f.value} unit={f.unit} label={f.label} />)}
       </div>
-      {problems > 0 && (
-        <div className="pp-reasons">
-          <div className="ui-micro ui-muted">Items that could not be fully examined — recorded in the case, not skipped</div>
-          <div className="pp-rows">
-            {status.issue_reasons.slice(0, 6).map((r) => (
-              <ListRow key={`${r.status}-${r.reason}`} dense onClick={() => onIssues({ status: r.status })}
-                title={r.reason || 'No detail recorded'} badge={<ItemStatusBadge status={r.status} />}
-                metrics={[`${fmtNum(r.count)} item${r.count === 1 ? '' : 's'}`]}
-                secondary={STATUS_HELP[r.status]} />
-            ))}
-          </div>
-        </div>
-      )}
     </Card>
   );
 }
@@ -269,14 +255,42 @@ function LogMini({ lines, onMore }: { lines: ProcStatus['log']['lines']; onMore:
 }
 
 // ------------------------------------------------------------------ view
+export type Scope = 'run' | 'case';
+
+/** Totals for the "This run" scope until the server aggregate arrives: summed from per-evidence stats. */
+function sumEvidence(evs: ProcEvidence[]): ProcTotals {
+  const z = { ok: 0, encrypted: 0, corrupt: 0, limit: 0, unsupported: 0, error: 0 };
+  const t: ProcTotals = { files: 0, folders: 0, items: 0, pending: 0, bytes: 0, source_bytes: 0, nested: 0, containers: 0, duplicates: 0,
+    by_status: { ...z }, expanded: 0, ocr_docs: 0, ocr_pages: 0, needs_ocr: 0, emails: 0, artifacts: 0, keyword_items: 0 };
+  for (const e of evs) {
+    const st = e.stats || {};
+    for (const k of ['files', 'folders', 'items', 'pending', 'bytes', 'source_bytes', 'nested', 'containers', 'duplicates'] as const) t[k] += st[k] || 0;
+    for (const k of Object.keys(z) as (keyof typeof z)[]) t.by_status[k] += st.by_status?.[k] || 0;
+  }
+  return t;
+}
+
 export default function LiveView(p: Props) {
-  const { status: s, rows, sum } = p;
+  const { status: s, rows, sum, scope, runIds } = p;
   const qc = useQueryClient();
   const toast = useNotify();
-  const t = s.totals;
   const showComplete = p.done && (sum.complete || !p.isRun);
   const activeIdx = rows.findIndex((r) => r.job && isActive(r.job));
   const aj = sum.activeRow?.job;
+
+  const runQ = useQuery({
+    queryKey: ['pscope', p.cid, runIds.join(',')],
+    queryFn: () => papi.scopeStats(p.cid, runIds),
+    enabled: scope === 'run' && runIds.length > 0,
+    refetchInterval: s.active ? 1500 : false,
+    meta: { silent: true },
+  });
+  const runEv = useMemo(() => s.evidence.filter((e) => runIds.includes(e.id)), [s.evidence, runIds]);
+  const t: ProcTotals = scope === 'run' ? (runQ.data?.totals ?? sumEvidence(runEv)) : s.totals;
+  const cats = scope === 'run' ? (runQ.data?.by_category ?? []) : s.by_category;
+  const scopeIds = scope === 'run' ? runIds : null;
+  const scopeLabel = scope === 'run' ? 'This run' : 'Whole case';
+  const scopeEv = scope === 'run' ? runEv : s.evidence;
   const problems = problemCount(t.by_status);
   const processed = t.files - t.pending;
 
@@ -289,23 +303,8 @@ export default function LiveView(p: Props) {
     },
   });
 
-  // ref1 4-pill distribution: OK / Encrypted / Damaged / Unsupported (+ limit & error as chips)
-  const seg: PillSegment[] = [
-    { id: 'ok', label: 'OK', value: t.by_status.ok, style: 'solid' },
-    { id: 'encrypted', label: 'Encrypted', value: t.by_status.encrypted, style: 'white' },
-    { id: 'corrupt', label: 'Damaged', value: t.by_status.corrupt, style: 'hatch' },
-    { id: 'unsupported', label: 'Unsupported', value: t.by_status.unsupported, style: 'outline' },
-  ];
-  const cats = s.by_category.filter((c) => c.category !== 'Folder').slice(0, 8);
-  const catMax = Math.max(1, ...cats.map((c) => c.count));
-  const evBars = s.evidence.map((e) => {
-    const n = e.item_count || e.stats?.items || 0;
-    return { label: e.label, value: n, tone: n ? undefined : ('muted' as const), avatar: { name: e.custodian || e.label } };
-  });
-  const totalItems = evBars.reduce((a, b) => a + b.value, 0);
-  const barMax = niceMax(Math.max(1, ...evBars.map((b) => b.value)));
-  const remainingBytes = Math.max(0, sum.bytesTotal - sum.bytesDone);
   const [bd, bdUnit] = splitUnit(fmtBytes(sum.bytesDone));
+  const sl = scope === 'run' ? 'this run' : 'whole case';
 
   return (
     <div className="pp-stack">
@@ -320,108 +319,51 @@ export default function LiveView(p: Props) {
       )}
 
       {showComplete
-        ? <Completion status={s} sum={sum} onExport={p.onExport} onExamine={p.onExamine} onAdd={p.onAdd} exporting={p.exporting} isRun={p.isRun} onIssues={p.onIssues} />
+        ? <Completion status={s} sum={sum} totals={t} scope={scope} scopeCount={runEv.length} onExport={p.onExport} onExamine={p.onExamine} onAdd={p.onAdd} exporting={p.exporting} isRun={p.isRun} />
         : <Overall status={s} sum={sum} queue={p.queue} rows={rows} onTogglePause={p.onTogglePause}
             onCancel={aj ? () => cancelCurrent.mutate() : null} cancelling={cancelCurrent.isPending} />}
 
       {!showComplete && (
         <div className="pp-statgrid">
-          <Card padding="md" eyebrow="Throughput" className="pp-stat">
-            <StatNumber size="xl" value={aj && aj.status === 'running' ? fmtRate(aj.items_per_sec) : '—'} unit={aj && aj.status === 'running' && aj.items_per_sec != null ? '/s' : undefined} label={aj?.avg_items_per_sec ? `items per second · average ${fmtRate(aj.avg_items_per_sec)} in this phase` : 'items per second'} />
+          <Card padding="md" eyebrow="Throughput · current job" className="pp-stat">
+            <StatNumber size="l" value={aj && aj.status === 'running' ? fmtRate(aj.items_per_sec) : '—'} unit={aj && aj.status === 'running' && aj.items_per_sec != null ? '/s' : undefined} label={aj?.avg_items_per_sec ? `items per second · average ${fmtRate(aj.avg_items_per_sec)} in this phase` : 'items per second'} />
           </Card>
-          <Card padding="md" eyebrow="Items processed" className="pp-stat">
-            <StatNumber size="xl" value={fmtNum(processed)} label={t.pending ? `${fmtNum(t.pending)} discovered, not yet processed` : `${fmtNum(t.folders)} folders`} />
+          <Card padding="md" eyebrow={`Items processed · ${sl}`} className="pp-stat">
+            <StatNumber size="l" value={fmtNum(processed)} label={t.pending ? `${fmtNum(t.pending)} discovered, not yet processed` : `${fmtNum(t.folders)} folders`} />
           </Card>
-          <Card padding="md" eyebrow="Data processed" className="pp-stat">
-            <StatNumber size="xl" value={bd} unit={bdUnit} label={sum.bytesTotal ? `of ${fmtBytes(sum.bytesTotal)} source data` : 'source data'} />
+          <Card padding="md" eyebrow="Data processed · this run" className="pp-stat">
+            <StatNumber size="l" value={bd} unit={bdUnit} label={sum.bytesTotal ? `of ${fmtBytes(sum.bytesTotal)} source data` : 'source data'} />
           </Card>
-          <Card padding="md" eyebrow="Problem items" className="pp-stat">
-            <StatNumber size="xl" value={fmtNum(problems)} label={problems ? `${fmtNum(t.by_status.encrypted)} encrypted · ${fmtNum(t.by_status.error + t.by_status.corrupt)} damaged or errors` : 'none so far'} />
+          <Card padding="md" eyebrow={`Not fully examined · ${sl}`} className="pp-stat">
+            <StatNumber size="l" value={fmtNum(problems)} label={problems ? `${fmtNum(t.by_status.limit)} limit · ${fmtNum(t.by_status.encrypted)} encrypted · ${fmtNum(t.by_status.corrupt + t.by_status.error)} damaged/errors` : 'none so far'} />
           </Card>
         </div>
       )}
 
-      <div className="pp-livegrid">
-        <div className="pp-stack">
-        <Card title={p.isRun ? 'Evidence in this run' : 'Evidence in this case'} padding="lg"
-          subtitle={`${sum.finished} of ${sum.total} finished${sum.pending ? ` · ${sum.pending} queued` : ''} — processed one after another`}>
-          <div className="pp-runs">
-            {rows.map((r, i) => (
-              <SourceBlock key={r.key} cid={p.cid} row={r} n={i + 1} queue={p.queue} casePath={s.case.path} onIssues={p.onIssues} onLog={p.onLog} status={s}
-                expand={rows.length <= 2}
-                waitingFor={r.kind === 'pending' ? (rows[i - 1]?.label ?? (activeIdx >= 0 ? rows[activeIdx].label : null)) : null} />
-            ))}
-          </div>
-        </Card>
-        <Card title="Item status" padding="md" subtitle="Click a status to list those items">
-            <SegmentedPillBar aria-label="Item status distribution" segments={seg} height={38} minPillWidth={56}
-              onSegmentClick={(sg) => sg.id && sg.id !== 'ok' && p.onIssues({ status: sg.id })} />
-            <div className="pp-chips">
-              {(['limit', 'error'] as const).map((k) => (
-                <Chip key={k} tone={t.by_status[k] ? 'orange' : 'neutral'} size="sm" onClick={() => p.onIssues({ status: k })} title={STATUS_HELP[k]}>
-                  {STATUS_LABEL[k]} <b className="ui-tnum">{fmtNum(t.by_status[k])}</b>
-                </Chip>
-              ))}
-              <Chip tone="neutral" size="sm">{fmtNum(t.expanded)} containers expanded</Chip>
-              <Chip tone="neutral" size="sm">{fmtNum(t.emails)} e-mails</Chip>
-              <Chip tone="neutral" size="sm">{fmtNum(t.ocr_pages)} OCR pages</Chip>
-              {t.keyword_items > 0 && <Chip tone="lavender" size="sm">{fmtNum(t.keyword_items)} keyword hits</Chip>}
-            </div>
-          </Card>
-
-        </div>
-
-        <div className="pp-stack">
-          <Card title={showComplete ? 'OK vs problem items' : 'Processed vs remaining'} padding="md"
-            subtitle={showComplete ? `${fmtNum(t.items)} items` : 'source data in this run'}>
-            {showComplete
-              ? <HatchBarPair left={{ label: 'OK', valueText: fmtNum(t.by_status.ok), amount: t.by_status.ok }} right={{ label: 'Problems', valueText: fmtNum(problems), amount: problems }} height={52} />
-              : <HatchBarPair leftTone="cyan" left={{ label: 'Processed', valueText: fmtBytes(sum.bytesDone), amount: sum.bytesDone }}
-                  right={{ label: 'Remaining', valueText: fmtBytes(remainingBytes), amount: remainingBytes }} rightTone="lavender" height={52} />}
-          </Card>
-
-          {evBars.length > 0 && (
-            <Card variant="dark" padding="md" title="Items per evidence" action={<span className="pp-darkstat ui-tnum">{fmtNum(totalItems)}</span>}>
-              <SegmentBars aria-label="Items per evidence source" data={evBars} height={140} max={barMax} yTicks={[0, barMax / 2, barMax]} formatValue={(v) => fmtNum(Math.round(v))}
-                onColumnClick={(d) => { const e = s.evidence.find((x) => x.label === d.label); if (e) p.onIssues({ evidence_id: e.id }); }} />
+      <div className="pp-dash2">
+        <div className="pp-stack pp-dash2__main">
+          {!showComplete && (
+            <Card title={p.isRun ? 'Evidence in this run' : 'Evidence in this case'} padding="md"
+              subtitle={`${sum.finished} of ${sum.total} finished${sum.pending ? ` · ${sum.pending} queued` : ''} — processed one after another`}>
+              <div className="pp-runs">
+                {rows.map((r, i) => (
+                  <SourceBlock key={r.key} cid={p.cid} row={r} n={i + 1} queue={p.queue} casePath={s.case.path} onIssues={p.onIssues} onLog={p.onLog} status={s}
+                    expand={rows.length <= 2}
+                    waitingFor={r.kind === 'pending' ? (rows[i - 1]?.label ?? (activeIdx >= 0 ? rows[activeIdx].label : null)) : null} />
+                ))}
+              </div>
             </Card>
           )}
-
-          <Card title="Items by category" padding="md" subtitle={t.pending ? `${fmtNum(t.pending)} still to categorise` : `${fmtNum(t.files)} files`}>
-            {cats.length === 0 ? <div className="ui-small ui-muted">Categories appear as items are processed.</div> : (
-              <div className="pp-cats">
-                {cats.map((c) => {
-                  const I = iconFor(c.category);
-                  return (
-                    <ProgressLine key={c.category} value={c.count} max={catMax} tone="lavender" thickness={5}
-                      label={<span className="pp-cat"><I size={14} aria-hidden="true" />{c.category}</span>}
-                      valueText={<>{fmtNum(c.count)} <span className="ui-muted">· {fmtBytes(c.bytes)}</span></>} aria-label={`${c.category}: ${c.count} items`} />
-                  );
-                })}
-              </div>
-            )}
-          </Card>
+          <StatusBreakdown totals={t} scopeLabel={scopeLabel} onPick={(f) => p.onIssues({ ...f, evidence_id: scopeEv.length === 1 && scope === 'run' ? scopeEv[0].id : undefined })} />
+          <ProblemsSummary cid={p.cid} scopeIds={scopeIds} scopeLabel={scopeLabel} active={s.active} evidence={s.evidence}
+            onIssues={(f) => p.onIssues({ ...f, evidence_id: scopeEv.length === 1 && scope === 'run' ? scopeEv[0].id : undefined })} />
         </div>
-      </div>
-
-      <div className="pp-livegrid pp-livegrid--bottom">
-        <Card title="Problem items" padding="md"
-          subtitle={s.issues.length ? `Latest ${Math.min(6, s.issues.length)} of ${fmtNum(problems)} — recorded in the case, not skipped` : 'Encrypted, damaged, unsupported or failed items'}
-          action={s.issues.length ? <Button variant="ghost" size="sm" onClick={() => p.onIssues({})}>View all</Button> : undefined}>
-          {s.issues.length === 0 ? (
-            <div className="pp-okline"><IconTile tone="lime" size={30}><Check size={16} strokeWidth={3} /></IconTile><span>No encrypted, damaged, unsupported or failed items so far.</span></div>
-          ) : (
-            <div className="pp-rows">
-              {s.issues.slice(0, 6).map((i) => (
-                <ListRow key={i.id} dense title={i.name} badge={<ItemStatusBadge status={i.status} />}
-                  metrics={i.size != null ? [fmtBytes(i.size)] : undefined}
-                  secondary={<span className="ui-mono pp-path" title={i.vpath}>{displayPath(i.vpath)}</span>}
-                  warning={{ text: `${STATUS_LABEL[i.status] || i.status} · ${i.detail || 'no detail recorded'}`, tone: i.status === 'corrupt' || i.status === 'error' ? 'alert' : 'warn' }} />
-              ))}
-            </div>
-          )}
-        </Card>
-        <LogMini lines={s.log.lines.slice(-16)} onMore={() => p.onLog(s.log.job_id)} />
+        <div className="pp-stack pp-dash2__side">
+          {showComplete && <EvidenceRows status={s} evidence={scopeEv} scopeLabel={scopeLabel} onIssues={p.onIssues} onLog={p.onLog} onOpen={p.onOpenEvidence} />}
+          <CategoryList cid={p.cid} cats={cats} scopeIds={scopeIds} scopeLabel={scopeLabel} pending={t.pending} />
+          {showComplete && <ThroughputCard status={s} evidence={scopeEv} scopeLabel={scopeLabel} />}
+          {!showComplete && <LogMini lines={s.log.lines.slice(-14)} onMore={() => p.onLog(s.log.job_id)} />}
+        </div>
       </div>
     </div>
   );

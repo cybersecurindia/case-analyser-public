@@ -133,7 +133,12 @@ def _run_one(case_path: str, job_id: int) -> None:
     case = Case(case_path)
     ing = None
     try:
-        ing = Ingestor(case, job_id)
+        row = case.db.execute("SELECT params FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is not None and '"retry"' in (row[0] or "") and (json.loads(row[0] or "{}") or {}).get("retry"):
+            from .retry import RetryIngestor  # "Retry with new settings" (analyser/ingest/retry.py)
+            ing = RetryIngestor(case, job_id)
+        else:
+            ing = Ingestor(case, job_id)
         ing.run()
     finally:
         if ing is not None:

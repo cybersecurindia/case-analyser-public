@@ -8,17 +8,30 @@ import { papi, type ProcStatus } from '../api';
 import { ItemStatusBadge, STATUS_HELP, STATUS_LABEL, STATUS_ORDER, Note, useDebounced } from '../bits';
 
 const PAGE = 100;
+const REASON_WORD: Record<string, string> = {
+  ratio: 'expansion ratio', depth: 'nesting depth', members: 'too many members', bytes: 'expanded size budget', password: 'password required',
+  wrong_password: 'supplied passwords did not work', headers: 'encrypted file list', link: 'link not followed', special: 'special file',
+  tool: 'external tool missing', method: 'compression method', crash: 'worker crashed or timed out', folder: 'folder not listed',
+  permission: 'access denied', truncated: 'truncated', picture: 'picture not decoded', zip: 'archive structure', pdf: 'PDF structure', other: 'other',
+};
+function reasonTitle(key: string): string {
+  const [st, ...rest] = key.split(':');
+  const r = rest.join(':');
+  return `${STATUS_LABEL[st] || st} — ${r.startsWith('exc:') ? r.slice(4) : REASON_WORD[r] || r}`;
+}
+
+type Filter = { status?: string; evidence_id?: number; reason?: string };
 
 export default function IssuesTab({ cid, status, filter, setFilter }: {
-  cid: string; status: ProcStatus; filter: { status?: string; evidence_id?: number }; setFilter: (f: { status?: string; evidence_id?: number }) => void;
+  cid: string; status: ProcStatus; filter: Filter; setFilter: (f: Filter) => void;
 }) {
   const [text, setText] = useState('');
   const [page, setPage] = useState(1);
   const qtext = useDebounced(text.trim(), 300);
-  useEffect(() => setPage(1), [filter.status, filter.evidence_id, qtext]);
+  useEffect(() => setPage(1), [filter.status, filter.evidence_id, filter.reason, qtext]);
   const q = useQuery({
-    queryKey: ['pissues', cid, filter.status, filter.evidence_id, qtext, page],
-    queryFn: () => papi.issues(cid, { status: filter.status, evidence_id: filter.evidence_id, q: qtext || undefined, page, page_size: PAGE }),
+    queryKey: ['pissues', cid, filter.status, filter.evidence_id, filter.reason, qtext, page],
+    queryFn: () => papi.issues(cid, { status: filter.status, evidence_id: filter.evidence_id, reason: filter.reason, q: qtext || undefined, page, page_size: PAGE }),
     placeholderData: keepPreviousData,
     refetchInterval: status.active ? 4000 : false,
   });
@@ -49,6 +62,13 @@ export default function IssuesTab({ cid, status, filter, setFilter }: {
             options={[{ value: '', label: 'All evidence' }, ...status.evidence.map((e) => ({ value: String(e.id), label: `#${e.id} ${e.label}` }))]} />
           <SearchField variant="soft" label="Filter path or reason" placeholder="Filter path or reason…" value={text} onChange={setText} className="pp-search" />
         </div>
+        {filter.reason && (
+          <div className="pp-chips">
+            <Chip tone="lavender" onRemove={() => setFilter({ ...filter, reason: undefined })} title="Problem reason (from the dashboard's problem summary)">
+              Reason: {reasonTitle(filter.reason)}
+            </Chip>
+          </div>
+        )}
         {filter.status && <Note tone="info" icon={<Info size={15} />}><b>{STATUS_LABEL[filter.status]}</b>: {STATUS_HELP[filter.status]}</Note>}
       </Card>
 

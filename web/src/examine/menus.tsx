@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
   LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
-  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, type LucideIcon,
+  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
@@ -60,6 +60,7 @@ export const FEATURE2_VIEWS: ViewDef[] = [
   { to: 'pictures', label: 'Pictures', icon: Images, hint: 'Picture gallery with similarity grouping' },
   { to: 'review', label: 'Review', icon: ClipboardCheck, hint: 'Review sets and coding' },
   { to: 'portable', label: 'Portable case', icon: PackageOpen, hint: 'Export a self-contained, read-only copy of the case' },
+  { to: 'takeout', label: 'Google Takeout', icon: Package, hint: 'Takeout products, person profile, journeys, activity, logins' },
 ];
 
 export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2];
