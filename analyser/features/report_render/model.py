@@ -47,7 +47,8 @@ INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence"
                     "findings": True, "linked_data": True, "excerpts": True, "thumbnails": True,
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
                     "exceptions": True, "chronology": False, "qa_review": None, "diary": False,
-                    "tar": False}
+                    "tar": False, "tags": False, "tagged_messages": False,
+                    "key_evidence": False}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -109,6 +110,14 @@ def normalise_settings(body: dict | None) -> dict:
             inc[k] = str(v).strip() if v not in (None, "") and str(v).strip() else None
         elif k == "qa_review":
             inc[k] = None if v is None else bool(v)     # None = automatic (included when a QA review exists)
+        elif k in ("tags", "tagged_messages"):          # true = every tag, list of tag ids = those tags
+            if isinstance(v, list):
+                try:
+                    inc[k] = sorted({int(x) for x in v}) or False
+                except (TypeError, ValueError):
+                    raise SettingsError(f"Invalid tag id list: {v!r}")
+            else:
+                inc[k] = bool(v)
         else:
             inc[k] = bool(v)
     formats = body.get("formats")
@@ -1540,6 +1549,23 @@ class _Builder:
         from analyser.features.tar import report_section as tar_section
         return tar_section(self.con, self.settings)
 
+    def tags_annex(self):
+        """Annex "Tag summary" (analyser/features/tag_stats.py; include option ``tags``: true = every tag, list of
+        tag ids = those tags)."""
+        from analyser.features.tag_stats import report_section as tag_section
+        return tag_section(self.con, self.settings)
+
+    def tagged_messages_annex(self):
+        """Annex "Tagged messages and records" (analyser/features/artifact_tags.py; include option
+        ``tagged_messages``: true = every tag, list of tag ids = those tags)."""
+        from analyser.features.artifact_tags import report_section as tagged_section
+        return tagged_section(self, self.annex.get("tagged-messages"))
+
+    def key_evidence_annex(self):
+        """Annex "Key evidence" (analyser/features/key_evidence.py; include option ``key_evidence``)."""
+        from analyser.features.key_evidence import report_section as ke_section
+        return ke_section(self, self.annex.get("key-evidence"))
+
     def file_index(self):
         ids = sorted(self.refs)
         self.load_items(ids)
@@ -1566,7 +1592,8 @@ class _Builder:
                     "audit": "Audit summary", "file-index": "File index", "glossary": "Glossary",
                     "exceptions": "Exceptions and reconciliation", "chronology": "Fact chronology",
                     "qa-review": "Peer review (quality assurance)", "diary": "Examination record (case diary)",
-                    "tar": "Technology-assisted review"}
+                    "tar": "Technology-assisted review", "tags": "Tag summary",
+                    "tagged-messages": "Tagged messages and records", "key-evidence": "Key evidence"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1585,7 +1612,9 @@ class _Builder:
             ("exceptions", bool(inc.get("exceptions", True))),
             ("chronology", bool(inc.get("chronology"))),
             ("qa-review", self._qa_auto()), ("diary", bool(inc.get("diary"))),
-            ("tar", bool(inc.get("tar")))) if on]
+            ("tar", bool(inc.get("tar"))), ("tags", bool(inc.get("tags"))),
+            ("tagged-messages", bool(inc.get("tagged_messages"))),
+            ("key-evidence", bool(inc.get("key_evidence")))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
         self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
         return body, annex
@@ -1631,7 +1660,8 @@ class _Builder:
             "exceptions": self.exceptions_annex,
             "chronology": self.chronology_annex,
             "qa-review": self.qa_review_annex, "diary": self.diary_annex,
-            "tar": self.tar_annex}
+            "tar": self.tar_annex, "tags": self.tags_annex,
+            "tagged-messages": self.tagged_messages_annex, "key-evidence": self.key_evidence_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

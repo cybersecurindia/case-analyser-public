@@ -1,14 +1,14 @@
 """Keyword lists, keyword matrix, tags, tagging."""
 from __future__ import annotations
 
+import sqlite3
 import time
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
 from .. import jobs
-from ..search import QueryError, matching_ids
 from ..state import actor_of, state_of
-from ..util import chunks, int_list, iso, qmarks
+from ..util import chunks, iso, qmarks
 
 router = APIRouter()
 TAG_COLORS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316", "#64748b"]
@@ -178,10 +178,24 @@ def _tag(con, tid: int) -> dict:
     return {"id": r[0], "name": r[1], "color": r[2], "count": r[3]}
 
 
+def _record_tag_counts(con, tid: int | None = None) -> dict[int, int]:
+    """Artifact-level (message / record) tags per tag (analyser/features/artifact_tags.py); {} without that table."""
+    where, params = ("WHERE tag_id=?", (tid,)) if tid is not None else ("", ())
+    try:
+        return {r[0]: r[1] for r in con.execute(
+            f"SELECT tag_id, COUNT(*) FROM artifact_tags {where} GROUP BY tag_id", params)}
+    except sqlite3.OperationalError:
+        return {}
+
+
 @router.get("/cases/{c}/tags")
 def get_tags(c: str, request: Request):
     with state_of(request).ro(c) as case:
-        return [{"id": r[0], "name": r[1], "color": r[2], "count": r[3]} for r in case.db.execute(
+        groups = {r[0]: r[1] for r in case.db.execute("SELECT tag_id, group_id FROM tag_group_members")}
+        records = _record_tag_counts(case.db)
+        return [{"id": r[0], "name": r[1], "color": r[2], "count": r[3], "group_id": groups.get(r[0]),
+                 "records": records.get(r[0], 0)}
+                for r in case.db.execute(
             "SELECT t.id, t.name, t.color, COUNT(it.item_id) FROM tags t LEFT JOIN item_tags it ON it.tag_id = t.id "
             "GROUP BY t.id ORDER BY t.name COLLATE NOCASE")]
 
@@ -206,9 +220,11 @@ def create_tag(c: str, request: Request, body: dict = Body(...)):
 def delete_tag(c: str, tid: int, request: Request):
     with state_of(request).rw(c) as case:
         t = _tag(case.db, tid)
+        records = _record_tag_counts(case.db, tid).get(tid, 0)   # artifact-level tags (cascade with the tag)
         case.db.execute("DELETE FROM item_tags WHERE tag_id=?", (tid,))
         case.db.execute("DELETE FROM tags WHERE id=?", (tid,))
-        case.audit("tag.delete", actor=actor_of(request), target=t["name"], detail={"items": t["count"]})
+        case.audit("tag.delete", actor=actor_of(request), target=t["name"],
+                   detail={"items": t["count"], "records": records})
         return {"ok": True}
 
 
@@ -232,47 +248,31 @@ def _existing(con, ids: list[int]) -> list[int]:
 
 @router.post("/cases/{c}/tag-items")
 def tag_items(c: str, request: Request, body: dict = Body(...)):
+    """Tag item_ids and/or every item matching a SearchRequest (`search`), optionally with family. Recorded as an
+    undoable batch; applying a tag of an exclusive group removes the items' other tags of that group
+    (analyser/features/bulk_tagging.py)."""
+    from analyser.features import bulk_tagging as bt
     if body.get("tag_id") is None:
         raise HTTPException(400, "tag_id is required")
     tid = int(body["tag_id"])
-    ids = int_list(body.get("item_ids"))
     with state_of(request).rw(c) as case:
-        con = case.db
-        t = _tag(con, tid)
-        if isinstance(body.get("search"), dict):   # extension: tag every item matching a SearchRequest
-            try:
-                ids += matching_ids(con, body["search"], limit=500000)
-            except QueryError as e:
-                raise HTTPException(400, str(e))
-        if body.get("include_family"):
-            ids = _expand_family(con, ids)
-        ids = _existing(con, sorted(set(ids)))
-        before = con.total_changes
-        now, actor = time.time(), actor_of(request)
-        con.executemany("INSERT OR IGNORE INTO item_tags(item_id, tag_id, note, by_user, at) VALUES (?,?,?,?,?)",
-                        [(i, tid, body.get("note"), actor, now) for i in ids])
-        tagged = con.total_changes - before
-        if body.get("note"):
-            for part in chunks(ids):
-                con.execute(f"UPDATE item_tags SET note=? WHERE tag_id=? AND item_id IN ({qmarks(len(part))})",
-                            (body["note"], tid, *part))
-        case.audit("tag.add", actor=actor, target=t["name"],
-                   detail={"tag_id": tid, "count": tagged, "items": ids[:1000]})
-        return {"tagged": tagged}
+        r = bt.run(case, tid, "add", actor_of(request), item_ids=body.get("item_ids"),
+                   search=body.get("search") if isinstance(body.get("search"), dict) else None,
+                   include_family=bool(body.get("include_family")), note=body.get("note"))
+    out = {"tagged": r["added"], "batch_id": r["batch_id"]}
+    if r["excl_removed"]:
+        out["exclusive_removed"] = r["excl_by_tag"]
+    return out
 
 
 @router.post("/cases/{c}/untag-items")
 def untag_items(c: str, request: Request, body: dict = Body(...)):
+    from analyser.features import bulk_tagging as bt
     if body.get("tag_id") is None:
         raise HTTPException(400, "tag_id is required")
     tid = int(body["tag_id"])
-    ids = int_list(body.get("item_ids"))
     with state_of(request).rw(c) as case:
-        t = _tag(case.db, tid)
-        n = 0
-        for part in chunks(ids):
-            n += case.db.execute(f"DELETE FROM item_tags WHERE tag_id=? AND item_id IN ({qmarks(len(part))})",
-                                 (tid, *part)).rowcount
-        case.audit("tag.remove", actor=actor_of(request), target=t["name"], detail={"tag_id": tid, "count": n,
-                                                                                  "items": ids[:1000]})
-        return {"untagged": n}
+        r = bt.run(case, tid, "remove", actor_of(request), item_ids=body.get("item_ids"),
+                   search=body.get("search") if isinstance(body.get("search"), dict) else None,
+                   include_family=bool(body.get("include_family")))
+    return {"untagged": r["removed"], "batch_id": r["batch_id"]}

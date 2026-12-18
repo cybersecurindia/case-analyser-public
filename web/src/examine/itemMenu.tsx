@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AppWindow, Bookmark, Copy, CornerUpLeft, Eye, Filter, FolderOpen, FolderTree, Plus, Save, Search, Tag as TagIcon, Users,
+  AppWindow, Bookmark, Copy, Star, CornerUpLeft, Eye, Filter, FolderOpen, FolderTree, Plus, Save, Search, Tag as TagIcon, Users,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { SearchFilters } from '../api/types';
@@ -18,6 +18,7 @@ import { useTagItems } from '../components/TagPicker';
 import { toast } from '../components/ui';
 import { useWorkbench } from './workbench';
 import { openBookmarkDialog } from '../features';
+import { keStatusKey, useKeyEvidenceChange } from '../features/keyevidence';
 
 export interface ItemLike {
   id: number;
@@ -69,6 +70,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
   const wb = useWorkbench();
   const open = useContextMenu();
   const tagItems = useTagItems(cid);
+  const keChange = useKeyEvidenceChange(cid);
   const { data: tags } = useQuery({ queryKey: qk.sub(cid, 'tags'), queryFn: () => api.tags(cid), staleTime: 30_000 });
   const { onOpen, onBrowse, onFilter, extra } = opts;
 
@@ -98,6 +100,15 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       ...(it.family_id != null ? [{ label: 'Show family', icon: <Users size={14} />, onClick: () => filter({ family_id: it.family_id! }) }] : []),
       SEP,
       { label: 'Add to findings…', icon: <Bookmark size={14} />, shortcut: 'Ctrl+B', onClick: () => openBookmarkDialog(cid, { kind: 'item', item_id: it.id }) },
+      (() => {   // key evidence star (features/keyevidence); state from the status cache when known
+        const starred = !many && qc.getQueryData<boolean>(keStatusKey(cid, 'item', it.id)) === true;
+        const targets = ids.map((id) => ({ kind: 'item' as const, id }));
+        return {
+          label: starred ? 'Remove from key evidence' : many ? `Mark ${ids.length} checked items as key evidence` : 'Mark as key evidence',
+          icon: <Star size={14} />, shortcut: many ? undefined : 'S',
+          onClick: () => keChange.mutate({ targets, on: !starred }),
+        };
+      })(),
       {
         label: many ? `Tag ${ids.length} checked items` : 'Tag', icon: <TagIcon size={14} />,
         submenu: [
@@ -130,7 +141,7 @@ export function useItemMenu(opts: ItemMenuOptions = {}) {
       ...((typeof extra === 'function' ? extra(it) : extra) || []),
     ];
     open(e, items);
-  }, [cid, nav, qc, wb, open, tagItems, tags, onOpen, onBrowse, onFilter, extra]);
+  }, [cid, nav, qc, wb, open, tagItems, keChange, tags, onOpen, onBrowse, onFilter, extra]);
 }
 
 /** Entity right-click: show items, filter, copy value. */

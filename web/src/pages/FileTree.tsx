@@ -21,6 +21,7 @@ import { usePublishSelection, usePublishStats } from '../examine/workbench';
 import { useShell } from '../examine/shell';
 import { overlayOpen } from './Analyse';
 import { FsFilterToggles, FsNodeLabel, FsRowStyles, fsNodeIcon, hasFsFlags, isDeleted, isListedOnly, isVolumeName, passesFsFilters, useFsFilters, type FsFlags } from '../features/images';
+import { StarBulkButton } from '../features/keyevidence';
 import './ExaminerLists.css';
 
 const canExpand = (n: TreeNode) => (n.is_dir || n.is_container) && n.child_count > 0;
@@ -217,6 +218,7 @@ export default function FileTree() {
           <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">
             <span className="ax-bulkbar__n ui-tnum"><b>{fmtNum(checked.size)}</b> selected</span>
             <TagPicker itemIds={checkedIds} label="Tag" />
+            <StarBulkButton cid={cid} itemIds={checkedIds} />
             <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear</Button>
           </div>
         )}

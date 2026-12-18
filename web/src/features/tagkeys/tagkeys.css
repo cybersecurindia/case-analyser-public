@@ -1,0 +1,64 @@
+/* Keyboard review shortcuts + tag statistics (features/tagkeys). */
+.tk-kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px;
+  background: var(--fill); color: var(--ink); font: 600 11px/1 var(--font-ui); box-shadow: inset 0 -1px 0 var(--line-strong);
+}
+.tk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex: none; vertical-align: middle; }
+.tk-muted { color: var(--ink-2); font-size: 12px; }
+
+/* detail-pane strip */
+.tk-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: calc(8px * var(--dz-s1, 1)); }
+.tk-strip__hint { margin-right: 2px; }
+.tk-key {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 190px; padding: 0 10px 0 4px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 12px/1 var(--font-ui);
+  cursor: pointer;
+}
+.tk-key:hover { background: var(--fill); }
+.tk-key:focus-visible { outline: 2px solid var(--focus, var(--contrast)); outline-offset: 2px; }
+.tk-key.is-on { background: var(--contrast); color: var(--on-contrast, #fff); border-color: var(--contrast); }
+.tk-key.is-on .tk-kbd { background: rgba(255, 255, 255, .18); color: inherit; box-shadow: none; }
+.tk-key .tk-dot { margin-right: 0; }
+.tk-key__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* configure dialog */
+.tk-slots { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.tk-slots__row { display: flex; align-items: center; gap: 10px; }
+
+/* cheat sheet */
+.tk-sheet__grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+@media (max-width: 720px) { .tk-sheet__grid { grid-template-columns: 1fr; } }
+.tk-sheet__table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tk-sheet__table caption { text-align: left; padding-bottom: 6px; color: var(--ink-2); }
+.tk-sheet__table th { text-align: left; font-weight: 500; white-space: nowrap; padding: 5px 12px 5px 0; vertical-align: middle; }
+.tk-sheet__table th .tk-kbd + .tk-kbd { margin-left: 3px; }
+.tk-sheet__table td { padding: 5px 0; color: var(--ink); }
+.tk-sheet__dots { margin: 0 3px; color: var(--ink-2); }
+
+/* overview card */
+.tk-rows { display: grid; gap: 4px; }
+.tk-row {
+  display: grid; grid-template-columns: minmax(90px, 1.2fr) 1fr auto auto; grid-template-areas: "l t n f" "s s s s";
+  align-items: center; column-gap: 10px; row-gap: 2px; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer;
+}
+.tk-row:hover { background: var(--fill); }
+.tk-row:focus-visible { outline: 2px solid var(--focus, var(--contrast)); outline-offset: 1px; }
+.tk-row__label { grid-area: l; display: flex; align-items: center; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tk-row__track { grid-area: t; height: 6px; border-radius: 3px; background: var(--fill-2, var(--fill)); overflow: hidden; }
+.tk-row__fill { display: block; height: 100%; border-radius: 3px; }
+.tk-row__n { grid-area: n; font-size: 13px; font-weight: 600; }
+.tk-row__fam { grid-area: f; font-size: 11px; color: var(--ink-2); }
+.tk-row__last { grid-area: s; font-size: 11px; color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* page */
+.tk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+.tk-wide { grid-column: 1 / -1; }
+.tk-scroll { overflow-x: auto; }
+.tk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tk-table th, .tk-table td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.tk-table thead th { font-size: 11px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.tk-table tbody th { font-weight: 500; }
+.tk-table .num { text-align: right; }
+.tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-progress { display: grid; gap: 10px; }

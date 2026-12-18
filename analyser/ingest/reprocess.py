@@ -792,7 +792,7 @@ class ReprocessIngestor(RetryIngestor):
                     if not isinstance(d, dict):
                         d = {"_data": d}
                     d["_superseded"] = {"job_id": self.job_id, "at": round(time.time(), 3),
-                                        "note": "not produced by the re-analysis; kept because a finding refers to it"}
+                                        "note": "not produced by the re-analysis; kept because a finding or tag refers to it"}
                     db.execute("UPDATE artifacts SET data=? WHERE id=?", (json.dumps(d, default=str), aid))
                     self.c["art_superseded"] += 1
                 else:
@@ -827,7 +827,8 @@ def _referenced_artifacts(db, ids: list[int]) -> set[int]:
     q = ",".join("?" * len(ids))
     for sql in (f"SELECT artifact_id FROM findings WHERE artifact_id IN ({q})",
                 f"SELECT artifact_id FROM finding_links WHERE artifact_id IN ({q})",
-                f"SELECT gps_artifact_id FROM takeout_links WHERE gps_artifact_id IN ({q})"):
+                f"SELECT gps_artifact_id FROM takeout_links WHERE gps_artifact_id IN ({q})",
+                f"SELECT artifact_id FROM artifact_tags WHERE artifact_id IN ({q})"):   # examiner-tagged records
         try:
             out.update(r[0] for r in db.execute(sql, ids))
         except sqlite3.OperationalError:

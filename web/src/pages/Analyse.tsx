@@ -19,8 +19,13 @@ import type { FuzzyResponse } from '../components/FuzzyExpansions';
 import { FS_FACETS, isFsFacet, fsFacetChecked, fsFacetToggle } from '../features/images/fsflags';
 import { DEL_LABEL, RefineSelection, SIG_LABEL, type DelStatus, type SigStatus } from '../features/images/recovery';
 import TagPicker from '../components/TagPicker';
+import { TaggedRecordsLink } from '../features/artifacttags';
+import { ReviewShortcuts } from '../features/tagkeys';
 import ExportButton from '../components/ExportButton';
 import { AnalyseExportMenu, CheckedExportTools } from '../features/exports';
+import { AnalyseBulkTagMenu } from '../features/bulktag';
+import { StarBulkButton } from '../features/keyevidence';
+import { Star } from 'lucide-react';
 import { useContextMenu, SEP } from '../components/Menu';
 import type { MenuItem } from '../components/Menu';
 import { toast } from '../components/ui';
@@ -153,6 +158,8 @@ function facetToggle(key: FacetKey, v: string, f: SearchFilters): SearchFilters 
   }
 }
 const STATUS_LABEL: Record<string, string> = { ok: 'OK', corrupt: 'Damaged', encrypted: 'Encrypted', limit: 'Limit reached', unsupported: 'Unsupported', error: 'Error' };
+/** Under the item-level tag facet: link to records (chat messages, calls …) tagged individually (features/artifacttags). */
+function TagFacetRecords() { return <TaggedRecordsLink cid={useCaseId()} />; }
 function FacetPanel({ k, label, facets, filters, onChange }: { k: FacetKey; label: string; facets: Facet[]; filters: SearchFilters; onChange: (f: SearchFilters) => void }) {
   const [open, setOpen] = useLocalStorage(`ca.facet.${k}`, k !== 'entity_type' && k !== 'size_band');
   const [more, setMore] = useState(false);
@@ -182,6 +189,7 @@ function FacetPanel({ k, label, facets, filters, onChange }: { k: FacetKey; labe
           {facets.length > 8 && <Button size="sm" variant="ghost" onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${facets.length}`}</Button>}
         </div>
       )}
+      {open && k === 'tag' && <TagFacetRecords />}
     </section>
   );
 }
@@ -230,6 +238,7 @@ function buildChips(f: SearchFilters, L: ReturnType<typeof useChipLabels>): Filt
   if (f.metacarved !== undefined) chips.push({ key: 'mc', k: 'Metadata carving', v: f.metacarved ? 'recovered only' : 'hidden', remove: { ...f, metacarved: undefined } });
   if (f.deleted !== undefined) chips.push({ key: 'del', k: 'Deleted', v: f.deleted ? 'only deleted' : 'hidden', remove: { ...f, deleted: undefined } });
   if (f.listed_only !== undefined) chips.push({ key: 'listed', k: 'Listed only', v: f.listed_only ? 'only listed' : 'hidden', remove: { ...f, listed_only: undefined } });
+  if (f.key_evidence) chips.push({ key: 'ke', k: 'Key evidence', v: 'starred only', remove: { ...f, key_evidence: undefined } });
   if (f.hide_duplicates) chips.push({ key: 'dup', k: 'Duplicates', v: 'hidden', remove: { ...f, hide_duplicates: undefined } });
   return chips;
 }
@@ -460,11 +469,15 @@ export default function Analyse() {
             <span className="ax-resbar__tools">
               <Chip tone="outline" size="sm" selected={!!st.filters.hide_duplicates} onClick={() => setFilters({ ...st.filters, hide_duplicates: !st.filters.hide_duplicates })}
                 title="Hide exact duplicates (same SHA-256)" icon={st.filters.hide_duplicates ? <Check /> : undefined}>Dedup</Chip>
+              <Chip tone="outline" size="sm" selected={!!st.filters.key_evidence} onClick={() => setFilters({ ...st.filters, key_evidence: !st.filters.key_evidence || undefined })}
+                title="Key evidence only: starred items, and items with a starred artifact (chat message, call…)" icon={<Star fill={st.filters.key_evidence ? 'currentColor' : 'none'} />}>Key evidence</Chip>
               <PillSelect label="Sort" size="sm" value={sortValue} onChange={onSort} options={sortOptions(!!st.q, hasHits, sortValue, emailCtx)} />
               <PillTabs aria-label="View" size="sm" value={view} onChange={(v) => update({ view: v as 'table' | 'grid' }, { replace: true })}
                 items={[{ id: 'table', label: <span className="ui-sr-only">List</span>, icon: <List /> }, { id: 'grid', label: <span className="ui-sr-only">Thumbnails</span>, icon: <LayoutGrid /> }]} className="ax-viewtabs" />
               {total > 0 && <ExportButton variant="ghost" label="Export all" request={() => ({ search: searchReq(1, 1000, false), include_natives: true, include_family: true, format: 'zip' })} />}
               {total > 0 && <AnalyseExportMenu cid={cid} search={searchReq(1, 1000, false)} total={total} q={st.q} filters={cleanFilters(st.filters)} />}
+              {total > 0 && <AnalyseBulkTagMenu cid={cid} search={searchReq(1, 1000, false)} total={total} />}
+              {total > 0 && <StarBulkButton cid={cid} variant="ghost" search={searchReq(1, 1000, false)} total={total} />}
             </span>
           </div>
         </header>
@@ -493,6 +506,7 @@ export default function Analyse() {
           <div className="ax-bulkbar ui-surface-dark" role="toolbar" aria-label="Checked items">
             <span className="ax-bulkbar__n ui-tnum"><b>{fmtNum(checked.size)}</b> selected</span>
             <TagPicker itemIds={checkedIds} label="Tag" />
+            <StarBulkButton cid={cid} itemIds={checkedIds} />
             <ExportButton label="Export" request={() => ({ item_ids: [...checked], include_natives: true, include_family: false, format: 'zip' })} />
             <CheckedExportTools cid={cid} ids={checkedIds} />
             <RefineSelection cid={cid} rows={items} checked={checked} />
@@ -501,6 +515,7 @@ export default function Analyse() {
         )}
       </section>
 
+      <ReviewShortcuts cid={cid} itemId={st.item} onNext={() => { const i = items.findIndex((x) => x?.id === st.item); const it = items[i + 1]; if (i >= 0 && it) select(it.id); }} />
       <aside className="ax-detail" aria-label="Item detail">
         <Splitter dir={-1} onStart={startDetail} onReset={resetDetail} className="ax-split ax-split--left" />
         <DetailPane itemId={st.item} q={highlightQuery(st.q, first, excl)} onSelect={select} onOpenContainer={openContainer} onFilter={applyFilter}

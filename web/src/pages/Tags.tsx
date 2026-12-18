@@ -15,6 +15,8 @@ import { reportFileName, saveExportFile, saveReport } from '../lib/files';
 import { useWorkbench } from '../examine/workbench';
 import { Button, Card, EmptyState, IconButton, Skeleton, SkeletonGroup, StatNumber, cx } from '../ui';
 import { Field, Page, PageHead, TextInput } from './screenKit';
+import { TaggedRecordsLink } from '../features/artifacttags';
+import { TagGroupsCard, TagManagerTools } from '../features/bulktag';
 import './Tags.css';
 
 /** Starts an export job for a request; once finished offers Save… (desktop) or Download (browser). */
@@ -68,7 +70,7 @@ export default function Tags() {
       reportFileName(wb?.caseInfo?.name, tagId ? `tag-${tags?.find((t) => t.id === tagId)?.name ?? tagId}` : 'report')),
   });
   const review = (t: Tag) => nav(analyseHref(cid, { filters: { tag: [t.id] } }));
-  const confirmDelete = (t: Tag) => { if (confirm(`Delete tag “${t.name}”? Items are not deleted.`)) del.mutate(t.id); };
+  const confirmDelete = (t: Tag) => { if (confirm(`Delete tag “${t.name}”? It is used on ${fmtNum(t.count)} item${t.count === 1 ? '' : 's'} and ${fmtNum(t.records ?? 0)} message${(t.records ?? 0) === 1 ? '' : 's'}/record${(t.records ?? 0) === 1 ? '' : 's'}. The items and records themselves are not deleted.`)) del.mutate(t.id); };
 
   return (
     <Page className="tags-page">
@@ -88,6 +90,8 @@ export default function Tags() {
               <Button type="submit" variant="primary" leadingIcon={<Plus />} disabled={!name.trim() || create.isPending}>Add tag</Button>
             </form>
           </Card>
+          <div className="tags-bulktools"><TagManagerTools cid={cid} /></div>
+          <TagGroupsCard cid={cid} />
 
           {isLoading ? <SkeletonGroup className="tags-grid"><Skeleton variant="card" height={190} /><Skeleton variant="card" height={190} /></SkeletonGroup>
             : !tags?.length ? <Card><EmptyState icon={<TagsIcon />} title="No tags yet" description="Create tags here or from the Analyse view (select items → Tag)." /></Card> : (
@@ -107,6 +111,7 @@ export default function Tags() {
                     <div className="tags-card__stat">
                       <StatNumber size="xl" value={fmtNum(t.count)} label={<>item{t.count === 1 ? '' : 's'}<br />tagged</>} labelPosition="right" />
                     </div>
+                    <TaggedRecordsLink cid={cid} tagId={t.id} />
                     <div className="tags-card__actions">
                       <Button size="sm" variant="secondary" trailingIcon={<ArrowRight />} disabled={!t.count} onClick={() => review(t)}>Review</Button>
                       <Button size="sm" variant="secondary" leadingIcon={<FileText />} disabled={!t.count || report.isPending} onClick={() => report.mutate(t.id)}>Report{desk ? '…' : ''}</Button>

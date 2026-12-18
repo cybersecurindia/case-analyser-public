@@ -30,9 +30,15 @@ def _page(page: int, page_size: int, default: int = 100, mx: int = 1000) -> tupl
 @router.get("/cases/{c}/artifacts")
 def artifacts(c: str, request: Request, type: str | None = None, category: str | None = None, q: str | None = None,
               item_id: int | None = None, date_from: str | None = None, date_to: str | None = None, page: int = 1,
-              page_size: int = 100, sort: str = "ts", dir: str = "desc", locator: str | None = None):
+              page_size: int = 100, sort: str = "ts", dir: str = "desc", locator: str | None = None,
+              tag: str | None = None):
     page, page_size = _page(page, page_size)
     w, p = [], []
+    if tag and tag.strip():   # artifact tags (analyser/features/artifact_tags.py): "any" | "none" | tag ids
+        from analyser.features.artifact_tags import tag_filter
+        tw_, tp_ = tag_filter(tag)
+        w.append(tw_)
+        p += tp_
     if locator:   # locator prefix, e.g. 'mobile:android:whatsapp:' (Devices & apps page -> artifacts of one app)
         w.append("a.locator LIKE ? ESCAPE '\\'")
         p.append(locator.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
@@ -85,6 +91,12 @@ def artifacts(c: str, request: Request, type: str | None = None, category: str |
             raise
         res["items"] = [{"id": r[0], "item_id": r[1], "item_name": r[2], "type": r[3], "category": r[4],
                          "ts": iso(r[5]), "title": r[6], "data": jloads(r[7], {}), "locator": r[8]} for r in rows]
+        from analyser.features.artifact_tags import tags_of
+        at = tags_of(con, [x["id"] for x in res["items"]])
+        for x in res["items"]:
+            if x["id"] in at:
+                x["tags"] = [{"id": t["id"], "name": t["name"], "color": t["color"], "note": t["note"]}
+                             for t in at[x["id"]]]
     return res
 
 

@@ -30,10 +30,12 @@ import { IntelPage, WatchlistsPage } from '../features/intel';
 import { SigningPage } from '../features/signing';
 import { QaReviewPage } from '../features/qareview';
 import { DiaryPage } from '../features/diary';
+import { TagStatsPage } from '../features/tagkeys';
 import { ColocationPage, PersonProfilePage, PersonsPage } from '../features/persons';
 import { AssistantPage } from '../features/assistant';
 import { FacesPage } from '../features/faces';
 import { TemplatesPage } from '../features/templates';
+import { KeyEvidencePage } from '../features/keyevidence/KeyEvidencePage';
 import OpenCase from './OpenCase';
 import ItemWindow from './ItemWindow';
 import { caseHome, useShell } from './shell';
@@ -133,12 +135,14 @@ export default function App() {
           <Route path="signing" element={<SigningPage />} />
           <Route path="qa" element={<QaReviewPage />} />
           <Route path="diary" element={<DiaryPage />} />
+          <Route path="tag-stats" element={<TagStatsPage />} />
           <Route path="faces" element={<FacesPage />} />
           <Route path="assistant" element={<AssistantPage />} />
           <Route path="persons" element={<PersonsPage />} />
           <Route path="persons/:personId" element={<PersonProfilePage />} />
           <Route path="colocation" element={<ColocationPage />} />
           <Route path="templates" element={<TemplatesPage />} />
+          <Route path="key-evidence" element={<KeyEvidencePage />} />
           <Route path="*" element={<Navigate to="overview" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

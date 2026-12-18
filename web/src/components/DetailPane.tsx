@@ -19,6 +19,7 @@ import { BookmarkButton, ConversationPanel, FindSimilarButton, FindingBadge, Has
 import type { BookmarkTarget } from '../features';
 import { CategoryIcon, CategoryTile } from './CategoryIcon';
 import TagPicker from './TagPicker';
+import { ShortcutStrip } from '../features/tagkeys';
 import { statusBadge, type HashHit } from './ResultsTable';
 import { DeepItemBadge } from '../features/speed';
 import { useToast } from './ui';
@@ -33,6 +34,7 @@ import { TimeBasisMark } from '../features/tz';
 import { TranslationPanel, TranslateTabIcon } from '../features/translate';
 import { TranscriptPanel, mediaKind } from '../features/transcripts';
 import { HexRowBytes, HexTemplatePanel, type HexHighlight } from '../features/hextemplates';
+import { StarButton } from '../features/keyevidence';
 import './DetailPane.css';
 
 type Tab = 'preview' | 'text' | 'hex' | 'meta' | 'fs' | 'family' | 'entities' | 'hits' | 'findings' | 'thread' | 'conversation' | 'translation' | 'transcript';
@@ -532,9 +534,11 @@ export default function DetailPane({ itemId, q, onSelect, onOpenContainer, onFil
             ))}
           </div>
         )}
+        {!popout && <ShortcutStrip cid={cid} item={d} />}
         <div className="dp-actions ax-dp__actions">
           <span className="ax-bookmark"><BookmarkButton caseId={cid} target={itemTarget} defaultTitle={title} /></span>
           <TagPicker itemIds={[d.id]} />
+          <StarButton cid={cid} kind="item" id={d.id} size="md" name={title} />
           {isImage(d) && <FindSimilarButton caseId={cid} itemId={d.id} compact />}
           {container && <Button size="sm" variant="secondary" leadingIcon={<FolderOpen size={14} />} onClick={() => onOpenContainer(d.id)}>Open ({fmtNum(d.child_count)})</Button>}
           {parent && <Button size="sm" variant="ghost" leadingIcon={<CornerUpLeft size={14} />} onClick={() => onSelect(parent.id)} title="Select parent">Parent</Button>}

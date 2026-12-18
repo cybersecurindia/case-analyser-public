@@ -63,6 +63,7 @@ READ_ONLY_ALLOWED: tuple[str, ...] = (
     r"/signing/verify",                      # verify a digital signature of a file under exports/ (computes only)
     r"/persons/\d+/export",                  # person profile export (file under exports/, audited)
     r"/colocation/export",                   # co-location export (file under exports/, audited)
+    r"/key-evidence/export",                 # key evidence package / report (file under exports/, audited)
 )
 _ALLOWED_RE = re.compile(r"^(?:" + "|".join(READ_ONLY_ALLOWED) + r")/?$")
 

@@ -24,6 +24,8 @@ TEXTS = {
                                "used_in": "QA review sign-off statement and the report's peer-review annex"},
     "diary_declaration": {"title": "Examination record declaration",
                           "used_in": "Case diary (examination record) Word/PDF export"},
+    "key_evidence_certificate": {"title": "Key evidence certificate (e.g. Section 63 certificate)",
+                                 "used_in": "Key evidence document (Word / PDF / HTML) and key evidence package"},
 }
 
 

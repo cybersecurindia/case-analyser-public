@@ -20,6 +20,9 @@ Conversations are the ``chat.message`` artifacts grouped by source item + chat n
       otherwise ``page``. With ``q`` alone the list is FILTERED to matching messages (total = matches); with an
       anchor (around/before/after) the context is unfiltered and matches carry ``hit: true``. q uses the search
       query language over the message text and attachment names; ``name:`` scopes to the sender.
+  Artifact tags (analyser/features/artifact_tags.py): ``tag=any|<tag ids>`` on the list keeps conversations with
+  tagged messages, on messages filters like ``q`` (combined with it); conversations carry ``tagged`` (count) and
+  messages ``tags: [{id, name, color, note}]`` when tagged.
   GET /api/cases/{c}/artifacts/{artifact_id}/conversation -> {key, chat, source_item_id, seq} (for "open in chat")
 
 Direction (derived; conservative - anything not proven to be the device owner is 'in'):
@@ -351,7 +354,8 @@ def attachments_of(d: dict) -> list[str]:
 # ------------------------------------------------------------------ list
 @router.get("/cases/{c}/conversations")
 def list_conversations(c: str, request: Request, q: str | None = None, custodian: str | None = None,
-                       platform: str | None = None, sort: str = "last", page: int = 1, page_size: int = 100):
+                       platform: str | None = None, sort: str = "last", page: int = 1, page_size: int = 100,
+                       tag: str | None = None):
     page = max(1, page or 1)
     page_size = min(MAX_PAGE_SIZE, max(1, page_size or 100))
     custs = {x.strip() for x in (custodian or "").split(",") if x.strip()}
@@ -383,6 +387,9 @@ def list_conversations(c: str, request: Request, q: str | None = None, custodian
                 except sqlite3.OperationalError as e:
                     res["query_error"] = f"Invalid query: {str(e).replace('fts5: ', '')}"
             convs = [x for x in convs if (x["item_id"], x["chat"]) in meta_hit | msg_hit]
+        tagged = _tagged_counts(con, tag)   # artifact tags (features/artifact_tags.py): {(item_id, chat): n}
+        if tag and tag.strip():
+            convs = [x for x in convs if tagged.get((x["item_id"], x["chat"]))]
     if sort == "messages":
         convs.sort(key=lambda x: (-x["message_count"], x["display_name"].lower(), x["item_id"]))
     elif sort == "name":
@@ -390,8 +397,24 @@ def list_conversations(c: str, request: Request, q: str | None = None, custodian
     else:
         convs.sort(key=lambda x: (x["last"] is None, -(x["last"] or 0), x["item_id"], x["chat"]))
     res["total"] = len(convs)
-    res["items"] = [_public(x) for x in convs[(page - 1) * page_size: page * page_size]]
+    res["items"] = []
+    for x in convs[(page - 1) * page_size: page * page_size]:
+        pub = _public(x)
+        if tagged.get((x["item_id"], x["chat"])):
+            pub["tagged"] = tagged[(x["item_id"], x["chat"])]
+        res["items"].append(pub)
     return res
+
+
+def _tagged_counts(con, tag: str | None = None) -> dict:
+    """{(item_id, chat): number of tagged messages} (only tags in ``tag`` when given; see artifact_tags.tag_filter)."""
+    from analyser.features.artifact_tags import any_tagged, tagged_subquery
+    if not any_tagged(con):
+        return {}
+    sub, tp = tagged_subquery(tag)
+    return {(r[0], r[1]): r[2] for r in con.execute(
+        f"SELECT a.item_id, {CHAT_EXPR}, COUNT(*) FROM ({sub}) t CROSS JOIN artifacts a ON a.id = t.artifact_id "
+        f"WHERE a.type = 'chat.message' GROUP BY 1, 2", tp)}
 
 
 # -------------------------------------------------------------- messages
@@ -483,7 +506,8 @@ def _anchor(order_pos: dict, aid: int | None, name: str) -> int | None:
 
 @router.get("/cases/{c}/conversations/{key:path}/messages")
 def conversation_messages(c: str, key: str, request: Request, around: int | None = None, before: int | None = None,
-                          after: int | None = None, q: str | None = None, page: int = 1, page_size: int = 100):
+                          after: int | None = None, q: str | None = None, page: int = 1, page_size: int = 100,
+                          tag: str | None = None):
     page = max(1, page or 1)
     page_size = min(MAX_PAGE_SIZE, max(1, page_size or 100))
     if sum(x is not None for x in (around, before, after)) > 1:
@@ -501,6 +525,15 @@ def conversation_messages(c: str, key: str, request: Request, around: int | None
                 hits = message_hits(con, ordered, q)
             except QueryError as e:
                 out["query_error"] = str(e)
+        if tag and tag.strip():   # only messages carrying an artifact tag ("any" or tag ids), combined with q
+            from analyser.features.artifact_tags import any_tagged, tag_filter
+            tset: set[int] = set()
+            if any_tagged(con):
+                tw, tp = tag_filter(tag)
+                for part in chunks(ordered):
+                    tset.update(r[0] for r in con.execute(
+                        f"SELECT a.id FROM artifacts a WHERE a.id IN ({qmarks(len(part))}) AND {tw}", (*part, *tp)))
+            hits = tset if hits is None else (hits & tset)
         anchored = any(x is not None for x in (around, before, after))
         seq_list = ordered if (anchored or hits is None) else [a for a in ordered if a in hits]
         n = len(seq_list)
@@ -524,6 +557,8 @@ def conversation_messages(c: str, key: str, request: Request, around: int | None
             for aid, ts, d, loc in con.execute(
                     f"SELECT id, ts, data, locator FROM artifacts WHERE id IN ({qmarks(len(part))})", part):
                 data[aid] = (ts, jloads(d, {}) or {}, loc)
+        from analyser.features.artifact_tags import tags_of
+        atags = tags_of(con, sl)
     items = []
     for aid in sl:
         ts, d, loc = data[aid]
@@ -537,6 +572,8 @@ def conversation_messages(c: str, key: str, request: Request, around: int | None
             m["forwarded_from"] = d["forwarded_from"]
         if hits is not None:
             m["hit"] = aid in hits
+        if aid in atags:
+            m["tags"] = [{"id": t["id"], "name": t["name"], "color": t["color"], "note": t["note"]} for t in atags[aid]]
         items.append(m)
     out.update(total=n, offset=start, has_more_before=start > 0, has_more_after=end < n, items=items)
     if hits is not None:

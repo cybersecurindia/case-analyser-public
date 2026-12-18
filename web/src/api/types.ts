@@ -173,6 +173,8 @@ export interface SearchFilters {
   /** Signature analysis / deleted-file status / recovered by metadata carving (analyser/features/recovery.py). */
   sig_status?: string[]; deleted_status?: string[]; metacarved?: boolean;
   hide_duplicates?: boolean;
+  /** Starred items only: item marked key evidence OR any of its artifacts (analyser/features/key_evidence.py). */
+  key_evidence?: boolean;
   /** Items deleted on the file system (disk images) / listed only (content not processed). */
   deleted?: boolean;
   listed_only?: boolean;
@@ -276,7 +278,7 @@ export interface KeywordTerm { id: number; term: string; is_regex: boolean; case
 export interface KeywordList { id: number; name: string; created_at: string | null; last_run: string | null; terms: KeywordTerm[]; items: number; job_id?: number }
 export interface KeywordMatrix { terms: { id: number; term: string }[]; columns: string[]; cells: number[][]; row_totals: number[]; col_totals: number[] }
 
-export interface Tag { id: number; name: string; color: string | null; count: number }
+export interface Tag { id: number; name: string; color: string | null; count: number; group_id?: number | null; records?: number }
 export interface SavedSearch { id: number; name: string; query: SearchRequest; created_at?: string | null }
 export interface AuditEntry { id: number; at: string; actor: string | null; action: string; target: string | null; detail: unknown }
 

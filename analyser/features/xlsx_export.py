@@ -3,7 +3,7 @@ events, findings, search-term tables, fact chronology and dashboard pivots.
 
   GET  /api/cases/{c}/xlsx/columns                 -> {columns: [{key, label, default}]}   (search-result columns)
   POST /api/cases/{c}/xlsx                         {kind, params?, columns?, timezone?, title?} -> {job_id}
-       kind: search | entities | artifacts | conversations | timeline | findings | search_terms | chronology | pivot
+       kind: search | entities | artifacts | conversations | timeline | findings | search_terms | chronology | pivot | tags | key_evidence
   The finished file is `<case>/exports/<kind>-<stamp>-<job>.xlsx`, downloaded with GET /api/cases/{c}/exports/{name}.
 
 Every workbook has the data sheet(s) plus a "Source & integrity" sheet: case, tool name and version, what was
@@ -20,6 +20,7 @@ page on screen - is exported with constant memory; progress is reported through 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -36,7 +37,7 @@ from analyser.core.case import TOOL_NAME, TOOL_VERSION, Case
 router = APIRouter()
 
 KINDS = ("search", "entities", "artifacts", "conversations", "timeline", "findings", "search_terms", "chronology",
-         "pivot")
+         "pivot", "tags", "key_evidence")
 MAX_ROWS = 1_048_000          # Excel sheet limit is 1,048,576 rows
 MAX_CELL = 32_000             # Excel cell limit is 32,767 characters
 BATCH = 500
@@ -242,10 +243,23 @@ class Book:
             vc.alignment = self._wrap
             ws.append([kc, vc])
 
-    def save(self, path: str):
+    def save(self, path: str, when: float | None = None):
+        """Save; with ``when`` the document properties and zip member times are fixed to it, so the same data and
+        generation time give byte-identical files (openpyxl otherwise stamps the current time)."""
         for s in self.sheets:
             s.close()
-        self.wb.save(path)
+        if when is None:
+            self.wb.save(path)
+            return
+        from datetime import datetime as _dt, timezone as _tz
+        from .exceptions import _normalise_zip
+        dt = _dt.fromtimestamp(int(when), _tz.utc).replace(tzinfo=None)
+        self.wb.properties.created = dt
+        self.wb.properties.modified = dt
+        buf = io.BytesIO()
+        self.wb.save(buf)
+        with open(path, "wb") as f:
+            f.write(_normalise_zip(buf.getvalue(), dt))
 
 
 def col(key: str, label: str, typ: str = "text", width: int | None = None) -> dict:
@@ -453,13 +467,20 @@ def build_artifacts(book: Book, con, params: dict, info: dict):
     if params.get("item_id") is not None:
         w.append("a.item_id = ?")
         p.append(int(params["item_id"]))
+    if params.get("tag"):   # artifact tags: "any" | "none" | tag ids (features/artifact_tags.py)
+        from .artifact_tags import tag_filter
+        tw_, tp_ = tag_filter(params["tag"])
+        w.append(tw_)
+        p += tp_
     wsql = " WHERE " + " AND ".join(w) if w else ""
     tlist = [r[0] for r in con.execute(f"SELECT a.type, COUNT(*) FROM artifacts a{wsql} GROUP BY a.type ORDER BY a.type",
                                        p)]
     info["filters"] = {k: v for k, v in (("type", types), ("category", cats), ("q", q),
                                          ("date_from", params.get("date_from")),
-                                         ("date_to", params.get("date_to"))) if v}
+                                         ("date_to", params.get("date_to")), ("tag", params.get("tag"))) if v}
     info["order"] = "One sheet per artifact type; rows by time, then artifact ID"
+    from .artifact_tags import tag_names   # artifact-level tags: a last "Tags" column only when the case has any
+    atags = tag_names(con)
     for t in tlist:
         tw = f"{wsql}{' AND' if wsql else ' WHERE'} a.type = ?"
         keys: list[str] = []
@@ -470,13 +491,14 @@ def build_artifacts(book: Book, con, params: dict, info: dict):
                     seen.add(k)
                     keys.append(k)
         cols = ART_FIXED + [col("d:" + k, k, "text", 22)
-                            for k in keys] + ART_TAIL
+                            for k in keys] + ART_TAIL + ([col("tags", "Tags", "text", 22)] if atags else [])
         sh = book.sheet(t, cols)
         for r in con.execute(f"SELECT a.id, a.ts, a.title, a.data, a.item_id, i.vpath, i.sha256, a.locator "
                              f"FROM artifacts a LEFT JOIN items i ON i.id = a.item_id{tw} "
                              f"ORDER BY a.ts IS NULL, a.ts, a.id", (*p, t)):
             d = jloads(r[3], {}) or {}
-            sh.append([r[0], r[1], r[2], *[_scalar(d.get(k)) for k in keys], r[4], r[5], r[6], r[7]])
+            sh.append([r[0], r[1], r[2], *[_scalar(d.get(k)) for k in keys], r[4], r[5], r[6], r[7],
+                       *([atags.get(r[0])] if atags else [])])
 
 
 def build_conversations(book: Book, con, params: dict, info: dict):
@@ -513,7 +535,8 @@ def build_conversations(book: Book, con, params: dict, info: dict):
     mcols = [col("seq", "#", "int", 7), col("ts", "Time", "date"), col("sender", "Sender", "text", 24),
              col("dir", "Direction", "short", 10), col("text", "Message", "long", 80),
              col("att", "Attachments", "text", 28), col("aid", "Artifact ID", "int"),
-             col("locator", "Locator in source", "text", 18)]
+             col("locator", "Locator in source", "text", 18), col("tags", "Tags", "text", 22)]
+    from .artifact_tags import tags_of   # artifact-level tags on single messages (features/artifact_tags.py)
     shas = {}
     for part in chunks(sorted({c["item_id"] for c in convs}), BATCH):
         shas.update({r[0]: r[1] for r in con.execute(
@@ -527,13 +550,15 @@ def build_conversations(book: Book, con, params: dict, info: dict):
         for part in chunks(ids, BATCH):
             data = {r[0]: r for r in con.execute(
                 f"SELECT id, ts, data, locator FROM artifacts WHERE id IN ({qmarks(len(part))})", part)}
+            tg = tags_of(con, part)
             for aid in part:
                 r = data.get(aid)
                 if r is None:
                     continue
                 d = jloads(r[2], {}) or {}
                 sh.append([pos[aid] + 1, r[1], d.get("sender"), CV.direction(d, c), d.get("text") or "",
-                           CV.attachments_of(d) or None, aid, r[3]])
+                           CV.attachments_of(d) or None, aid, r[3],
+                           ", ".join(t["name"] for t in tg.get(aid, [])) or None])
 
 
 def build_timeline(book: Book, con, params: dict, info: dict):
@@ -670,12 +695,25 @@ def build_pivot(book: Book, con, params: dict, info: dict):
     DB.xlsx_sheet(book, res)
 
 
+def _tag_stats():
+    from . import tag_stats
+    return tag_stats
+
+
+def _key_evidence():
+    from . import key_evidence
+    return key_evidence
+
+
 BUILDERS = {"search": build_search, "entities": build_entities, "artifacts": build_artifacts,
             "conversations": build_conversations, "timeline": build_timeline, "findings": build_findings,
-            "search_terms": build_search_terms, "chronology": build_chronology, "pivot": build_pivot}
+            "search_terms": build_search_terms, "chronology": build_chronology, "pivot": build_pivot,
+            "tags": lambda book, con, params, info: _tag_stats().xlsx_build(book, con, params, info),
+            "key_evidence": lambda book, con, params, info: _key_evidence().xlsx_build(book, con, params, info)}
 KIND_LABEL = {"search": "Search results", "entities": "Entities", "artifacts": "Artifacts",
               "conversations": "Conversations", "timeline": "Timeline events", "findings": "Findings",
-              "search_terms": "Search term report", "chronology": "Fact chronology", "pivot": "Dashboard pivot"}
+              "search_terms": "Search term report", "chronology": "Fact chronology", "pivot": "Dashboard pivot",
+              "tags": "Tag summary", "key_evidence": "Key evidence"}
 
 
 # ============================================================================== generation
@@ -752,7 +790,7 @@ def write_xlsx(case: Case, spec: dict, path: str, actor: str | None = None, prog
     rows.append(("Derived data", "This workbook is a derived listing; original item data is not modified. Every "
                                  "row is traceable to its item ID, virtual path and SHA-256 where applicable."))
     book.write_source(rows)
-    book.save(path)
+    book.save(path, gen)
     return {"rows": sum(s.rows for s in book.sheets), "sheets": [{"name": s.title, "rows": s.rows}
                                                                   for s in book.sheets], "zone": label}
 

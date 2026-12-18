@@ -30,3 +30,4 @@
 .tags-pkg dd { margin: 0; color: var(--ink-2); }
 
 @media (max-width: 1200px) { .tags-layout { grid-template-columns: 1fr; } }
+.tags-bulktools { display: flex; gap: var(--sp-2); flex-wrap: wrap; }

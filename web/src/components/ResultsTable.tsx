@@ -11,6 +11,8 @@ import { FindingBadge, HashBadge } from '../features';
 import { SigMarker } from '../features/images/recovery';
 import { CategoryTile } from './CategoryIcon';
 import { api } from '../api/client';
+import { StarButton } from '../features/keyevidence';
+import { useCaseId } from '../lib/hooks';
 import './ResultsTable.css';
 
 /** Additive backend fields (feature bundle 1) not yet in api/types.ts. */
@@ -99,6 +101,7 @@ export interface ItemListRowProps {
 
 /** One item as a ref3 ListRow (presentational; the caller wraps it for selection / events). */
 export function ItemListRow({ it, selected, checked, onCheck, showSnippet, showPath = true, dense = true }: ItemListRowProps) {
+  const cid = useCaseId();
   const email = it.email;
   const title = email?.subject || it.name;
   const hits = it.hit_count;
@@ -117,7 +120,7 @@ export function ItemListRow({ it, selected, checked, onCheck, showSnippet, showP
     <ListRow
       dense={dense}
       selected={selected}
-      className={cx('ax-irow', checked && 'is-checked')}
+      className={cx('ax-irow ke-reveal', checked && 'is-checked')}
       leading={
         <span className={cx('ax-lead', (checked || !onCheck) && 'is-on', !onCheck && 'no-check')}>
           <CategoryTile category={it.category} size="sm" />
@@ -135,7 +138,7 @@ export function ItemListRow({ it, selected, checked, onCheck, showSnippet, showP
       metrics={metrics}
       secondary={<><div className="ax-sec">{where}</div>{snippet}</>}
       tertiary={it.custodian ? <span className="ax-cust"><Avatar name={it.custodian} size={18} aria-hidden="true" />{it.custodian}</span> : <span className="ax-faint">No custodian</span>}
-      status={<>{it.tags.length > 0 && <TagDots tags={it.tags} />}{date}</>}
+      status={<><StarButton cid={cid} kind="item" id={it.id} name={title} />{it.tags.length > 0 && <TagDots tags={it.tags} />}{date}</>}
       warning={itemWarning(it)}
     />
   );
@@ -248,6 +251,7 @@ export function ThumbGrid({ cid, items, selected, onSelect, onOpen, onNeedMore, 
                   </span>
                 )}
                 <span className="ax-thumb__marks"><RowMarkers it={r} /></span>
+                <span className="ke-thumbstar ke-reveal"><StarButton cid={cid} kind="item" id={it.id} name={it.name} /></span>
               </div>
               <div className="ax-thumb__cap">
                 <span className="ax-thumb__name" title={it.name}>{it.name}</span>

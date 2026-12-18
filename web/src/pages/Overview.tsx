@@ -23,6 +23,7 @@ import { useEntityMenu } from '../examine/itemMenu';
 import { useWorkbench } from '../examine/workbench';
 import './Overview.css';
 import { RecoveryCounts, type RecoverySummary } from '../features/images/recovery';
+import { TagsOverviewCard } from '../features/tagkeys';
 
 const ENTITY_LABEL: Record<string, string> = { email: 'E-mail', phone: 'Phone', url: 'URL', domain: 'Domain', ip: 'IP', iban: 'IBAN', card: 'Card', btc: 'BTC', eth: 'ETH', person: 'Person' };
 const FINANCIAL = new Set(['iban', 'card', 'btc', 'eth']);
@@ -742,6 +743,7 @@ export default function Overview() {
         <div><TopEntitiesCard o={o} cid={cid} /></div>
         <div><FileTypesCard o={o} cid={cid} /></div>
         {o.recovery ? <div><RecoveryCard o={o} cid={cid} /></div> : null}
+        {o.totals.tagged ? <div><TagsOverviewCard cid={cid} /></div> : null}
         <div className="ov-c2"><YearsCard o={o} cid={cid} /></div>
       </div>
     </div>

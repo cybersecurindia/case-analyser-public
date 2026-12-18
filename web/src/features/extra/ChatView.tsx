@@ -1,13 +1,17 @@
 // Phone-style chat view over GET /conversations/{key}/messages (docs/FEATURES_B1.md §5): windows around a message,
-// infinite scroll in both directions, search-in-conversation with next/prev, contiguous multi-select → bookmark.
+// infinite scroll in both directions, search-in-conversation with next/prev, multi-select (click, Shift+click range,
+// Ctrl/⌘+click or the check circle to add single messages) → bookmark / tag (artifact-level tags, features/artifacttags)
+// / star as key evidence.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CornerUpRight, FileText, Info, MessagesSquare, Paperclip, X } from 'lucide-react';
+import { CornerUpRight, FileText, Info, MessagesSquare, Paperclip, Star, X } from 'lucide-react';
 import {
   Avatar, AvatarStack, Badge, Button, ContextMenu, EmptyState, IconButton, SearchField, Skeleton, SkeletonGroup, Tooltip, cx,
   type MenuEntry,
 } from '../../ui';
 import { BookmarkButton } from '../core';
+import { StarButton } from '../keyevidence';
+import { ArtifactTagButton, ArtifactTagDialog, RecordTagChips, RecordTagFilter, atApi, useStarRecords, type ArtifactQuery } from '../artifacttags';
 import { analyseHref } from '../../lib/searchState';
 import { copyText } from '../../lib/clipboard';
 import { useDebounced } from '../../lib/hooks';
@@ -85,6 +89,10 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
   const [flashId, setFlashId] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<number | null>(null);
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set());   // Ctrl/⌘+click: single messages added
+  const [tagFilter, setTagFilter] = useState('');                         // '' | 'any' | tag id
+  const [tagVer, setTagVer] = useState(0);
+  const [tagDlg, setTagDlg] = useState<{ ids?: number[]; query?: ArtifactQuery; current?: ChatMessage['tags'][] } | null>(null);
   const [search, setSearch] = useState('');
   const dq = useDebounced(search.trim(), 300);
   const [hits, setHits] = useState<{ q: string; ids: number[]; error?: string } | null>(null);
@@ -116,6 +124,7 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
       pending.current = anchor ? { kind: 'center', id: anchor } : { kind: 'top' };
       setWin((w) => ({ msgs: res.items, hasBefore: !!res.has_more_before, hasAfter: !!res.has_more_after, meta: res, version: w.version + 1 }));
       setSel(null);
+      setPicked(new Set());
       if (anchor) { setFocusId(anchor); flash(anchor); }
       else setFocusId(res.items[0]?.artifact_id ?? null);
     } catch (e) {
@@ -154,6 +163,7 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
   // (re)load when the conversation or the requested anchor changes
   useEffect(() => {
     setSearch('');
+    setTagFilter('');
     setHits(null);
     setHitIdx(-1);
     setWin(EMPTY);
@@ -211,20 +221,35 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
   }, [flash, loadWindow, scrollToMsg]);
 
   // search in conversation: the filtered list (q without anchor) gives the ordered hit ids
+  // (with a tag filter the same navigation steps through the tagged messages, combined with the search)
+  const lastHitKey = useRef('');
   useEffect(() => {
-    if (!dq) { setHits(null); setHitIdx(-1); return; }
+    if (!dq && !tagFilter) { setHits(null); setHitIdx(-1); lastHitKey.current = ''; return; }
     let live = true;
-    xapi.messages(cid, convKey, { q: dq, page_size: 1000 })
+    const hk = `${dq}\u0000${tagFilter}`;
+    xapi.messages(cid, convKey, { q: dq || undefined, tag: tagFilter || undefined, page_size: 1000 })
       .then((res) => {
         if (!live) return;
         const ids = res.items.map((m) => m.artifact_id);
         setHits({ q: dq, ids, error: (res as MessagesPage & { query_error?: string }).query_error });
+        if (lastHitKey.current === hk) { setHitIdx((i) => Math.min(i, ids.length - 1)); return; }   // refresh after a tag change: stay
+        lastHitKey.current = hk;
         setHitIdx(ids.length ? 0 : -1);
-        if (ids.length) jumpTo(ids[0], dq);
+        if (ids.length) jumpTo(ids[0], dq || undefined);
       })
       .catch((e) => { if (live) setHits({ q: dq, ids: [], error: (e as Error).message }); });
     return () => { live = false; };
-  }, [cid, convKey, dq]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cid, convKey, dq, tagFilter, tagVer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // after tagging: refresh the tags of the loaded messages in place (no reload, scroll position kept)
+  const onTagsChanged = useCallback(() => {
+    const ids = winRef.current.msgs.map((m) => m.artifact_id);
+    setTagVer((v) => v + 1);
+    if (!ids.length) return;
+    void atApi.of(cid, ids).then((r) => {
+      setWin((w) => ({ ...w, msgs: w.msgs.map((m) => (r.tags[String(m.artifact_id)] || m.tags ? { ...m, tags: r.tags[String(m.artifact_id)] } : m)) }));
+    }).catch(() => {});
+  }, [cid]);
 
   const hitSet = useMemo(() => new Set(hits?.ids ?? []), [hits]);
   const currentHit = hits && hitIdx >= 0 ? hits.ids[hitIdx] : null;
@@ -232,7 +257,7 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
     if (!hits || !hits.ids.length) return;
     const i = (hitIdx + d + hits.ids.length) % hits.ids.length;
     setHitIdx(i);
-    jumpTo(hits.ids[i], hits.q);
+    jumpTo(hits.ids[i], hits.q || undefined);
   };
   const hlq = hits ? highlightTerms(hits.q) : '';
 
@@ -244,19 +269,32 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
     if (ia === undefined || ib === undefined) return null;
     return [Math.min(ia, ib), Math.max(ia, ib)] as const;
   }, [sel, idx]);
-  const selected = useMemo(() => (range ? win.msgs.slice(range[0], range[1] + 1) : []), [range, win.msgs]);
+  const selected = useMemo(() => (range || picked.size
+    ? win.msgs.filter((m, i) => (range && i >= range[0] && i <= range[1]) || picked.has(m.artifact_id)) : []), [range, picked, win.msgs]);
   const selIds = useMemo(() => new Set(selected.map((m) => m.artifact_id)), [selected]);
 
+  const clearSel = () => { setSel(null); setPicked(new Set()); };
+  const togglePick = (id: number) => {
+    if (selIds.has(id)) {   // remove one message: the range becomes individual picks
+      const keep = selected.map((m) => m.artifact_id).filter((x) => x !== id);
+      setSel(null);
+      setPicked(new Set(keep));
+    } else setPicked((p) => new Set(p).add(id));
+    setFocusId(id);
+  };
   const selectAt = (id: number, extend: boolean) => {
     if (extend && sel) setSel({ a: sel.a, b: id });
-    else if (sel && sel.a === id && sel.b === id) setSel(null);
-    else setSel({ a: id, b: id });
+    else if (sel && sel.a === id && sel.b === id && !picked.size) setSel(null);
+    else { setSel({ a: id, b: id }); setPicked(new Set()); }
     setFocusId(id);
   };
   const onMsgClick = (e: MouseEvent, id: number) => {
     const s = window.getSelection();
     if (s && !s.isCollapsed && (e.currentTarget as HTMLElement).contains(s.anchorNode)) return; // text selection, not a click
-    selectAt(id, e.shiftKey);
+    if ((e.target as HTMLElement).closest?.('button, a, [role="button"]')) return;   // a control inside the bubble (star …)
+    const onCheck = !!(e.target as HTMLElement).closest?.('.xa-msg__check');
+    if (e.ctrlKey || e.metaKey || (onCheck && selected.length > 0)) togglePick(id);
+    else selectAt(id, e.shiftKey);
   };
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const msgs = win.msgs;
@@ -278,7 +316,12 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
     else if (e.key === 'Home') move(0);
     else if (e.key === 'End') move(msgs.length - 1);
     else if (e.key === ' ' || e.key === 'Enter') { if (focusId != null) selectAt(focusId, e.shiftKey); }
-    else if (e.key === 'Escape') { if (sel) setSel(null); else return; }
+    else if (e.key === 'Escape') { if (sel || picked.size) clearSel(); else return; }
+    else if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tgt = selected.length ? selected : msgs.filter((m) => m.artifact_id === focusId);
+      if (!tgt.length) return;
+      setTagDlg({ ids: tgt.map((m) => m.artifact_id), current: tgt.map((m) => m.tags) });
+    }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selected.length && window.getSelection()?.isCollapsed) { void copySelected(); }
     else return;
     e.preventDefault();
@@ -290,6 +333,16 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
     if (await copyText(txt)) notify('success', `Copied ${selected.length} ${selected.length === 1 ? 'message' : 'messages'}`);
   };
   const openSource = () => nav(analyseHref(cid, { item: sourceItemId }));
+  const starIt = useStarRecords(cid);
+  const starSel = async (ids: number[]) => {
+    if (!ids.length) return;
+    try {
+      const r = await starIt(ids);
+      notify('success', `Starred ${r.added} ${r.added === 1 ? 'message' : 'messages'} as key evidence`, r.already ? `${r.already} already starred` : undefined);
+    } catch (e) {
+      notify('alert', 'Could not mark key evidence', (e as Error).message);
+    }
+  };
 
   const menuFor = (target: EventTarget | null): MenuEntry[] => {
     const node = (target as HTMLElement | null)?.closest?.('[data-aid]') as HTMLElement | null;
@@ -308,6 +361,20 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
       if (compact && onOpenFull) entries.push({ id: 'full', label: 'Open full conversation here', onSelect: () => onOpenFull(m.artifact_id) });
     }
     if (selected.length) entries.push({ id: 'copy-sel', label: `Copy ${selected.length} selected ${selected.length === 1 ? 'message' : 'messages'}`, onSelect: () => { void copySelected(); } });
+    if (m || selected.length) {
+      const tgt = selected.length && (!m || selIds.has(m.artifact_id)) ? selected : m ? [m] : [];
+      entries.push({ type: 'separator' }, {
+        id: 'tag', label: tgt.length > 1 ? `Tag ${tgt.length} selected messages…` : 'Tag message…', shortcut: 'T',
+        onSelect: () => setTagDlg({ ids: tgt.map((x) => x.artifact_id), current: tgt.map((x) => x.tags) }),
+      }, {
+        id: 'star', label: tgt.length > 1 ? `Star ${tgt.length} selected as key evidence` : 'Star as key evidence',
+        onSelect: () => { void starSel(tgt.map((x) => x.artifact_id)); },
+      });
+    }
+    if (hits && hits.ids.length && (hits.q || tagFilter)) {
+      entries.push({ id: 'tag-hits', label: `Tag all ${fmtNum(hits.ids.length)} ${hits.q ? 'search matches' : 'filtered messages'}…`,
+        onSelect: () => setTagDlg({ query: { conversation: convKey, q: hits.q || undefined, tag: tagFilter || undefined } }) });
+    }
     entries.push({ type: 'separator' }, { id: 'source', label: 'Open source item', description: sourceName || undefined, onSelect: openSource });
     return entries;
   };
@@ -328,6 +395,7 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
       || (m.ts && p.ts ? new Date(m.ts).getTime() - new Date(p.ts).getTime() > GROUP_GAP_MS : false);
     prev = m;
     const isSel = selIds.has(m.artifact_id);
+    const mtags = m.tags;
     const common = {
       'data-aid': m.artifact_id,
       role: 'option',
@@ -340,19 +408,21 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
     const cls = cx('xa-msg', `xa-msg--${m.direction}`, first && 'is-first', isSel && 'is-selected',
       isSel && range && win.msgs[range[0]].artifact_id === m.artifact_id && 'is-sel-start',
       isSel && range && win.msgs[range[1]].artifact_id === m.artifact_id && 'is-sel-end',
-      hitSet.has(m.artifact_id) && 'is-hit', currentHit === m.artifact_id && 'is-current-hit', flashId === m.artifact_id && 'is-flash');
+      hitSet.has(m.artifact_id) && 'is-hit', currentHit === m.artifact_id && 'is-current-hit', flashId === m.artifact_id && 'is-flash',
+      !!mtags?.length && 'is-tagged');
     if (m.direction === 'system') {
       rows.push(
         <div key={m.artifact_id} {...common} className={cls} aria-label={`System message, ${fmtDate(m.ts)}: ${m.text}`}>
           <span className="xa-msg__check" aria-hidden="true" />
-          <span className="xa-sysmsg"><Highlight text={m.text || ''} q={hlq} /><span className="xa-sysmsg__time"> · {fmtTime(m.ts)}</span></span>
+          <span className="xa-sysmsg"><Highlight text={m.text || ''} q={hlq} /><span className="xa-sysmsg__time"> · {fmtTime(m.ts)}</span><RecordTagChips tags={mtags} /></span>
         </div>,
       );
       return;
     }
     const fwd = (m as ChatMessage & { forwarded_from?: string }).forwarded_from;
     rows.push(
-      <div key={m.artifact_id} {...common} className={cls} aria-label={`${m.sender || 'Unknown'}, ${fmtDate(m.ts)}: ${m.text}`}>
+      <div key={m.artifact_id} {...common} className={cls} aria-label={`${m.sender || 'Unknown'}, ${fmtDate(m.ts)}: ${m.text}${mtags?.length ? ` (tagged ${mtags.map((t) => t.name).join(', ')})` : ''}`}
+        style={mtags?.length ? { ['--_tc' as string]: mtags[0].color || 'var(--ink-3)' } : undefined}>
         <span className="xa-msg__check" aria-hidden="true" />
         {m.direction === 'in' && (first ? <Avatar name={m.sender || '?'} size="sm" className="xa-msg__avatar" /> : <span className="xa-msg__avatar-gap" />)}
         <div className="xa-bubble">
@@ -366,7 +436,8 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
               ))}
             </div>
           )}
-          <div className="xa-bubble__meta ui-tnum"><time dateTime={m.ts || undefined} title={fmtDate(m.ts)}>{fmtTime(m.ts)}</time></div>
+          <RecordTagChips tags={mtags} />{/* key-evidence star slot (KE-2): after the message tags */}
+          <div className="xa-bubble__meta ui-tnum"><StarButton cid={cid} kind="artifact" id={m.artifact_id} name={`message from ${m.sender || 'unknown sender'}`} tabIndex={focusId === m.artifact_id ? 0 : -1} /><time dateTime={m.ts || undefined} title={fmtDate(m.ts)}>{fmtTime(m.ts)}</time></div>
         </div>
       </div>,
     );
@@ -430,10 +501,11 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
             onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); stepHit(-1); } }}
           />
           <span className="xa-chat__hitcount ui-small ui-tnum" aria-live="polite">
-            {hits ? (hits.error ? <span className="xa-error-text">{hits.error}</span> : hits.ids.length ? `${hitIdx + 1} of ${hits.ids.length}` : 'No matches') : ''}
+            {hits ? (hits.error ? <span className="xa-error-text">{hits.error}</span> : hits.ids.length ? `${hitIdx + 1} of ${hits.ids.length}${!hits.q && tagFilter ? ' tagged' : ''}` : hits.q ? 'No matches' : 'None tagged') : ''}
           </span>
           <IconButton label="Previous match (Shift+Enter)" glyph="up" size="sm" variant="outline" disabled={!hits?.ids.length} onClick={() => stepHit(-1)} />
           <IconButton label="Next match (Enter)" glyph="down" size="sm" variant="outline" disabled={!hits?.ids.length} onClick={() => stepHit(1)} />
+          <RecordTagFilter cid={cid} value={tagFilter} onChange={setTagFilter} types={['chat.message']} label="Tagged messages" allLabel="Tags: all messages" />
         </div>
       )}
 
@@ -474,6 +546,9 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
                 <span className="xa-selbar__range"> · {fmtTime(selected[0].ts)}{selected.length > 1 ? `–${fmtTime(selected[selected.length - 1].ts)}` : ''}</span>
               </span>
               <Button size="sm" variant="ghost" onClick={copySelected}>Copy</Button>
+              <ArtifactTagButton cid={cid} ids={selected.map((m) => m.artifact_id)} current={selected.map((m) => m.tags)} variant="ghost" onApplied={onTagsChanged} />
+              <Button size="sm" variant="ghost" leadingIcon={<Star size={14} />} onClick={() => { void starSel(selected.map((m) => m.artifact_id)); }}
+                title="Mark the selected messages as key evidence" data-testid="record-star-button">Star</Button>
               <span className="xa-selbar__bm">
                 <BookmarkButton
                   caseId={cid}
@@ -481,12 +556,13 @@ export function ChatView({ cid, convKey, conv, around, compact, onOpenFull }: Ch
                   defaultTitle={`${title}: ${selected.length} ${selected.length === 1 ? 'message' : 'messages'} (${fmtRange(selected[0].ts, selected[selected.length - 1].ts)})`}
                 />
               </span>
-              <IconButton label="Clear selection (Esc)" icon={<X size={15} />} size="sm" variant="ghost" onClick={() => setSel(null)} />
+              <IconButton label="Clear selection (Esc)" icon={<X size={15} />} size="sm" variant="ghost" onClick={clearSel} />
             </div>
           )}
         </div>
       </ContextMenu>
 
+      {tagDlg && <ArtifactTagDialog cid={cid} ids={tagDlg.ids} query={tagDlg.query} current={tagDlg.current} onClose={() => setTagDlg(null)} onApplied={onTagsChanged} />}
       <footer className="xa-chat__prov ui-small" aria-label="Provenance">
         <FileText size={13} aria-hidden="true" />
         <span className="xa-chat__prov-src ui-ellipsis" title={conv?.vpath || sourceName}>

@@ -24,7 +24,7 @@ const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Wor
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
 /** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
-type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean };
+type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean };
 
 const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
@@ -42,6 +42,9 @@ const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'chronology', label: 'Include fact chronology annex', desc: 'Dated facts with status, people and their source findings (Chronology page)' },
   { key: 'qa_review', label: 'Include peer review (QA) annex', desc: 'Checklist, per-finding verdicts and sign-off of each QA review (on by default when the case has a review)' },
   { key: 'diary', label: 'Include case diary annex', desc: 'The contemporaneous examination record with its hash-chain head' },
+  { key: 'tags', label: 'Include tag summary annex', desc: 'Items per tag (with families), per custodian / evidence, and the tagged items with path, SHA-256 and document date' },
+  { key: 'tagged_messages', label: 'Include tagged messages annex', desc: 'Chat messages, calls, locations and other records tagged individually, grouped by tag, with source item and locator' },
+  { key: 'key_evidence', label: 'Include key evidence annex', desc: 'Starred items and records in your rank order, with snapshot hashes, verification, notes, thumbnails and message text' },
 ];
 
 const MARKINGS = ['CONFIDENTIAL — LAW ENFORCEMENT SENSITIVE', 'OFFICIAL-SENSITIVE', 'RESTRICTED', 'SECRET', 'NOT PROTECTIVELY MARKED'];

@@ -1,0 +1,29 @@
+/* Artifact-level tags: chips on chat bubbles / artifact rows, chooser states, link. */
+.at-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; vertical-align: middle; }
+.at-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 140px; padding: 0 6px; height: 17px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink); background: color-mix(in srgb, var(--_c) 16%, transparent); border: 1px solid color-mix(in srgb, var(--_c) 45%, transparent);
+}
+.at-chip i { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--_c); }
+.at-chip--more { --_c: var(--ink-3); }
+.at-chooser__scope { color: var(--ink-2); }
+.at-opt__box {
+  width: 14px; height: 14px; flex: none; display: inline-grid; place-items: center; border-radius: 4px;
+  border: 1.5px solid var(--line-strong, var(--ink-3)); color: #fff;
+}
+.at-opt.is-all .at-opt__box { background: var(--ink); border-color: var(--ink); }
+.at-opt.is-some .at-opt__box { background: var(--ink-3); border-color: var(--ink-3); }
+.at-link { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--lavender-text, var(--ink-2)); font-weight: 600; padding: 4px 2px; }
+.at-link:hover { text-decoration: underline; }
+.at-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+/* chat bubbles */
+.xa-bubble .at-chips { margin-top: 3px; display: flex; }
+.xa-sysmsg .at-chips { margin-left: 6px; }
+.xa-msg.is-tagged .xa-bubble { box-shadow: inset 3px 0 0 var(--_tc, var(--ink-3)); }
+.xa-conv__tagged { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--ink-2); }
+/* artifacts list */
+.art-row .at-chips { margin-left: 6px; }
+.art-row.is-picked { box-shadow: inset 3px 0 0 var(--ink); }
+.art-selbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--fill); font-size: 12.5px; }
+.art-selbar__count { margin-right: auto; }

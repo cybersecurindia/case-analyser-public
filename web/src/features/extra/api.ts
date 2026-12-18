@@ -65,6 +65,8 @@ export interface Conversation {
   owner?: string | null;
   vpath?: string | null;
   hits?: number;
+  /** Number of messages carrying an artifact tag (features/artifacttags). */
+  tagged?: number;
 }
 export interface ConversationList { total: number; items: Conversation[]; page?: number; page_size?: number }
 
@@ -78,6 +80,8 @@ export interface ChatMessage {
   hit?: boolean;
   locator: string | null;
   item_id?: number;
+  /** Artifact-level tags on this message (features/artifacttags). */
+  tags?: { id: number; name: string; color: string | null; note?: string | null }[];
 }
 export interface MessagesPage {
   total: number;
@@ -99,7 +103,7 @@ export interface MessagesPage {
   page?: number;
   page_size?: number;
 }
-export interface MessagesQuery { around?: number; before?: number; after?: number; q?: string; page?: number; page_size?: number }
+export interface MessagesQuery { around?: number; before?: number; after?: number; q?: string; page?: number; page_size?: number; tag?: string }
 
 // ------------------------------------------------------------------------------------------------ §5 threads
 export interface ThreadMessage {
@@ -287,7 +291,7 @@ function strQuery(b: StrRequest): Query {
 
 export const xapi = {
   // conversations & threads
-  conversations: (cid: string, q: { q?: string; custodian?: string; page?: number; page_size?: number }, signal?: AbortSignal) =>
+  conversations: (cid: string, q: { q?: string; custodian?: string; page?: number; page_size?: number; tag?: string }, signal?: AbortSignal) =>
     get<ConversationList>(`${c(cid)}/conversations`, q, signal),
   messages: (cid: string, key: string, q: MessagesQuery, signal?: AbortSignal) =>
     get<MessagesPage>(`${convPath(cid, key)}/messages`, q as Query, signal),

@@ -20,6 +20,7 @@ import { SEP, type MenuItem, type TopMenu } from '../components/Menu';
 import { Target } from 'lucide-react';
 import { ClipboardList, FileSignature, NotebookPen } from 'lucide-react';
 import { BookTemplate } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { toast } from '../components/ui';
 import { caseHome, useRecentCases, useShell } from './shell';
 import { useWorkbench } from './workbench';
@@ -79,6 +80,8 @@ export const FEATURE2_VIEWS: ViewDef[] = [
   { to: 'colocation', label: 'Co-location', icon: MapPinned, hint: 'When were two persons / devices near each other; who was near a place at a time' },
   { to: 'faces', label: 'Faces', icon: ScanFace, hint: 'Similar faces grouped across pictures — investigative aid, not identification' },
   { to: 'assistant', label: 'AI assistant', icon: Bot, hint: 'Offline AI questions and summaries with checked citations — investigative aid, not evidence' },
+  { to: 'tag-stats', label: 'Tag statistics', icon: Tags, hint: 'Items per tag (with families), who tagged last, per custodian / evidence, review progress' },
+  { to: 'key-evidence', label: 'Key evidence', icon: Star, hint: 'Starred items and records in your order of importance — notes, package / report / Excel export' },
   { to: 'templates', label: 'Case templates', icon: BookTemplate, hint: 'Set-ups by crime type: keyword packs, priority-review rules, report outline, investigative checklist' },
 ];
 
@@ -211,7 +214,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         ...VIEWS.map(viewItem),
         SEP,
         ...FEATURE_VIEWS.filter((v) => ['findings', 'conversations', 'connections', 'locations', 'reports'].includes(v.to)).map(viewItem),
-        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable' && v.to !== 'custom-artifacts' && v.to !== 'phone' && v.to !== 'devices' && v.to !== 'socials' && v.to !== 'intel' && v.to !== 'watchlists' && v.to !== 'chronology' && v.to !== 'dashboards' && v.to !== 'tar' && v.to !== 'persons' && v.to !== 'colocation' && v.to !== 'faces' && v.to !== 'assistant' && v.to !== 'templates').map(viewItem),
+        ...FEATURE2_VIEWS.filter((v) => v.to !== 'portable' && v.to !== 'custom-artifacts' && v.to !== 'phone' && v.to !== 'devices' && v.to !== 'socials' && v.to !== 'intel' && v.to !== 'watchlists' && v.to !== 'chronology' && v.to !== 'dashboards' && v.to !== 'tar' && v.to !== 'persons' && v.to !== 'colocation' && v.to !== 'faces' && v.to !== 'assistant' && v.to !== 'templates' && v.to !== 'tag-stats' && v.to !== 'key-evidence').map(viewItem),
         SEP,
         ...VIEWS2.map(viewItem),
         SEP,
@@ -256,6 +259,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'tar')!), hint: undefined },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'faces')!), hint: undefined },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'assistant')!), hint: undefined },
+        { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'key-evidence')!), hint: undefined },
         SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
         { label: 'Court readiness…', icon: <FileBadge size={14} />, hint: 'Integrity check, Section 63 certificate draft, validation report', disabled: !inCase, onClick: () => go('court') },

@@ -11,6 +11,7 @@ import { analyseHref } from '../lib/searchState';
 import DetailPane from '../components/DetailPane';
 import { useAccelerators, type MenuItem } from '../components/Menu';
 import TagPicker from '../components/TagPicker';
+import { StarButton } from '../features/keyevidence';
 import { usePublishSelection, useWorkbench, WorkbenchProvider } from './workbench';
 import { useHistoryNav, useRefresh } from './menus';
 import { useShell } from './shell';
@@ -56,6 +57,7 @@ function Popout() {
       <PlainTopBar right={
         <div className="popout-actions">
           {d && <TagPicker itemIds={[d.id]} />}
+          {d && <StarButton cid={cid} kind="item" id={d.id} size="md" name={d.name} />}
           {d && !d.is_dir && <button className="btn sm" onClick={() => saveNativeAs(cid, d)} title="Save native as… (Ctrl+S)"><Save size={13} /> Save native</button>}
           <button className="btn sm" onClick={() => toMain(`/cases/${encodeURIComponent(cid)}/overview`)} title="Show the full case in this window"><LayoutDashboard size={13} /> Full case view</button>
           <IconButton glyph="close" variant="soft" size="sm" label="Close window (Ctrl+W)" onClick={() => shell.closeWindow()} />

@@ -1,0 +1,66 @@
+/* Key evidence star (StarButton / StarBulkButton). Amber = key evidence; outline star otherwise. */
+:root {
+  --ke-amber: #F2A516;        /* fill */
+  --ke-amber-line: #B7700A;   /* outline of the filled star (≥3:1 on white) */
+  --ke-amber-soft: #FDF0D2;
+}
+:root[data-theme='dark'] {
+  --ke-amber: #FFC03D;
+  --ke-amber-line: #FFC03D;
+  --ke-amber-soft: rgb(255 192 61 / 16%);
+}
+
+.ke-star {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color var(--dur-1, 120ms) ease, color var(--dur-1, 120ms) ease, transform var(--dur-1, 120ms) ease;
+}
+.ke-star--md { width: calc(var(--ctl-h-sm) + 2px); height: calc(var(--ctl-h-sm) + 2px); box-shadow: inset 0 0 0 1.5px var(--line); }
+.ke-star:hover { background: var(--fill); color: var(--ink); }
+.ke-star:active { transform: scale(0.92); }
+.ke-star:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ke-star.is-on { color: var(--ke-amber); }
+.ke-star.is-on svg { stroke: var(--ke-amber-line); }
+.ke-star.is-on:hover { background: var(--ke-amber-soft); color: var(--ke-amber); }
+.ke-star--md.is-on { box-shadow: inset 0 0 0 1.5px var(--ke-amber); background: var(--ke-amber-soft); }
+.ke-star.is-ro { cursor: default; }
+.ke-star.is-ro:not(.is-on) { opacity: 0.45; }
+.ke-star.is-ro:hover { background: transparent; }
+.ui-surface-dark .ke-star:not(.is-on) { color: var(--ink-2); }
+
+/* rows / tiles / bubbles: the empty star appears on hover or keyboard focus; a filled one always shows */
+.ke-reveal .ke-star:not(.is-on) { opacity: 0; }
+.ke-reveal:hover .ke-star:not(.is-on),
+.ke-reveal:focus-within .ke-star:not(.is-on),
+.ke-reveal .is-selected .ke-star:not(.is-on),
+.ke-reveal.is-selected .ke-star:not(.is-on),
+.ke-star:not(.is-on):focus-visible { opacity: 1; }
+@media (hover: none) { .ke-reveal .ke-star:not(.is-on) { opacity: 1; } }
+
+/* thumbnail tile: star in the bottom-right corner of the image */
+.ke-thumbstar { position: absolute; bottom: 6px; right: 6px; z-index: 2; }
+.ke-thumbstar .ke-star { background: var(--card); box-shadow: var(--shadow-raised, 0 1px 3px rgb(0 0 0 / 20%)); }
+.ke-thumbstar .ke-star.is-on { background: var(--card); }
+.ax-thumb:hover .ke-thumbstar .ke-star:not(.is-on),
+.ax-thumb.is-selected .ke-thumbstar .ke-star:not(.is-on),
+.ax-thumb:focus-within .ke-thumbstar .ke-star:not(.is-on) { opacity: 1; }
+
+/* chat bubble: small star in the meta line next to the time */
+.xa-bubble__meta .ke-star { width: 20px; height: 20px; margin: -3px 2px -3px 0; }
+.xa-bubble__meta .ke-star svg { width: 12px; height: 12px; }
+.xa-msg .ke-star:not(.is-on) { opacity: 0; }
+.xa-msg:hover .ke-star:not(.is-on), .xa-msg:focus-within .ke-star:not(.is-on), .xa-msg.is-selected .ke-star:not(.is-on),
+.xa-msg .ke-star:focus-visible { opacity: 1; }
+
+/* bulk bar button label */
+.ke-bulk.is-on svg { color: var(--ke-amber); }

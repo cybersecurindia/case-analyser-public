@@ -25,6 +25,7 @@ export function cleanFilters(f: SearchFilters): SearchFilters {
     if (v === undefined || v === null || v === '') continue;
     if (Array.isArray(v) && v.length === 0) continue;
     if (k === 'hide_duplicates' && v === false) continue;
+    if (k === 'key_evidence' && v === false) continue;
     out[k] = v;
   }
   return out as SearchFilters;

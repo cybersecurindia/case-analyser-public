@@ -29,7 +29,13 @@ export function useTagItems(cid: string) {
       const r = await api.tagItems(cid, { tag_id: id, item_ids: t.itemIds, include_family: !!t.family });
       return { ...r, name: t.name };
     },
-    onSuccess: (r) => { toast('success', `Tagged ${r.tagged} item${r.tagged === 1 ? '' : 's'} “${r.name}”`); refresh(); },
+    onSuccess: (r) => {
+      // exclusive tag groups may remove other tags of the group; every tag change is an undoable batch
+      const ex = Object.entries(r.exclusive_removed || {}).map(([k, n]) => `${n} × “${k}”`).join(', ');
+      toast('success', `Tagged ${r.tagged} item${r.tagged === 1 ? '' : 's'} “${r.name}”`, ex ? `Exclusive group: removed ${ex}.` : undefined,
+        r.batch_id ? [{ label: 'Undo', onClick: () => { api.undoTagBatch(cid, r.batch_id!).then(refresh).catch((e) => toast('error', 'Undo refused', (e as Error).message)); } }] : undefined);
+      refresh();
+    },
   });
 }
 

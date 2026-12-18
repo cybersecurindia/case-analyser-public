@@ -501,7 +501,7 @@ def _copy_database(dst, sel: dict, spec: dict, warnings: list[str], notes: list[
     if everything:
         copy("tags")
     else:
-        copy("tags", "WHERE id IN (SELECT tag_id FROM main.item_tags)")
+        copy("tags", "WHERE id IN (SELECT tag_id FROM main.item_tags UNION SELECT tag_id FROM main.artifact_tags)")
 
     # ---- generated reports (optional): rows now, files later
     if spec.get("include_reports") and "reports" in src_t:

@@ -665,6 +665,8 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if f.get("sig_status") is not None or f.get("deleted_status") is not None or f.get("metacarved") is not None:
         from analyser.features.recovery import search_filters as _recovery_filters   # signature / deleted status
         _recovery_filters(f, w, p)
+    if f.get("key_evidence"):   # starred items: the item itself OR any of its artifacts (features/key_evidence.py)
+        w.append("i.id IN (SELECT item_id FROM key_evidence WHERE item_id IS NOT NULL)" if _has_table(con, "key_evidence") else "0")
     ids = int_list(f.get("ids"))
     if f.get("ids") is not None:
         if ids:
@@ -676,6 +678,13 @@ def build_where(con: sqlite3.Connection, filters: dict, pq: ParsedQuery | None =
     if pq is not None:
         _shortcut_where(con, pq, w, p)
     return w, p, kw_ids
+
+
+def _has_table(con, name: str) -> bool:
+    try:
+        return bool(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+    except sqlite3.Error:
+        return False
 
 
 _LISTED_SQL = "COALESCE(json_extract(i.meta, '$.processing') = 'listed_only', 0)"

@@ -28,7 +28,7 @@ export async function req<T>(method: string, path: string, body?: unknown, q?: R
 
 export const cpath = (cid: string) => `/cases/${encodeURIComponent(cid)}`;
 
-export type XlsxKind = 'search' | 'entities' | 'artifacts' | 'conversations' | 'timeline' | 'findings' | 'search_terms' | 'chronology' | 'pivot';
+export type XlsxKind = 'search' | 'entities' | 'artifacts' | 'conversations' | 'timeline' | 'findings' | 'search_terms' | 'chronology' | 'pivot' | 'tags';
 export interface XlsxRequest { kind: XlsxKind; params?: Record<string, unknown>; columns?: string[]; timezone?: string | null; title?: string }
 export interface XlsxColumn { key: string; label: string; type: string; default: boolean }
 export interface ExportResult { file: string; sha256: string; bytes: number; rows?: number; messages?: number; sheets?: { name: string; rows: number }[]; zone?: string; counts?: Record<string, number> }

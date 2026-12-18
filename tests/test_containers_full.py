@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import lzma
 import os
+import random
 import shutil
 import sqlite3
 import struct
@@ -304,7 +305,7 @@ def test_sniff_new_signatures():
     assert sniff(zstandard.ZstdCompressor().compress(b"x" * 100), "a.zst").container == "zstd"
     assert sniff(b"!<arch>\ndebian-binary   ", "x.deb").container == "ar"
     assert sniff(b"\x1f\x9d\x90abc", "x.Z").container == "z"
-    assert sniff(os.urandom(4096), "backup.zip.002").container == "split"
+    assert sniff(random.Random(7).randbytes(4096), "backup.zip.002").container == "split"
     assert sniff(b"// <!-- <mdb:mork:z v=\"1.4\"/> -->\n< <(a=c)>", "Inbox.msf").category == "Data File"
 
 

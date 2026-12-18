@@ -132,7 +132,8 @@ export const api = {
   createTag: (cid: string, b: { name: string; color?: string }) => post<Tag>(`${c(cid)}/tags`, b),
   deleteTag: (cid: string, id: number) => del<{ ok: boolean }>(`${c(cid)}/tags/${id}`),
   tagItems: (cid: string, b: { tag_id: number; item_ids: number[]; note?: string; include_family?: boolean }) =>
-    post<{ tagged: number }>(`${c(cid)}/tag-items`, b),
+    post<{ tagged: number; batch_id?: number | null; exclusive_removed?: Record<string, number> }>(`${c(cid)}/tag-items`, b),
+  undoTagBatch: (cid: string, id: number) => post<{ ok: boolean }>(`${c(cid)}/tag-batches/${id}/undo`, {}),
   untagItems: (cid: string, b: { tag_id: number; item_ids: number[] }) => post<{ untagged: number }>(`${c(cid)}/untag-items`, b),
 
   // saved searches

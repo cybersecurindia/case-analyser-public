@@ -515,14 +515,15 @@ def test_tags_saved_searches(env):
     assert client.post(f"/api/cases/{C}/tags", json={"name": "relevant"}).json()["id"] == t["id"]
     r = client.post(f"/api/cases/{C}/tag-items", json={"tag_id": t["id"], "item_ids": [5, 999], "include_family": True,
                                                        "note": "key doc"}).json()
-    assert r == {"tagged": 2}  # 5 + its family parent email 4
-    assert client.post(f"/api/cases/{C}/tag-items", json={"tag_id": t["id"], "item_ids": [5]}).json() == {"tagged": 0}
+    assert r["tagged"] == 2 and r["batch_id"]  # 5 + its family parent email 4 (an undoable tag batch)
+    assert client.post(f"/api/cases/{C}/tag-items", json={"tag_id": t["id"], "item_ids": [5]}).json() == \
+        {"tagged": 0, "batch_id": None}
     assert ids(search(client, filters={"tag": [t["id"]]})) == [4, 5]
     assert ids(search(client, q="tag:relevant")) == [4, 5]
     res = search(client, q="tag:Relevant")
     assert res["items"][0]["tags"][0]["name"] == "Relevant" and res["facets"]["tag"][0]["count"] == 2
     assert client.get(f"/api/cases/{C}/tags").json()[0]["count"] == 2
-    assert client.post(f"/api/cases/{C}/untag-items", json={"tag_id": t["id"], "item_ids": [4]}).json() == {"untagged": 1}
+    assert client.post(f"/api/cases/{C}/untag-items", json={"tag_id": t["id"], "item_ids": [4]}).json()["untagged"] == 1
     assert client.post(f"/api/cases/{C}/tag-items", json={"tag_id": 77, "item_ids": [4]}).status_code == 404
     s = client.post(f"/api/cases/{C}/saved-searches", json={"name": "Coke", "query": {"q": "cocaine"}}).json()
     assert s["query"] == {"q": "cocaine"}

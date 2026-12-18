@@ -10,6 +10,8 @@ import { xapi, type Conversation } from './api';
 import { ChatView } from './ChatView';
 import { PageHeader, PlatformIcon, fmtRange, platformInfo, useTz } from './shared';
 import { XlsxButton } from '../exports';
+import { RecordTagFilter } from '../artifacttags';
+import { Tag as TagIcon } from 'lucide-react';
 
 /** Conversation keys arrive percent-encoded from the server ("421%3ADoc"); the app works with the decoded form. */
 export function decodeKey(k: string | undefined | null): string {
@@ -35,10 +37,11 @@ export function ConversationsPage() {
   const dq = useDebounced(q.trim(), 250);
   const [custodian, setCustodian] = useState('');
   const [platform, setPlatform] = useState('');
+  const [tagged, setTagged] = useState('');   // artifact tags: '' | 'any' | tag id (features/artifacttags)
 
   const list = useQuery({
-    queryKey: qk.sub(cid, 'x-conversations', dq, custodian),
-    queryFn: ({ signal }) => xapi.conversations(cid, { q: dq || undefined, custodian: custodian || undefined, page_size: 500 }, signal),
+    queryKey: qk.sub(cid, 'x-conversations', dq, custodian, tagged),
+    queryFn: ({ signal }) => xapi.conversations(cid, { q: dq || undefined, custodian: custodian || undefined, tag: tagged || undefined, page_size: 500 }, signal),
     placeholderData: (prev) => prev,
   });
   const all = useMemo(() => list.data?.items ?? [], [list.data]);
@@ -78,8 +81,8 @@ export function ConversationsPage() {
         subtitle={list.data ? `${fmtNum(totalMsgs)} chat messages in ${fmtNum(list.data.total)} ${list.data.total === 1 ? 'conversation' : 'conversations'}${dq ? ` matching “${dq}”` : ''} · parsed from chat exports and phone databases` : 'Chat messages grouped by source and chat'}
         actions={<>
           {conv && <XlsxButton cid={cid} kind="conversations" variant="ghost" label="This chat to Excel" params={{ keys: [conv.key] }} title="Every message of this conversation to Excel (time, sender, direction, text, attachments, artifact ID, locator)" />}
-          <XlsxButton cid={cid} kind="conversations" variant="secondary" label={dq || custodian || platform ? `Excel (${fmtNum(items.length)} shown)` : 'Excel — all chats'} disabled={!items.length}
-            params={dq || custodian || platform ? { keys: items.map((c) => c.key) } : {}} title="One sheet per conversation plus an index sheet with participants, counts and source SHA-256" />
+          <XlsxButton cid={cid} kind="conversations" variant="secondary" label={dq || custodian || platform || tagged ? `Excel (${fmtNum(items.length)} shown)` : 'Excel — all chats'} disabled={!items.length}
+            params={dq || custodian || platform || tagged ? { keys: items.map((c) => c.key) } : {}} title="One sheet per conversation plus an index sheet with participants, counts and source SHA-256" />
         </>}
       />
       <div className="xa-conv">
@@ -94,6 +97,7 @@ export function ConversationsPage() {
                 onChange={setCustodian}
                 options={[{ value: '', label: 'All custodians' }, ...(custodians.data ?? []).map((c) => ({ value: c, label: c }))]}
               />
+              <RecordTagFilter cid={cid} value={tagged} onChange={setTagged} types={['chat.message']} label="Tagged messages" allLabel="Tags: all chats" />
               {platforms.length > 1 && (
                 <PillSelect
                   label="App"
@@ -113,7 +117,7 @@ export function ConversationsPage() {
             ) : list.isError ? (
               <EmptyState size="sm" icon={<MessagesSquare size={20} />} title="Could not load conversations" description={(list.error as Error).message} />
             ) : !items.length ? (
-              <EmptyState size="sm" icon={<MessagesSquare size={20} />} title={dq || custodian || platform ? 'No conversations match' : 'No chat conversations'} description={dq || custodian || platform ? 'Try a different search or filter.' : 'Chat messages are parsed from WhatsApp/Telegram exports and phone databases.'} />
+              <EmptyState size="sm" icon={<MessagesSquare size={20} />} title={dq || custodian || platform || tagged ? 'No conversations match' : 'No chat conversations'} description={dq || custodian || platform || tagged ? 'Try a different search or filter.' : 'Chat messages are parsed from WhatsApp/Telegram exports and phone databases.'} />
             ) : (
               <RowList aria-label="Conversations">
                 {items.map((c) => {
@@ -125,7 +129,9 @@ export function ConversationsPage() {
                       selected={decodeKey(c.key) === key}
                       leading={<PlatformIcon platform={c.platform} size={38} />}
                       title={name}
-                      metrics={[<span key="n" title={`${c.message_count} messages`}>{fmtNum(c.message_count)}</span>]}
+                      metrics={[
+                        ...(c.tagged ? [<span key="t" className="xa-conv__tagged" title={`${c.tagged} tagged ${c.tagged === 1 ? 'message' : 'messages'}`}><TagIcon size={11} aria-hidden="true" />{fmtNum(c.tagged)}</span>] : []),
+                        <span key="n" title={`${c.message_count} messages`}>{fmtNum(c.message_count)}</span>]}
                       secondary={<span className="ui-ellipsis">{platformInfo(c.platform).label} · {fmtRange(c.first_ts, c.last_ts)}</span>}
                       tertiary={
                         <span className="xa-conv__people">
