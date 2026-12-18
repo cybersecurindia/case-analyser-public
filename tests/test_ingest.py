@@ -184,7 +184,7 @@ def ingested(built, request):
         workers = 0
     c = Case(case_path)
     ev_id, job_id = add_evidence(c, str(ev), "Laptop export", "J. Doe",
-                                 {"passwords": ["wrong", "s3cret"], "max_ratio": 50, "workers": workers}, "tester")
+                                 {"passwords": ["wrong", "s3cret"], "max_ratio": 50, "ratio_min_bytes": 1024 * 1024, "workers": workers}, "tester")
     c.close()
     run_job(case_path, job_id)
     mp.undo()

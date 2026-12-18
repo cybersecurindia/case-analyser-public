@@ -95,7 +95,7 @@ def test_gzip_name_from_header(tmp_path):
 
 def test_gzip_ratio_limit(tmp_path):
     data = gzip.compress(b"\x00" * (20 * 1024 * 1024))
-    s = _run("gzip", data, tmp_path, name="z.bin.gz", max_ratio=10)
+    s = _run("gzip", data, tmp_path, name="z.bin.gz", max_ratio=10, ratio_min_bytes=1024 * 1024)
     assert s.children[0]["status"] == "limit"
 
 
@@ -122,3 +122,22 @@ def test_mbox_split(tmp_path):
     assert [c["member"] for c in s.children] == ["0001 One.eml", "0002 Two-Three.eml"]
     assert b"From quoted" in s.children[0]["data"]
 
+
+
+def test_small_highly_compressible_member_is_not_limited(tmp_path):
+    """Real-world case (Google Takeout): a 2.7 MB member compressed 300:1 is legitimate data, not a zip bomb."""
+    import io, zipfile
+    payload = b"\x00" * (2_814_564 - 64) + b"tail-of-a-sparse-db" + b"\x00" * 45
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Archive/Library/Artifacts/db.bin", payload)
+    s = _run("zip", buf.getvalue(), tmp_path, name="Archive.zip")
+    assert s.status != "limit"
+    assert any(c.get("status", "ok") != "limit" for c in s.children if not c.get("is_dir"))
+
+
+def test_large_bomb_still_limited(tmp_path):
+    """A member that would expand past the exemption at an extreme ratio is still stopped."""
+    s = _run("gzip", __import__("gzip").compress(b"\x00" * (8 * 1024 * 1024)), tmp_path, name="b.gz",
+             max_ratio=10, ratio_min_bytes=4 * 1024 * 1024)
+    assert s.status == "limit" or any(c.get("status") == "limit" for c in s.children)

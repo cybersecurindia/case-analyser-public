@@ -11,6 +11,7 @@ DEFAULTS = {
     "max_members": 100_000,
     "max_expand_bytes": 20 * 1024 ** 3,
     "max_ratio": 200,
+    "ratio_min_bytes": 256 * 1024 * 1024,  # ratio check applies only above this expanded size (= MIN_RATIO_ALLOWANCE)
     "passwords": [],
     "workers": None,            # None -> os.cpu_count(); 0 -> process in the ingest process (debug)
     "extract_entities": True,
@@ -35,7 +36,9 @@ DOC_CONTAINER_KINDS = {"eml", "msg", "office", "tnef", "p7m"}
 
 INLINE_MAX = 32 * 1024 * 1024         # child bytes returned inline up to this size
 INLINE_TOTAL_MAX = 64 * 1024 * 1024   # per result; beyond -> spill to temp files
-MIN_RATIO_ALLOWANCE = 1024 * 1024     # members below 1 MiB are never ratio-limited
+MIN_RATIO_ALLOWANCE = 256 * 1024 * 1024   # default: members expanding to < 256 MiB are never ratio-limited
+#   (highly compressible logs/databases are legitimate; real zip bombs expand to GiB and are still stopped,
+#    and max_expand_bytes / max_depth remain as overall backstops)
 
 
 def normalise_options(options: dict | None) -> dict:
@@ -47,6 +50,7 @@ def normalise_options(options: dict | None) -> dict:
     for k in ("max_depth", "max_members", "max_expand_bytes"):
         o[k] = int(o[k])
     o["max_ratio"] = float(o["max_ratio"])
+    o["ratio_min_bytes"] = max(0, int(o.get("ratio_min_bytes", MIN_RATIO_ALLOWANCE)))
     for k in ("expand_archives", "store_natives", "extract_entities", "thumbnails", "ocr", "ocr_images",
               "use_external_tools"):
         o[k] = bool(o[k])

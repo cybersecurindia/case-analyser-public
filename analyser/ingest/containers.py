@@ -116,6 +116,7 @@ class ChildSink:
         self.detail: str | None = None
         self.max_members = opts["max_members"]
         self.max_ratio = opts["max_ratio"]
+        self.ratio_min = opts.get("ratio_min_bytes", MIN_RATIO_ALLOWANCE)
         self.passwords: list[str] = list(opts.get("passwords") or [])
         self.item_meta: dict = {}      # merged into the container item's meta (e.g. rar_volume_of)
         self.use_tools = bool(opts.get("use_external_tools", True))
@@ -138,7 +139,7 @@ class ChildSink:
     def allowance(self, comp_size: int | None) -> int:
         a = self.budget
         if comp_size is not None and self.max_ratio > 0:
-            a = min(a, max(int(self.max_ratio * max(comp_size, 1)), MIN_RATIO_ALLOWANCE))
+            a = min(a, max(int(self.max_ratio * max(comp_size, 1)), self.ratio_min))
         return max(a, 0)
 
     # ------------------------------------------------------------ adding
@@ -923,7 +924,7 @@ def expand_7zcli(src: Source, sink: ChildSink, outer_name: str, fmt: str | None 
             if len(sink.children) + len(plan) >= sink.max_members:
                 sink.set_status("limit", f"max_members ({sink.max_members}) reached; remaining members skipped")
                 break
-            allowance = min(budget, max(int(sink.max_ratio * comp), MIN_RATIO_ALLOWANCE)) \
+            allowance = min(budget, max(int(sink.max_ratio * comp), sink.ratio_min)) \
                 if (comp and sink.max_ratio > 0) else budget
             if size > allowance:
                 exclude.append(e["Path"])
@@ -1029,7 +1030,7 @@ def expand_tar(src: Source, sink: ChildSink):
 def _tar_members(tf, sink: ChildSink, total_comp: int):
     produced = 0
     # whole-archive ratio guard (a tar's compression layer is shared by all members)
-    limit_total = (max(int(sink.max_ratio * max(total_comp, 1)), MIN_RATIO_ALLOWANCE)
+    limit_total = (max(int(sink.max_ratio * max(total_comp, 1)), sink.ratio_min)
                    if sink.max_ratio > 0 else None)
     for ti in tf:
         if not ti.isfile():
