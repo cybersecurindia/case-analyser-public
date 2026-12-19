@@ -45,6 +45,8 @@ export interface SourceDraft {
   mode?: 'all' | 'new_only';
   /** targeted processing for this source only (one-click "Analyse remote access only"); null/absent = run options */
   targeted?: string[] | null;
+  /** disk images: 'full' = full file listing (slower); absent = quick triage (targeted_listing) */
+  targetedListing?: 'quick' | 'full';
 }
 
 export interface KwDraft { key: string; name: string; terms: string }
@@ -198,7 +200,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
         options: {
           ...(s.kind === 'image' && s.image ? { ...toIngestOptions(st.options, spw, s.notes), ...imageIngestOptions(s.image) } : toIngestOptions(st.options, spw, s.notes)),
           ...(s.mode === 'new_only' ? { mode: 'new_only' } : {}),
-          ...(s.targeted && s.targeted.length ? { targeted_modules: s.targeted } : {}),
+          ...(s.targeted && s.targeted.length ? { targeted_modules: s.targeted, ...(s.targetedListing ? { targeted_listing: s.targetedListing } : {}) } : {}),
         },
         ...(s.kind === 'image' ? { kind: 'image' as const } : s.kind === 'mobile' ? { kind: 'mobile' as const } : {}),
         profile: st.profileId, added_at: new Date().toISOString(),

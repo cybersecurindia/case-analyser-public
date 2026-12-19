@@ -377,7 +377,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
             </Field>
           </div>
           {warnings(cur).map((x) => <Note key={x} tone="warn" icon={<TriangleAlert size={15} />}>{x}</Note>)}
-          <SourceScope value={cur.targeted} onChange={(v) => patch(cur.key, { targeted: v })} />
+          <SourceScope value={cur.targeted} onChange={(v) => patch(cur.key, { targeted: v })} listing={cur.targetedListing} onListing={cur.kind === 'image' ? (v) => patch(cur.key, { targetedListing: v }) : undefined} />
           {cid && (
             <div className="pp-srcmode">
               <span className="pp-field__label">Add</span>

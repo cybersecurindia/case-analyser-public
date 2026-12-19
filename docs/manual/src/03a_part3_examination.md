@@ -437,8 +437,15 @@ investigative leads, not evidence. Times keep their recorded basis: AnyDesk and 
 UTC and flagged as assumed (`docs/validation/remote-access.md`).
 
 The page also works on evidence added with **targeted processing** (*Analyse remote access only* in the add-evidence
-wizard): only remote-access tools, their logs and the files needed to corroborate them are read and analysed; every
-other entry is listed with metadata only, and *Process fully* can be run later (`docs/validation/targeted-processing.md`).
+wizard): only remote-access tools, their logs and the files needed to corroborate them are read and analysed, and
+*Process fully* can be run later (`docs/validation/targeted-processing.md`). On NTFS volumes the default listing is
+**quick triage**: the file table ($MFT) is read front to back and every entry - live, deleted and orphaned - is
+written to a compact file-system listing, while only the matching files become case items. A transferred file that is
+not a case item is still found in that listing and labelled *file-system listing only (content not examined)*; the
+verdicts (found / found deleted / not found) are the same as with the full listing. Ticking *Full file listing
+(slower)* lists every entry as a case item with metadata, as before. *Process fully* after quick triage walks the
+image again and re-uses the existing items, so their ids, tags and findings are kept. The scope line, processing
+report, exhibit details and audit entry state which listing was used.
 
 ![Remote access for one evidence source processed in targeted mode (synthetic disk image): an incoming AnyDesk session with its remote ID and address, one file transfer whose file is not in the case, and fraud leads labelled as investigative leads.](img/e-remote.jpg)
 

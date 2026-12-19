@@ -883,14 +883,18 @@ def build_processing_report(case, cid: str, st_payload: dict, actor: str | None)
             a(f"<p class='sub'>{_e(ev['label'])}: {_e(lim)} (other apps' files were indexed but not decoded).</p>")
     try:   # targeted processing (analyser/ingest/targeted.py): scope, module versions, files not selected
         from analyser.ingest.targeted import module_info, requested, scope_text, history_text, skipped_steps
+        from analyser.ingest.targeted import listing_text
         for ev in st_payload["evidence"]:
             eo = ev.get("options") or {}
             txt = scope_text(eo)
             if txt:
                 mods = ", ".join(f"{m['label']} v{m['version']}" for m in module_info(requested(eo) or []))
+                lt = listing_text(eo) if (eo.get("targeted_result") or {}).get("listing") else None
                 a(f"<p class='sub'><b>{_e(ev['label'])}: {_e(txt)}</b> ({_e(mods)}). Only files the module needs "
                   f"were read and analysed; every other file was listed with its file-system metadata (content not "
-                  f"read or hashed for loose / disk-image files). Not run: {_e('; '.join(skipped_steps(requested(eo) or [])))}."
+                  f"read or hashed for loose / disk-image files)."
+                  + (f" Listing mode: {_e(lt)}." if lt else "")
+                  + f" Not run: {_e('; '.join(skipped_steps(requested(eo) or [])))}."
                   f" Use “Process fully” to complete the processing.</p>")
             elif history_text(eo):
                 a(f"<p class='sub'>{_e(ev['label'])}: {_e(history_text(eo))}.</p>")

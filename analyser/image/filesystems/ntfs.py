@@ -165,6 +165,46 @@ class NtfsFileSystem(FileSystem):
 
     # ------------------------------------------------------------------ walk
     def walk(self, include_deleted: bool = True) -> Iterator[FileEntry]:
+        """Default: listing from sequential reads of $MFT (ntfs_mft.py, same entries, parent folders first);
+        CA_NTFS_WALK=libfsntfs (or any $MFT parse failure) uses the directory-by-directory libfsntfs walk."""
+        from .ntfs_mft import MftWalker, walk_mode
+        if walk_mode() == "libfsntfs":
+            self.info["walk"] = "libfsntfs"
+            yield from self.walk_libfsntfs(include_deleted)
+            return
+        w = MftWalker(self)
+        w.on_progress = getattr(self, "on_walk_progress", None)   # optional caller hook (ingest progress / cancel)
+        self.mft_walker = w
+        self.info["walk"] = "mft"                      # progress / stats for callers (records read, entries, phase)
+        it = w.walk(include_deleted)
+        done = 0
+        try:
+            for fe in it:
+                done += 1
+                yield fe
+        except GeneratorExit:
+            raise
+        except Exception as ex:  # noqa: BLE001 - never lose the listing: fall back to libfsntfs
+            from .ntfs_mft import from_progress_hook
+            if from_progress_hook(ex):    # raised by the caller's progress hook (e.g. Cancelled): no fallback
+                raise
+            import logging
+            reason = f"{type(ex).__name__}: {ex}"
+            logging.getLogger(__name__).warning("NTFS $MFT walk failed on volume %s after %d entries (%s); "
+                                                "using the libfsntfs walk", self.volume.id, done, reason)
+            self.info["walk"] = f"libfsntfs (MFT walk failed: {reason[:200]})"
+            if done == 0:
+                yield from self.walk_libfsntfs(include_deleted)
+                return
+            for fe in self.walk_libfsntfs(include_deleted):
+                if not w.already_listed(fe.path):      # finish the listing without repeating entries
+                    yield fe
+            return
+        self.info["walk"] = "mft"
+        self.info["walk_stats"] = dict(w.stats)
+
+    def walk_libfsntfs(self, include_deleted: bool = True) -> Iterator[FileEntry]:
+        """Directory-by-directory walk through libfsntfs (the original implementation; reference for ntfs_mft)."""
         with self.lock:
             root = self.v.get_root_directory()
         stack = [(root, "/", 0, root.number_of_sub_file_entries, {ROOT})]

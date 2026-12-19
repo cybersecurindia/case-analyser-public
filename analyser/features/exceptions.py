@@ -18,6 +18,11 @@ Reconciliation (per evidence and for the case):
     counts and bytes are computed independently (SQL totals vs. per-item classification) and compared;
   * the same accounting for items extracted from containers (nested items) and for folders;
   * the scan record of the ingest job, the recorded evidence totals and the manifest SHA-256 are re-checked;
+  * disk images: items that are not files of the live file system - virtual "[Unallocated clusters]" items, carved
+    files, file slack, metadata-carved files, volume-shadow-copy files, recovered APFS objects - are "derived items"
+    (analyser/ingest/scan_totals.py), reconciled on their own lines and never counted as source files; the scan
+    totals the image ingest recorded per category are compared with the manifest category by category (like with
+    like: alternate data streams are sized when read, not at scan, so they are shown but not in the byte check);
   * containers that declare a member count (zip central directory, mail-store counts from mail_reconciliation, mbox
     separators) are compared with the members actually recorded; every difference is listed, never hidden.
 """
@@ -38,6 +43,7 @@ from fastapi.responses import Response
 
 from analyser.api.state import actor_of, state_of
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
+from analyser.ingest import scan_totals as ST
 from analyser.ingest.problems import classify, describe
 from analyser.ingest.targeted import REASON as TARGETED_REASON
 
@@ -129,11 +135,11 @@ _COLS = ("i.id, i.evidence_id, i.parent_id, i.custodian_id, i.vpath, i.name, i.e
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.scanned_pages') END, "
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.retry_history') END, "
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.mail_reconciliation') END, "
-         "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.listed_reason') END")
+         "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.listed_reason') END, " + ST.SQL_COLUMNS)
 _KEYS = ("id", "evidence_id", "parent_id", "custodian_id", "vpath", "name", "ext", "category", "is_dir",
          "is_container", "depth", "size", "md5", "sha1", "sha256", "stored", "status", "detail", "text_len",
          "support_level", "support_note", "ocr_error", "ocr_unavailable", "ocr_skipped", "scanned_pages",
-         "retry_history", "mail_recon", "listed_reason")
+         "retry_history", "mail_recon", "listed_reason") + ST.COLUMN_KEYS
 
 
 def item_flags(r: dict) -> list[str]:
@@ -308,6 +314,92 @@ def _scan_record(case, ev_id: int) -> dict | None:
     return None
 
 
+def _is_image(con, ev_id: int) -> bool:
+    try:
+        return con.execute("SELECT 1 FROM evidence_image WHERE evidence_id=?", (ev_id,)).fetchone() is not None
+    except Exception:  # noqa: BLE001 - case without the image tables
+        return False
+
+
+def _image_scan_record(case, ev_id: int) -> dict | None:
+    """Scan record of a disk-image evidence: the per-category totals (scan_totals.py) of the latest job that walked
+    the image, plus those of later jobs that added items without a re-walk (carve, refine, process fully).
+    Jobs recorded before per-category totals existed give only a total ('legacy')."""
+    con = case.db
+    rows = con.execute("SELECT id, params, result FROM jobs WHERE kind='ingest' AND status='done' "
+                       "AND json_extract(params, '$.evidence_id')=? ORDER BY id", (ev_id,)).fetchall()
+    rec: dict | None = None
+    for jid, params, result in rows:
+        p = _jl(params, {}) or {}
+        if p.get("retry") or p.get("reprocess") is not None or p.get("reparse") is not None:
+            continue
+        res = _jl(result, {}) or {}
+        st = ST.job_scan_totals(res)
+        incremental = (not st["complete"]) if st else bool(
+            p.get("refine") or p.get("carve") or p.get("targeted_upgrade") is not None)
+        if not incremental or rec is None:
+            rec = {"jobs": [], "categories": {}, "legacy_bytes": 0, "legacy": False, "carried_over": None}
+        rec["jobs"].append(jid)
+        if st:
+            if st.get("carried_over") and not incremental:
+                rec["carried_over"] = st["carried_over"]
+            for k, v in st["categories"].items():
+                c = rec["categories"].setdefault(k, {"items": 0, "bytes": 0})
+                c["items"] += int(v.get("items") or 0)
+                c["bytes"] = None if v.get("bytes") is None or c["bytes"] is None else c["bytes"] + int(v["bytes"])
+        else:
+            rec["legacy"] = True
+        rec["legacy_bytes"] += int(res.get("bytes") or 0)
+    if rec is not None:
+        rec["job_id"] = rec["jobs"][-1]
+    return rec
+
+
+def _jobs_txt(rec: dict) -> str:
+    j = rec["jobs"]
+    return f"ingest job #{j[0]}" if len(j) == 1 else "ingest jobs " + ", ".join(f"#{x}" for x in j)
+
+
+def _image_scan_checks(chk, rec: dict, man: dict) -> None:
+    """Scan totals vs manifest, category by category (comparing like with like)."""
+    def m(k, f):
+        return sum(man.get(c, {}).get(f, 0) for c in (ST.CARVING if k == "carving" else (k,)))
+    jobs = _jobs_txt(rec)
+    ads_n, ads_b = m("ads", "items"), m("ads", "bytes")
+    if rec["legacy"]:
+        excl = m("unallocated", "bytes") + ads_b
+        tot = sum(v.get("bytes", 0) for v in man.values())
+        chk("Bytes recorded at scan = bytes of file-system entries and carved / recovered items in the manifest "
+            "(virtual unallocated-clusters items and alternate data streams excluded)", rec["legacy_bytes"],
+            tot - excl, f"{jobs}; recorded before per-category scan totals: one total only. Excluded from the "
+                        f"manifest side because the scan never counts them: {m('unallocated', 'items'):,} virtual "
+                        f"unallocated-clusters item(s), {m('unallocated', 'bytes'):,} bytes; {ads_n:,} alternate "
+                        f"data stream(s), {ads_b:,} bytes (sized when read)")
+        return
+    sc = rec["categories"]
+    carried = rec.get("carried_over")
+    cnote = (f"; includes {sum(v['items'] for v in carried.values()):,} item(s) already in the case when the scan "
+             "started (resumed / re-walked)") if carried else ""
+    fs = sc.get("file_system", {"items": 0, "bytes": 0})
+    ad = sc.get("ads", {"items": 0, "bytes": None})
+    chk("File-system entries recorded at scan = source files in the manifest (count)",
+        fs["items"] + ad["items"], m("file_system", "items") + ads_n, f"{jobs}{cnote}")
+    chk("File-system bytes recorded at scan = bytes of source files in the manifest, excluding alternate data "
+        "streams", fs["bytes"], m("file_system", "bytes"),
+        f"{jobs}; {ads_n:,} alternate data stream(s) ({ads_b:,} bytes) are sized when the stream is read, not at "
+        f"scan, so they are counted but not in this byte check" if ads_n else jobs)
+    for k in ("vss", "recovered_object", "unallocated", "carving"):
+        s_ = sc.get(k)
+        if not s_ and not m(k, "items"):
+            continue
+        s_ = s_ or {"items": 0, "bytes": 0}
+        lab = ST.LABELS[k]
+        note = jobs + (f"; manifest: {m('carved', 'items'):,} carved, {m('slack', 'items'):,} file slack, "
+                       f"{m('metacarved', 'items'):,} metadata-carved" if k == "carving" else "")
+        chk(f"{lab} recorded at scan = in the manifest (count)", s_["items"], m(k, "items"), note)
+        chk(f"{lab} recorded at scan = in the manifest (bytes)", s_["bytes"], m(k, "bytes"), note)
+
+
 def _already_present(con, ev_id: int) -> dict:
     """Files skipped by a 'new items only' ingest (analyser/ingest/reprocess.py): not items, but accounted for."""
     try:
@@ -333,7 +425,7 @@ def compute(case) -> dict:
     per: dict[int, dict] = {}
     for e in evs:
         per[e["id"]] = {"top": _empty_classes(), "nested": _empty_classes(), "folders": {"total": 0, "problem": 0},
-                        "non_regular": 0, "children": {}, "containers": [], "all": 0}
+                        "non_regular": 0, "children": {}, "containers": [], "all": 0, "derived": {}}
     rows_out: list[dict] = []
     by_reason: dict[str, dict] = {}
     by_cust: dict[str, dict] = {}
@@ -348,7 +440,7 @@ def compute(case) -> dict:
         if p is None:   # item of an evidence row that no longer exists: still accounted for
             p = per[ev] = {"top": _empty_classes(), "nested": _empty_classes(),
                            "folders": {"total": 0, "problem": 0}, "non_regular": 0, "children": {},
-                           "containers": [], "all": 0}
+                           "containers": [], "all": 0, "derived": {}}
         p["all"] += 1
         flags = item_flags(r)
         if r["is_dir"]:
@@ -357,10 +449,16 @@ def compute(case) -> dict:
                 p["folders"]["problem"] += 1
         else:
             cls = outcome_class(r, flags)
-            bucket = p["top"] if r["depth"] == 0 else p["nested"]
+            dcat = ST.row_category(r) if r["depth"] == 0 else None
+            if dcat in ST.DERIVED:   # not a file of the live file system: reconciled on its own line
+                bucket = p["derived"].setdefault(dcat, _empty_classes())
+            else:
+                bucket = p["top"] if r["depth"] == 0 else p["nested"]
             bucket[cls]["count"] += 1
             bucket[cls]["bytes"] += r["size"] or 0
-            if r["depth"] == 0 and (flags and flags[0] in ("unsupported:link", "unsupported:special")
+            if dcat == "unallocated":   # virtual view, never processed by design: not a processing exception
+                continue
+            if r["depth"] == 0 and dcat not in ST.DERIVED and (flags and flags[0] in ("unsupported:link", "unsupported:special")
                                     or (r["status"] == "error" and r["size"] is None)):
                 p["non_regular"] += 1
             if r["depth"] > 0 and "!/" in r["vpath"]:
@@ -456,12 +554,17 @@ def compute(case) -> dict:
     # ---- per-evidence reconciliation with independent checks
     ev_out = []
     case_top, case_nested = _empty_classes(), _empty_classes()
+    case_derived: dict[str, dict] = {}
     all_balanced = True
     for ev_id in sorted(per):
         p = per[ev_id]
         e = evmap.get(ev_id) or {"id": ev_id, "label": f"(evidence #{ev_id} record missing)"}
-        n0, b0 = con.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE evidence_id=? AND is_dir=0 "
-                             "AND archive_depth=0", (ev_id,)).fetchone()
+        n0all, b0all = con.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE evidence_id=? "
+                                   "AND is_dir=0 AND archive_depth=0", (ev_id,)).fetchone()
+        man = ST.manifest_by_category(con, ev_id)          # SQL classification of the same items
+        dn = sum(man.get(k, {}).get("items", 0) for k in ST.DERIVED)
+        db_ = sum(man.get(k, {}).get("bytes", 0) for k in ST.DERIVED)
+        n0, b0 = n0all - dn, b0all - db_
         n1, b1 = con.execute("SELECT COUNT(*), COALESCE(SUM(size),0) FROM items WHERE evidence_id=? AND is_dir=0 "
                              "AND archive_depth>0", (ev_id,)).fetchone()
         nf, = con.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND is_dir=1", (ev_id,)).fetchone()
@@ -480,13 +583,31 @@ def compute(case) -> dict:
         chk("Source files found = sum of outcome classes (bytes)", b0, top_b)
         chk("Extracted items = sum of outcome classes (count)", n1, nest_sum)
         chk("Extracted items = sum of outcome classes (bytes)", b1, nest_b)
-        chk("Items in case = source files + extracted items + folders", nall, n0 + n1 + nf)
-        scan = _scan_record(case, ev_id) if ev_id in evmap else None
+        der = p["derived"]
+        for k in ST.DERIVED:   # derived items (disk images): each category on its own line
+            if k not in der and not man.get(k):
+                continue
+            cl = der.get(k) or _empty_classes()
+            lab = ST.LABELS[k]
+            chk(f"{lab} found = sum of outcome classes (count)", man.get(k, {}).get("items", 0),
+                sum(v["count"] for v in cl.values()), "derived items")
+            chk(f"{lab} found = sum of outcome classes (bytes)", man.get(k, {}).get("bytes", 0),
+                sum(v["bytes"] for v in cl.values()), "derived items")
+        if dn or der:
+            chk("Items in case = source files + derived items + extracted items + folders", nall,
+                n0 + dn + n1 + nf)
+        else:
+            chk("Items in case = source files + extracted items + folders", nall, n0 + n1 + nf)
+        is_img = ev_id in evmap and _is_image(con, ev_id)
+        scan = (_image_scan_record(case, ev_id) if is_img else _scan_record(case, ev_id)) if ev_id in evmap \
+            else None
         # "new items only" ingests: files whose content was already in the case are recorded, not added as items
         ap = _already_present(con, ev_id)
         ap_note = (f"; {ap['top']:,} file(s) already present in the case were not added (new items only)"
                    if ap["top"] else "")
-        if scan:
+        if scan and is_img:
+            _image_scan_checks(chk, scan, man)
+        elif scan:
             if scan.get("files") is not None:
                 chk("Regular files recorded at scan = regular source files in the manifest"
                     + (" + already present" if ap["top"] else ""), scan["files"],
@@ -498,8 +619,12 @@ def compute(case) -> dict:
                     + (" + already present" if ap["top"] else ""), scan["bytes"], b0 + ap["top_bytes"],
                     f"ingest job #{scan['job_id']}{ap_note}")
         if ev_id in evmap:
-            chk("Recorded evidence size = bytes of source files", e.get("total_bytes"), b0,
-                "evidence record")
+            if dn:
+                chk("Recorded evidence size = bytes of source files + derived items", e.get("total_bytes"),
+                    b0 + db_, f"evidence record; derived items: {dn:,} item(s), {db_:,} bytes")
+            else:
+                chk("Recorded evidence size = bytes of source files", e.get("total_bytes"), b0,
+                    "evidence record")
             chk("Recorded evidence item count = items in case", e.get("item_count"), nall,
                 "evidence record")
             h = hashlib.sha256()
@@ -518,6 +643,18 @@ def compute(case) -> dict:
             for src, dst in ((p["top"], case_top), (p["nested"], case_nested)):
                 dst[k]["count"] += src[k]["count"]
                 dst[k]["bytes"] += src[k]["bytes"]
+        derived_out = []
+        for k in ST.DERIVED:
+            if k in der or man.get(k):
+                cl = der.get(k) or _empty_classes()
+                derived_out.append({"key": k, "label": ST.LABELS[k], "explain": ST.EXPLAIN[k],
+                                    "count": man.get(k, {}).get("items", 0), "bytes": man.get(k, {}).get("bytes", 0),
+                                    "classes": cl})
+                cd = case_derived.setdefault(k, _empty_classes())
+                for c in CLASSES:
+                    cd[c]["count"] += cl[c]["count"]
+                    cd[c]["bytes"] += cl[c]["bytes"]
+        ads = man.get("ads") or {"items": 0, "bytes": 0}
         exc_n = sum(1 for r in rows_out if r["evidence_id"] == ev_id)
         ev_out.append({
             "evidence_id": ev_id, "label": e.get("label"), "custodian": cust.get(e.get("custodian_id")) or "",
@@ -525,6 +662,7 @@ def compute(case) -> dict:
             "source_files": n0, "source_bytes": b0, "extracted_items": n1, "extracted_bytes": b1, "folders": nf,
             "folders_with_problems": p["folders"]["problem"], "non_regular": p["non_regular"], "items": nall,
             "top": p["top"], "nested": p["nested"], "scan": scan, "checks": checks, "balanced": balanced,
+            "derived": derived_out, "derived_items": dn, "derived_bytes": db_, "ads": ads,
             "containers": {"checked": sum(1 for c in p["containers"] if c["declared"] is not None),
                            "matched": sum(1 for c in p["containers"] if c["result"] == "matched"),
                            "no_count": sum(1 for c in p["containers"] if c["declared"] is None),
@@ -533,6 +671,8 @@ def compute(case) -> dict:
     totals = {"items": sum(e["items"] for e in ev_out), "source_files": sum(e["source_files"] for e in ev_out),
               "source_bytes": sum(e["source_bytes"] for e in ev_out),
               "extracted_items": sum(e["extracted_items"] for e in ev_out),
+              "derived_items": sum(e["derived_items"] for e in ev_out),
+              "derived_bytes": sum(e["derived_bytes"] for e in ev_out),
               "folders": sum(e["folders"] for e in ev_out), "exceptions": len(rows_out),
               "exception_bytes": sum(r["size"] or 0 for r in rows_out),
               "container_discrepancies": sum(len(e["containers"]["discrepancies"]) for e in ev_out),
@@ -544,6 +684,8 @@ def compute(case) -> dict:
         "reconciliation_balanced": all_balanced,
         "classes": [{"key": k, "label": CLASS_LABELS[k]} for k in CLASSES],
         "case_top": case_top, "case_nested": case_nested, "evidence": ev_out,
+        "case_derived": [{"key": k, "label": ST.LABELS[k], "explain": ST.EXPLAIN[k], "classes": case_derived[k]}
+                         for k in ST.DERIVED if k in case_derived],
         "by_reason": sorted(by_reason.values(), key=lambda g: (-g["count"], g["key"])),
         "by_status": by_status,
         "by_custodian": sorted(by_cust.values(), key=lambda g: (-g["count"], g["custodian"])),
@@ -708,6 +850,20 @@ def export_xlsx(data: dict, meta: dict) -> bytes:
                 ws2.append([f"#{e['evidence_id']} {e['label']}", level, CLASS_LABELS[k], v["count"], v["bytes"]])
             ws2.append([f"#{e['evidence_id']} {e['label']}", level, "Total",
                         sum(v["count"] for v in e[key].values()), sum(v["bytes"] for v in e[key].values())])
+        for d in e.get("derived") or []:   # derived items (disk images), each category on its own lines
+            level = f"Derived: {d['label']}"
+            for k in CLASSES:
+                v = d["classes"][k]
+                if v["count"]:
+                    ws2.append([f"#{e['evidence_id']} {e['label']}", level, CLASS_LABELS[k], v["count"], v["bytes"]])
+            ws2.append([f"#{e['evidence_id']} {e['label']}", level, "Total", d["count"], d["bytes"]])
+    if s.get("case_derived"):
+        ws2.append([])
+        ws2.append(["Derived item category", "What it is"])
+        for c in ws2[ws2.max_row]:
+            c.font = bold
+        for d in s["case_derived"]:
+            ws2.append([d["label"], d["explain"]])
     ws2.append([])
     ws2.append(["Evidence", "Check", "Expected", "Actual", "Result", "Note"])
     for c in ws2[ws2.max_row]:
@@ -797,6 +953,26 @@ def recon_table(e: dict) -> dict:
         {"label": "Bytes", "w": 17, "align": "right"}], "rows": rows, "empty": ""}
 
 
+DERIVED_INTRO = (
+    "Derived items are items of a disk image that are not files of its live file systems: virtual items, files "
+    "recovered by carving or from file slack, files recovered from orphaned file-system records, files of volume "
+    "shadow copies and recovered APFS objects. They are reconciled on their own lines, are not counted as source "
+    "files, and the totals recorded for them at scan are compared with the manifest category by category.")
+
+
+def derived_table(e: dict) -> dict:
+    """Derived items of one evidence (disk images): one line per category with its outcome and an explanation."""
+    rows = []
+    for d in e.get("derived") or []:
+        outc = "; ".join(f"{CLASS_LABELS[k]}: {_n(d['classes'][k]['count'])}" for k in CLASSES
+                         if d["classes"][k]["count"])
+        rows.append([d["label"], _n(d["count"]), _n(d["bytes"]), outc or "\u2014", d["explain"]])
+    return {"t": "table", "columns": [
+        {"label": "Derived items", "w": 20}, {"label": "Items", "w": 9, "align": "right"},
+        {"label": "Bytes", "w": 14, "align": "right"}, {"label": "Outcome", "w": 22},
+        {"label": "What it is", "w": 35}], "rows": rows, "empty": "No derived items."}
+
+
 def checks_table(e: dict) -> dict:
     return {"t": "table", "columns": [
         {"label": "Check", "w": 44}, {"label": "Expected", "w": 22, "mono": True},
@@ -823,6 +999,10 @@ def summary_blocks(data: dict, *, full_list: bool, list_cap: int, ref_note: str 
         "scanned is assigned to exactly one processing outcome, and the outcome totals are compared with the "
         "totals recorded independently by the scan, the evidence record and the source manifest. Items that were "
         "not processed completely (exceptions) are listed with the recorded reason.")}]
+    if tot.get("derived_items"):
+        blocks.append({"t": "p", "text": DERIVED_INTRO + (
+            f" This case holds {_n(tot['derived_items'])} derived item(s), {_n(tot['derived_bytes'])} bytes."),
+            "style": "muted"})
     blocks.append({"t": "stats", "items": [
         ["Source files", _n(tot["source_files"])], ["Extracted items", _n(tot["extracted_items"])],
         ["Exceptions", _n(tot["exceptions"])], ["Checks that differ", _n(tot["failed_checks"])]]})
@@ -888,6 +1068,11 @@ def summary_blocks(data: dict, *, full_list: bool, list_cap: int, ref_note: str 
             {"label": "With exceptions", "w": 12, "align": "right"}, {"label": "Not processed", "w": 12,
                                                                       "align": "right"},
             {"label": "Result", "w": 15}], "rows": rows, "empty": "No evidence sources have been added."})
+        for e in s["evidence"]:
+            if e.get("derived"):
+                blocks.append({"t": "p", "text": f"Derived items of evidence #{e['evidence_id']} ({e['label']})",
+                               "style": "strong"})
+                blocks.append(derived_table(e))
         disc = [(e, c) for e in s["evidence"] for c in e["containers"]["discrepancies"]]
         failed = [(e, c) for e in s["evidence"] for c in e["checks"] if not c["ok"]]
         if failed:
@@ -911,12 +1096,18 @@ def summary_blocks(data: dict, *, full_list: bool, list_cap: int, ref_note: str 
             {"k": "Source path", "v": e["source_root"] or "\u2014", "mono": True},
             {"k": "Manifest SHA-256", "v": e["manifest_sha256"] or "\u2014", "mono": True},
             {"k": "Source files / bytes", "v": f"{_n(e['source_files'])} / {_n(e['source_bytes'])}"},
+            *([{"k": "Derived items / bytes", "v": f"{_n(e['derived_items'])} / {_n(e['derived_bytes'])}"}]
+              if e.get("derived_items") else []),
             {"k": "Extracted items / folders", "v": f"{_n(e['extracted_items'])} / {_n(e['folders'])}"},
             {"k": "Exceptions", "v": _n(e["exceptions"])},
             {"k": "Reconciliation", "v": "balanced" if e["balanced"] else "differences found (see checks)"}]})
         blocks.append({"t": "p", "text": "Outcome of every source file (as found at scan) and every item extracted "
                                          "from a container", "style": "strong"})
         blocks.append(recon_table(e))
+        if e.get("derived"):
+            blocks.append({"t": "p", "text": "Derived items (not files of the live file systems; reconciled "
+                                             "separately)", "style": "strong"})
+            blocks.append(derived_table(e))
         blocks.append({"t": "p", "text": "Independent checks", "style": "strong"})
         blocks.append(checks_table(e))
         cs = e["containers"]

@@ -351,7 +351,14 @@ by status + not processed + excluded + other, computed independently by count an
 generated file is audited (`report.exceptions`) with its SHA-256; the same case state and generation time give
 byte-identical files.
 
-![Processing exception report: totals, reconciliation by evidence source (source files, extracted items, complete, with exceptions, not processed, result) and exceptions by reason with the suggested action; CSV, Excel and PDF exports.](img/p-exceptions.jpg)
+For disk images, items that are not files of the live file system - the virtual *[Unallocated clusters]* item of
+each volume, carved files, file slack, metadata-carved entries, volume shadow copy and recovered APFS objects - are
+**derived items**: they are not counted as source files but reconciled on their own lines, category by category,
+against the totals recorded at scan time. Alternate data streams are counted but left out of the byte check (their
+size is only known once the stream is read); the note states how many and how many bytes. Cases processed before
+this method get one legacy byte check that excludes only the unallocated-clusters items and the streams, and says so.
+
+![Processing exception report: totals, reconciliation by evidence source (source files, extracted items, complete, with exceptions, not processed, result) - here including a synthetic disk image whose derived items (unallocated clusters, carved files) are reconciled on their own line - and exceptions by reason with the suggested action; CSV, Excel and PDF exports.](img/p-exceptions.jpg)
 
 ### Re-processing, retry and resume
 

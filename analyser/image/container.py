@@ -412,11 +412,20 @@ class Image:
         self.segments: list[str] = [os.path.abspath(s) for s in self._b.segments]
         self.sector_size = 512
         self._volumes = {}
+        chunk = None
         if fmt == "ewf":
             try:
                 self.sector_size = self._b.handle.get_bytes_per_sector() or 512
+                chunk = self._b.handle.get_chunk_size()
             except Exception:  # noqa: BLE001
                 pass
+        # compressed / block-mapped formats: decoded-block LRU cache + read-ahead (image/blockcache.py);
+        # raw images rely on the OS page cache
+        self._cache = None
+        if fmt in ("ewf", "vmdk", "vhdi", "qcow"):
+            from .blockcache import BlockCache, block_size_for
+            c = BlockCache(lambda o, n: self._b.read(o, n), self.size, block=block_size_for(chunk))
+            self._cache = c if c.enabled else None
 
     # Source protocol
     def read_at(self, offset: int, size: int) -> bytes:
@@ -429,7 +438,17 @@ class Image:
         if offset >= self.size or size == 0:
             return b""
         size = min(size, self.size - offset)
+        if self._cache is not None:
+            return self._cache.read(offset, size)
         return self._b.read(offset, size)
+
+    def read_uncached(self, offset: int, size: int) -> bytes:
+        """Like :meth:`read` but straight from the format library (error isolation, verification)."""
+        if offset < 0 or size < 0:
+            raise ValueError("offset and size must be >= 0")
+        if offset >= self.size or size == 0:
+            return b""
+        return self._b.read(offset, min(size, self.size - offset))
 
     def acquisition(self) -> dict:
         """Normalised acquisition metadata recorded in the image ({} for raw)."""
@@ -500,7 +519,7 @@ class Image:
         while pos < off + n:
             k = min(ss, off + n - pos)
             try:
-                out += self.read(pos, k)
+                out += self.read_uncached(pos, k)
                 if run_start is not None:
                     errors.append({"offset": run_start, "length": pos - run_start, "error": str(first_err)})
                     run_start = None
@@ -534,6 +553,8 @@ class Image:
             for v in vols:
                 v.close()
         self._volumes.clear()
+        if self._cache is not None:
+            self._cache.clear()
         self._b.close()
 
     def __enter__(self):

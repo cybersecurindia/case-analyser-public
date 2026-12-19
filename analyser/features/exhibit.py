@@ -891,7 +891,9 @@ def _scope(ev: dict) -> str:
         if txt:
             mods = T.module_info(T.requested(o) or [])
             vers = ", ".join(f"{m['label']} v{m['version']}" for m in mods)
-            return f"{txt} ({vers}); other files listed with metadata only" if vers else txt
+            lt = T.listing_text(o) if (o.get("targeted_result") or {}).get("listing") else None
+            out = f"{txt} ({vers}); other files listed with metadata only" if vers else txt
+            return out + (f"; listing: {lt}" if lt else "")
         return T.history_text(o) or "Full processing"
     except Exception:  # noqa: BLE001
         return "Full processing"

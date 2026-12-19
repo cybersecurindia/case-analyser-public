@@ -734,7 +734,27 @@ def _items_by_name(con, names: set[str]) -> dict[str, list[dict]]:
             it["deleted"] = bool(it["deleted"]) or "[recovered by metadata carving]" in (it["vpath"] or "").lower()
             it["path"] = it["fs_path"] or it["vpath"]
             out.setdefault((it["name"] or "").lower(), []).append(it)
+        _listing_by_name(con, part, out)
     return out
+
+
+# quick-triage listing (analyser/ingest/targeted.py, table fs_index): entries that are not case items
+LISTING_ONLY = "file-system listing only (content not examined)"
+
+
+def _listing_by_name(con, part: list[str], out: dict) -> None:
+    """Add fs_index entries (no case item) of these names as metadata-only candidates (id None, 'listing' set)."""
+    try:
+        rows = con.execute(
+            f"SELECT id, path, name_lower, size, evidence_id, btime, fn_btime, deleted, mft_ref, mft_seq FROM fs_index "
+            f"WHERE name_lower IN ({qmarks(len(part))}) AND is_dir = 0 AND item_id IS NULL", part).fetchall()
+    except sqlite3.Error:
+        return
+    for fid, path, nm, size, ev, bt, fbt, dl, ref, seq in rows:
+        out.setdefault(nm, []).append({
+            "id": None, "listing": fid, "name": path.rsplit("/", 1)[-1], "size": size, "sha256": None, "ev": ev,
+            "vpath": None, "ctime": bt, "fs_path": path, "deleted": bool(dl), "fn_created": fbt, "mft_entry": ref,
+            "mft_sequence": seq, "overwrite": None, "path": path})
 
 
 _TRACE_FIELDS = ("local_path", "target_path", "path", "executable", "executable_path", "file", "file_name", "name",
@@ -814,13 +834,17 @@ def _correlate(con, transfers, P) -> list[dict]:
         own_loc = {x.get("evidence_locator") for x in t["sources"]} - {None}
 
         def add(rule, conf=None, item=None, art=None, detail=None, ts=None):
-            key = (rule, item["id"] if item else None, art["id"] if art else None)
+            lst = item.get("listing") if item else None
+            key = (rule, item["id"] if item else None, art["id"] if art else None, lst)
             if key in seen or (art and (art["id"] in own or art.get("locator") in own_loc)):
                 return
             seen.add(key)
+            if lst is not None:   # quick-triage listing entry: metadata only, no case item
+                detail = f"{detail} \u2014 {LISTING_ONLY}" if detail else LISTING_ONLY
             m = {"transfer_id": t["id"], "item_id": item["id"] if item else None, "artifact_id": art["id"] if art else None,
                  "rule": rule, "confidence": conf or RULES[rule][1], "detail": detail, "ts": ts,
-                 "deleted": bool(item and item.get("deleted")), "overwrite": item.get("overwrite") if item else None}
+                 "deleted": bool(item and item.get("deleted")), "overwrite": item.get("overwrite") if item else None,
+                 "listing": lst is not None}
             mine.append(m)
 
         if not nm:
@@ -906,19 +930,24 @@ def _correlate(con, transfers, P) -> list[dict]:
                     continue
                 add("same_sha256", item={"id": cid_, "deleted": bool(cdel)},
                     detail=f"{cfs or cvp}" + ("" if cev == ev else " (on another evidence source)"))
-        # verdict
-        live = [m for m in mine if m["item_id"] and not m["deleted"] and CONF_ORDER[m["confidence"]] >= 2]
-        dead = [m for m in mine if m["item_id"] and m["deleted"] and CONF_ORDER[m["confidence"]] >= 2]
+        # verdict (a quick-triage listing entry counts as a file of the case, marked as listing-only)
+        live = [m for m in mine if (m["item_id"] or m.get("listing")) and not m["deleted"]
+                and CONF_ORDER[m["confidence"]] >= 2]
+        dead = [m for m in mine if (m["item_id"] or m.get("listing")) and m["deleted"]
+                and CONF_ORDER[m["confidence"]] >= 2]
         traces = [m for m in mine if m["artifact_id"] and CONF_ORDER[m["confidence"]] >= 2]
         if not nm:
             t["found"], t["found_note"] = "unknown", ("the log names the folder, not the files" if t.get("folder")
                                                       else "no file name recorded")
         elif live:
-            t["found"], t["found_note"] = "found", "matched to a file in the case"
+            t["found"], t["found_note"] = "found", ("matched to a file in the case" if any(m["item_id"] for m in live)
+                                                    else f"matched to a file-system entry ({LISTING_ONLY}; run "
+                                                         "Process fully to examine it)")
         elif dead:
             ow = sorted({m["overwrite"] for m in dead if m["overwrite"]})
             t["found"] = "found_deleted"
             t["found_note"] = ("only a deleted / recovered entry matches" +
+                               ("" if any(m["item_id"] for m in dead) else f" ({LISTING_ONLY})") +
                                (f" \u2014 overwrite status: {', '.join(ow)}" if ow else " \u2014 overwrite status not "
                                 "checked (run Deleted-file status)"))
         elif traces:
@@ -1449,10 +1478,14 @@ def _transfer_out(t, evl, matches_by_t, items: dict | None = None):
     ms = matches_by_t.get(t["id"], [])
     best = None
     for m in ms:
-        if m["item_id"] and (best is None or CONF_ORDER[m["confidence"]] > CONF_ORDER[best["confidence"]]):
+        lst = m.get("listing") or (not m["item_id"] and not m.get("artifact_id") and LISTING_ONLY in (m["detail"] or ""))
+        if (m["item_id"] or lst) and (best is None or CONF_ORDER[m["confidence"]] > CONF_ORDER[best["confidence"]]
+                                      or (best["item_id"] is None and m["item_id"] and CONF_ORDER[m["confidence"]]
+                                          == CONF_ORDER[best["confidence"]])):
             best = m
     o["matched"] = ({"item_id": best["item_id"], "rule": best["rule"], "confidence": best["confidence"],
-                     "detail": best["detail"], "deleted": best["deleted"], "overwrite": best["overwrite"]}
+                     "detail": best["detail"], "deleted": best["deleted"], "overwrite": best["overwrite"],
+                     "listing_only": not best["item_id"]}
                     if best else None)
     o["match_count"] = len(ms)
     return o

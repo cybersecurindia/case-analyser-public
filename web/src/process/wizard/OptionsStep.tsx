@@ -156,7 +156,7 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
           <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />
         </div>
       )}
-      <ScopeCard value={o.targeted_modules ?? null} onChange={(v) => set('targeted_modules', v)} perSource={st.sources.filter((x) => x.targeted?.length).length} />
+      <ScopeCard value={o.targeted_modules ?? null} onChange={(v) => set('targeted_modules', v)} perSource={st.sources.filter((x) => x.targeted?.length).length} listing={o.targeted_listing} onListing={(v) => set('targeted_listing', v)} />
       <Card padding="md" className="pp-profiles">
         <div className="pp-profiles__row">
           <span className="ui-micro ui-muted">Profile</span>

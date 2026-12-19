@@ -451,6 +451,8 @@ class Ingestor:
                           "warnings": self.n_warn, "phases": dict(self.phase_seconds),
                           "items_per_sec": round(self.n_items / proc_s, 2) if proc_s > 0 else None,
                           "live": False, "log": list(self.log_tail)}
+            if getattr(self, "scan_totals", None):   # per-category scan totals (image ingest, scan_totals.py)
+                job_result["scan_totals"] = self.scan_totals
             _speed_call("before_done", self, job_result)   # per-stage profile, estimate vs actual (speed.py)
             cur = db.execute(
                 "UPDATE jobs SET status='done', phase='done', finished_at=?, done=?, message=?, result=? "

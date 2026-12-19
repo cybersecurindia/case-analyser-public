@@ -90,11 +90,13 @@ def _meta(r):
     return json.loads(r["meta"]) if r["meta"] else {}
 
 
-def _targeted_image(tmp_path, engine):
+def _targeted_image(tmp_path, engine, listing="full"):
+    """Targeted image ingest; listing 'full' = every entry a case item (tests/test_quick_triage.py covers 'quick')."""
     case = _case(tmp_path)
     cp = case.path
     ev, job = add_evidence(case, _img(tmp_path), "Laptop", "Ravi",
-                           {"workers": 0, "targeted_modules": ["remote_access"]}, "tester", kind="image")
+                           {"workers": 0, "targeted_modules": ["remote_access"], "targeted_listing": listing},
+                           "tester", kind="image")
     case.close()
     run_job(cp, job)
     return cp, ev, job

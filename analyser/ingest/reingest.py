@@ -101,6 +101,8 @@ DERIVED_REFS: tuple[tuple[str, str, str], ...] = (
     ("media_thumb_status", "best_item_id", "item"), ("media_live_pair", "still_item_id", "item"),
     ("media_live_pair", "movie_item_id", "item"), ("media_live_pair", "artifact_id", "artifact"),
     ("media_video_group", "artifact_id", "artifact"),
+    # quick-triage file-system listing (analyser/ingest/targeted.py; schema_fs_index.sql): rebuilt by the ingest
+    ("fs_index", "item_id", "item"),
 )
 # history / snapshots: never deleted here, never hold an item back
 RECORD_TABLES = frozenset({

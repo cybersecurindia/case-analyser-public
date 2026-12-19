@@ -53,6 +53,16 @@ CONTAINER_NAMES = {"manifest.plist", "manifest.db", "manifest.mbdb", "info.plist
 FS_PLATFORMS = {"ntfs": ("windows",), "apfs": ("macos", "ios"), "hfs": ("macos", "ios"),
                 "ext": ("linux", "android"), "f2fs": ("android",)}
 _SPECIAL = {"retry", "reprocess", "reparse", "deep", "refine", "carve", PARAM_UPGRADE}
+# listing of disk images (option ``targeted_listing``): 'quick' = quick triage - every file-system entry goes into the
+# compact fs_index table (schema_fs_index.sql) and only pattern matches become case items; 'full' = every entry is a
+# case item (listed_only). Modules in QUICK_DEFAULT use 'quick' unless the examiner asks for the full file listing.
+LISTING_OPTION = "targeted_listing"
+LISTINGS = ("quick", "full")
+QUICK_DEFAULT = frozenset({"remote_access"})
+QUICK_FS = frozenset({"ntfs"})          # file systems listed in quick mode; others use the full listing (walk)
+INDEX_NOTE = "file-system listing only (content not examined)"
+LISTING_LABEL = {"quick": "quick triage (file-table listing; only matching files became case items)",
+                 "full": "full file listing (every file is a case item)"}
 
 
 # ============================================================================== modules / options
@@ -77,7 +87,31 @@ def requested(opts: dict | None) -> list[str] | None:
     return ids or None
 
 
+def listing_mode(opts: dict | None) -> str | None:
+    """'quick' | 'full' for a targeted ingest (None = full processing). Explicit option first, else the modules'
+    default ('quick' for remote_access)."""
+    ids = requested(opts)
+    if not ids:
+        return None
+    v = str((opts or {}).get(LISTING_OPTION) or "").strip().lower()
+    if v in LISTINGS:
+        return v
+    return "quick" if any(i in QUICK_DEFAULT for i in ids) else "full"
+
+
+def listing_text(opts: dict | None) -> str | None:
+    """Listing mode in words for reports (None when not targeted)."""
+    o = opts or {}
+    if not requested(o):
+        return None
+    used = (o.get("targeted_result") or {}).get("listing") if isinstance(o.get("targeted_result"), dict) else None
+    return LISTING_LABEL.get(used or listing_mode(o))
+
+
 def validate(opts: dict | None) -> None:
+    lv = (opts or {}).get(LISTING_OPTION)
+    if lv not in (None, "") and str(lv).strip().lower() not in LISTINGS:
+        raise ValueError(f"targeted_listing must be one of {', '.join(LISTINGS)}")
     v = (opts or {}).get(OPTION)
     if v in (None, "", False):
         return
@@ -101,7 +135,9 @@ def scope_text(opts: dict | None) -> str | None:
     """'Targeted: Remote access' for reports / evidence rows; None for full processing."""
     ids = requested(opts)
     if ids:
-        return "Targeted: " + ", ".join(m["short"] for m in module_info(ids))
+        txt = "Targeted: " + ", ".join(m["short"] for m in module_info(ids))
+        tr = (opts or {}).get("targeted_result")
+        return txt + (" (quick triage)" if isinstance(tr, dict) and tr.get("listing") == "quick" else "")
     up = (opts or {}).get("targeted_upgrade")
     if isinstance(up, dict) and up.get("status") not in (None, "done"):
         return "Targeted, upgrade to full processing " + str(up.get("status"))
@@ -184,7 +220,8 @@ _COMMON_SEGS = {"users", "appdata", "roaming", "local", "windows", "system32", "
                 "library", "home", "var", "private", "mobile", "media", "0", "logs", "log", "config", "sdcard",
                 "android", "apps", "user", "user_de", "databases", "files", "application support", "preferences",
                 "microsoft", "winevt", "etc", "opt", "root", "containers", "system", "system_ce", "share", ".local",
-                ".config", "packages", "recent"}
+                ".config", "packages", "recent", "documents", "downloads", "desktop", "pictures", "videos", "music",
+                "program files", "program files (x86)", "temp", "tmp", "public", "default", "common files"}
 
 
 class Selector:
@@ -198,9 +235,11 @@ class Selector:
         self.features = set().union(*[set(m.features) for m in self.mods]) if self.mods else set()
         self.patterns = [p for m in self.mods for p in m.path_patterns]
         self._rx: dict[tuple, object] = {}
+        self._dcache: dict = {}
         self.inherit: set[int] = set()       # items whose descendants are analysed (the item itself matched)
+        self.listing = "full"                 # 'quick' | 'full' (attach(); LISTING_OPTION)
         self.counts = {"selected": 0, "listed": 0, "members_selected": 0, "members_listed": 0,
-                       "containers_expanded": 0}
+                       "containers_expanded": 0, "index_only": 0, "indexed": 0}
 
     def _compiled(self, plats: tuple | None):
         """Index for a platform set: patterns keyed by their most distinctive literal path segment, by the
@@ -219,17 +258,22 @@ class Selector:
                 rx = re.compile(_glob_rx(p.glob))
                 segs = [x for x in p.glob.replace("\\", "/").strip("/").lower().split("/") if x and x != "**"]
                 lits = [x for x in segs if not any(c in x for c in "*?")]
+                prefs = [x.split("*")[0].split("?")[0] for x in segs if any(c in x for c in "*?")]
+                prefs = [x for x in prefs if len(x) >= 3]
                 if lits:
                     key = max(lits, key=lambda x: (x not in _COMMON_SEGS, len(x)))
-                    lit.setdefault(key, []).append(rx)
+                    if key not in _COMMON_SEGS or not prefs:
+                        lit.setdefault(key, []).append(rx)
+                        continue
+                    # only common folder names are literal ('users/*/ntuser.dat.log*'): the file-name prefix is
+                    # far more selective (same result, a required part of the path either way)
+                    pre.setdefault(max(prefs, key=len)[:3], []).append(rx)
                     continue
                 last = segs[-1] if segs else ""
                 m = re.fullmatch(r"\*\.([^*?/]+)", last)
                 if m:
                     ext.setdefault(m.group(1), []).append(rx)
                     continue
-                prefs = [x.split("*")[0].split("?")[0] for x in segs]
-                prefs = [x for x in prefs if len(x) >= 3]
                 if prefs:
                     pre.setdefault(max(prefs, key=len)[:3], []).append(rx)
                 else:
@@ -239,25 +283,41 @@ class Selector:
 
     def match(self, path: str, fs_type: str | None = None) -> bool:
         plats = FS_PLATFORMS.get((fs_type or "").lower()) if fs_type else None
-        lit, ext, pre, always = self._compiled(plats)
+        ix = self._compiled(plats)
+        lit, ext, pre, always = ix
         p = norm_path(path)
-        segs = p.split("/")
-        cands = list(always)
-        for sg in segs:
-            if sg:
-                c = lit.get(sg)
-                if c:
-                    cands += c
-                c = pre.get(sg[:3])
-                if c:
-                    cands += c
-        last = segs[-1]
-        if "." in last:
-            for e in (last.rsplit(".", 1)[-1], last.split(".", 1)[-1]):
-                c = ext.get(e)
-                if c:
-                    cands += c
-        return any(rx.search(p) for rx in cands)
+        d, _sl, last = p.rpartition("/")
+        # candidates of the folder part are the same for every file of a folder: cached per folder (quick triage
+        # tests ~1M paths; same candidate set as testing every segment, so the result is identical)
+        dk = (id(ix), d)
+        dc = self._dcache.get(dk)
+        if dc is None:
+            dc = []
+            for sg in d.split("/"):
+                if sg:
+                    c = lit.get(sg)
+                    if c:
+                        dc += c
+                    c = pre.get(sg[:3])
+                    if c:
+                        dc += c
+            if len(self._dcache) > 65_536:
+                self._dcache.clear()
+            self._dcache[dk] = dc
+        cands = always + dc if always else list(dc)
+        if last:
+            c = lit.get(last)
+            if c:
+                cands += c
+            c = pre.get(last[:3])
+            if c:
+                cands += c
+            if "." in last:
+                for e in (last.rsplit(".", 1)[-1], last.split(".", 1)[-1]):
+                    c = ext.get(e)
+                    if c:
+                        cands += c
+        return any(rx.search(p) for rx in cands) if cands else False
 
     def which(self, path: str) -> list[str]:
         """Descriptions of the patterns that match (item detail / tests)."""
@@ -268,7 +328,8 @@ class Selector:
         return {"modules": module_info(self.ids), "patterns": len(self.patterns),
                 "pattern_sources": sorted({s for m in self.mods for s in m.pattern_sources}),
                 "features": sorted(self.features), "mandatory_hooks": sorted(MANDATORY_HOOKS),
-                "needs": sorted(self.needs), "reason": REASON}
+                "needs": sorted(self.needs), "reason": REASON, "listing": self.listing,
+                "listing_text": LISTING_LABEL.get(self.listing)}
 
 
 def attach(ing) -> Selector | None:
@@ -280,6 +341,7 @@ def attach(ing) -> Selector | None:
     if not ids:
         return None
     sel = Selector(ids)
+    sel.listing = listing_mode(ing.opts) or "full"
     o = dict(ing.opts)
     for need, keys in _NEED_OPTS.items():
         if need not in sel.needs:
@@ -304,7 +366,8 @@ def announce(ing) -> None:
     ing.case.audit("ingest.targeted", actor=ing.actor, target=f"ev{ing.ev_id}",
                    detail={"job_id": ing.job_id, **sel.audit_detail()})
     ing.note(f"ev{ing.ev_id}: targeted processing - " + ", ".join(m.label for m in sel.mods)
-             + f" ({len(sel.patterns)} path patterns); other files are listed with metadata only", echo=False)
+             + f" ({len(sel.patterns)} path patterns); other files are listed with metadata only"
+             + (f"; listing: {LISTING_LABEL[sel.listing]}" if getattr(ing, "image_path", None) else ""), echo=False)
 
 
 # ============================================================================== disk images
@@ -326,6 +389,176 @@ def listed_meta(extra: dict | None = None) -> dict:
     if extra:
         m.update(extra)
     return m
+
+
+# ============================================================================== quick triage listing
+_IDX_INS = ("INSERT INTO fs_index(evidence_id, volume, path, name_lower, size, is_dir, deleted, ctime, mtime, atime, "
+            "btime, fn_btime, mft_ref, mft_seq, parent_ref, item_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+_IDX_BATCH = 20_000
+
+
+def quick_volume(ing, ctx) -> bool:
+    """True when this volume of a targeted image ingest is listed in quick mode (fs_index)."""
+    sel = getattr(ing, "targeted", None)
+    return sel is not None and sel.listing == "quick" and str(ctx.get("fs_type") or "").lower() in QUICK_FS
+
+
+def listing_entries(fs):
+    """The listing source of a quick walk: the file system's own walk. For NTFS this is the sequential $MFT reader
+    when the engine provides it (analyser/image/filesystems/ntfs_mft.py, default NTFS walk), else libfsntfs.
+    Returns (iterator, words for the progress line, expected source 'mft' | 'walk')."""
+    mft = getattr(fs, "fs_type", "") == "ntfs"
+    if mft:
+        try:
+            from analyser.image.filesystems.ntfs_mft import walk_mode
+            mft = walk_mode() != "libfsntfs"
+        except Exception:  # noqa: BLE001 - older engine: directory walk
+            mft = False
+    words = "Reading file table (MFT)" if mft else "Listing file system"
+    return fs.walk(include_deleted=True), words, "mft" if mft else "walk"
+
+
+def quick_walk(ing, fs, ctx) -> dict:
+    """Quick triage of one volume: every entry (allocated, deleted, orphaned) is written to fs_index in bulk; only
+    entries matching the module patterns (or having a matching ADS) become case items, created exactly as in the
+    full listing (same vpaths, fs_meta, decisions), with their folder chain. Returns counts for the scan record."""
+    if getattr(fs, "on_walk_progress", None) is None:      # $MFT pass 1 progress + cancel (normally set already by
+        hook = getattr(ing, "walk_progress_hook", None)     # ImageIngestor._scan_volume for both listing modes)
+        if hook is not None:
+            hook(fs)
+    ev, vol = ing.ev_id, ctx["volume_id"]
+    ing.db.execute("DELETE FROM fs_index WHERE evidence_id=? AND volume=?", (ev, vol))     # resume: rebuilt
+    ing.db.execute("DROP INDEX IF EXISTS ix_fs_index_name")   # bulk load without index maintenance; rebuilt below
+    # bulk load: commits are time-based (every 5 s, each followed by the writer gap for API writers) instead of
+    # every 10,000 rows - the gap after each commit would otherwise cost ~20% of the listing time
+    keep_n, keep_s = getattr(ing, "commit_every_n", None), getattr(ing, "commit_every_s", None)
+    ing.commit_every_n, ing.commit_every_s = 1 << 40, 5.0
+    try:
+        return _quick_listing(ing, fs, ctx)
+    finally:
+        for k, v in (("commit_every_n", keep_n), ("commit_every_s", keep_s)):
+            if v is None:
+                ing.__dict__.pop(k, None)     # job.py defaults apply again
+            else:
+                setattr(ing, k, v)
+
+
+def _quick_listing(ing, fs, ctx) -> dict:
+    from .image_ingest import ORPHAN_FOLDER
+    sel = ing.targeted
+    db = ing.db
+    ev, vol, fst = ing.ev_id, ctx["volume_id"], ctx.get("fs_type")
+    match = sel.match
+    dirs = ctx["dirs"]
+    orphan_root = "/" + ORPHAN_FOLDER
+    rows: list[tuple] = []
+    n = n_items = n_del = 0
+    created_dirs: set[str] = set()
+    t0 = time.monotonic()
+    it, words, src = listing_entries(fs)
+
+    def flush():
+        if rows:
+            db.executemany(_IDX_INS, rows)
+            rows.clear()
+            ing.commit()
+
+    for e in it:
+        n += 1
+        path = (e.path or "").replace("\\", "/").rstrip("/")
+        is_dir = bool(e.is_dir)
+        virtual = bool(getattr(e, "virtual", False))
+        if not path or (virtual and is_dir):
+            continue                    # the root itself / the engine's virtual orphan folder
+        name = e.name or path.rsplit("/", 1)[-1]
+        deleted = bool(e.deleted)
+        hit = False
+        if not is_dir:
+            hit = virtual or match(path, fst)
+            if not hit and e.streams:
+                hit = any(s and match(f"{path}:{s}", fst) for s in e.streams)
+        iid = None
+        if hit:
+            parent = path.rsplit("/", 1)[0] or "/"
+            if parent not in dirs:
+                if parent == orphan_root or parent.startswith(orphan_root + "/"):
+                    dirs[orphan_root] = ing._orphan_dir(ctx)     # the same folder the full listing uses
+                if parent not in dirs:                           # live or deleted folder chain of the match
+                    before = len(dirs)
+                    ing._ensure_dir(parent, ctx)
+                    if len(dirs) != before:
+                        created_dirs.update(_chain(parent))
+            iid = ing._scan_entry(e, ctx)
+            if iid is not None:
+                n_items += 1
+        elif not is_dir:
+            sel.counts["index_only"] += 1
+        if deleted:
+            n_del += 1
+        t = e.times or {}
+        ids = e.ids or {}
+        rows.append((ev, vol, path, name.lower(), None if is_dir else e.size, int(is_dir), int(deleted),
+                     t.get("changed"), t.get("modified"), t.get("accessed"), t.get("created"), t.get("fn_created"),
+                     ids.get("mft_entry"), ids.get("mft_sequence"), ids.get("parent_ref"), iid))
+        if len(rows) >= _IDX_BATCH:
+            flush()
+        if not n & 4095:
+            ing.done = ing.total = n
+            rate = n / max(time.monotonic() - t0, 1e-6)
+            ing.progress(message=f"{words}\u2026 {n:,} entries ({rate:,.0f}/s); {n_items:,} matching files")
+    flush()
+    src = (getattr(fs, "info", None) or {}).get("walk") or src     # 'mft' | 'libfsntfs (MFT walk failed: ...)'
+    _backfill_dirs(ing, ctx, created_dirs)
+    db.execute("CREATE INDEX IF NOT EXISTS ix_fs_index_name ON fs_index(name_lower)")
+    dt = time.monotonic() - t0
+    sel.counts["indexed"] += n
+    ing.counts["indexed"] = ing.counts.get("indexed", 0) + n
+    ing.done = ing.total = n
+    msg = (f"{words}: {n:,} entries in {dt:.1f} s ({n / max(dt, 1e-6):,.0f}/s, source {src}); {n_items:,} matching "
+           f"files became case items, the rest are in the quick-triage listing")
+    ing.note(f"ev{ev} {ctx.get('base')}: {msg}", echo=False)
+    ing.progress(force=True, message=msg)
+    ing.commit(force=True)
+    return {"entries": n, "items": n_items, "deleted": n_del, "seconds": round(dt, 2), "source": src}
+
+
+def _chain(path: str) -> list[str]:
+    parts = path.strip("/").split("/")
+    return ["/" + "/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+
+
+def _backfill_dirs(ing, ctx, paths: set[str]) -> None:
+    """Folders created for the chain of a matching file get their own file-system metadata from fs_index (times,
+    MFT ids, deleted flag), so "Process fully" re-uses them (same entry) instead of creating a second folder."""
+    from .image_ingest import ORPHAN_FOLDER
+    paths = {p for p in paths if p not in ("/", "", "/" + ORPHAN_FOLDER)}
+    if not paths:
+        return
+    db = ing.db
+    dirs = ctx["dirs"]
+    for path, deleted, ct, mt, at, bt, fbt, ref, seq, pref in db.execute(
+            "SELECT path, deleted, ctime, mtime, atime, btime, fn_btime, mft_ref, mft_seq, parent_ref FROM fs_index "
+            "WHERE evidence_id=? AND volume=? AND is_dir=1", (ing.ev_id, ctx["volume_id"])).fetchall():
+        iid = dirs.get(path) if path in paths else None
+        if iid is None:
+            continue
+        db.execute("UPDATE items SET ctime=?, mtime=?, atime=? WHERE id=?", (bt, mt, at, iid))
+        db.execute("INSERT OR REPLACE INTO fs_meta(item_id, volume_id, fs_type, allocated, deleted, mft_entry, "
+                   "mft_sequence, inode, parent_ref, fn_created, changed, fs_path, note) VALUES "
+                   "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (iid, ctx["volume_id"], ctx["fs_type"], int(not deleted), int(deleted), ref, seq, None, pref, fbt,
+                    ct, path, "folder metadata from the quick-triage listing"))
+        db.execute("UPDATE fs_index SET item_id=? WHERE evidence_id=? AND volume=? AND path=? AND is_dir=1",
+                   (iid, ing.ev_id, ctx["volume_id"], path))
+
+
+def index_only_count(con, ev_id: int) -> int:
+    """Files of the evidence recorded only in the quick-triage listing (no case item)."""
+    try:
+        return con.execute("SELECT COUNT(*) FROM fs_index WHERE evidence_id=? AND is_dir=0 AND item_id IS NULL",
+                           (ev_id,)).fetchone()[0]
+    except Exception:  # noqa: BLE001 - table absent (older case not yet re-opened)
+        return 0
 
 
 # ============================================================================== folders / extractions
@@ -442,15 +675,17 @@ def after_finalise(ing, stats: dict) -> None:
         n_listed = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND is_dir=0 AND CASE WHEN "
                               "json_valid(meta) THEN json_extract(meta, '$.listed_reason') END=?",
                               (ing.ev_id, REASON)).fetchone()[0]
-        res = {**sel.counts, "listed_total": n_listed, "modules": module_info(sel.ids),
-               "skipped_hooks": stats.get("targeted_skipped_hooks") or []}
+        n_idx = index_only_count(db, ing.ev_id)
+        res = {**sel.counts, "listed_total": n_listed + n_idx, "listed_items": n_listed, "index_only": n_idx,
+               "listing": sel.listing if getattr(ing, "image_path", None) else "full",
+               "modules": module_info(sel.ids), "skipped_hooks": stats.get("targeted_skipped_hooks") or []}
         stats["targeted"] = res
         _set_option(db, ing.ev_id, "targeted_result", {**res, "job_id": ing.job_id, "at": time.time()})
         ing.case.audit("ingest.targeted.done", actor=ing.actor, target=f"ev{ing.ev_id}", detail=res)
     if (getattr(ing, "params", None) or {}).get(PARAM_UPGRADE) is not None:
         left = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND is_dir=0 AND CASE WHEN "
                           "json_valid(meta) THEN json_extract(meta, '$.listed_reason') END=?",
-                          (ing.ev_id, REASON)).fetchone()[0]
+                          (ing.ev_id, REASON)).fetchone()[0] + index_only_count(db, ing.ev_id)
         opts = _options(db, ing.ev_id)
         up = dict(opts.get("targeted_upgrade") or {})
         up.update(status="done" if left == 0 else "incomplete", finished_at=time.time(), remaining=left)
@@ -495,10 +730,13 @@ def evidence_scopes(con) -> list[dict]:
             continue
         n = con.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND is_dir=0 AND CASE WHEN json_valid(meta) "
                         "THEN json_extract(meta, '$.listed_reason') END=?", (ev_id, REASON)).fetchone()[0]
+        n_idx = index_only_count(con, ev_id)
         ids = requested(o) or []
         out.append({"evidence_id": ev_id, "label": label, "text": txt or hist, "targeted": bool(ids),
                     "modules": module_info(ids) or ((o.get("targeted_history") or [{}])[-1].get("modules") or []),
-                    "listed": n, "history": hist})
+                    "listed": n + n_idx, "listed_items": n, "index_only": n_idx,
+                    "listing": listing_mode(o) if ids else None, "listing_text": listing_text(o) if ids else None,
+                    "history": hist})
     return out
 
 
@@ -512,8 +750,14 @@ def annex_header(con, evidence_ids=None) -> str | None:
     parts = []
     for r in rows:
         mods = ", ".join(m["label"] for m in r["modules"])
-        parts.append(f"{r['label']} (#{r['evidence_id']}): only {mods} was analysed; {r['listed']:,} other files "
-                     f"were listed with file-system metadata only (content not read or hashed)")
+        if r.get("index_only"):
+            parts.append(f"{r['label']} (#{r['evidence_id']}): only {mods} was analysed (quick triage); "
+                         f"{r['listed']:,} other files were recorded in the file-system listing only (name, path, "
+                         f"size, times; content not read or hashed, not case items, not searchable). Transferred "
+                         f"files matched against that listing are marked \u201c{INDEX_NOTE}\u201d")
+        else:
+            parts.append(f"{r['label']} (#{r['evidence_id']}): only {mods} was analysed; {r['listed']:,} other files "
+                         f"were listed with file-system metadata only (content not read or hashed)")
     return ("Targeted processing: " + "; ".join(parts) + ". Files absent from these results may exist in the "
             "unprocessed part of the evidence; use \u201cProcess fully\u201d before relying on an absence.")
 
@@ -530,7 +774,8 @@ def create_upgrade_job(case, ev_id: int, actor: str | None, commit: bool = True)
         raise RuntimeError(f"processing of evidence {ev_id} is queued or running (job {r[0]})")
     opts = _options(db, ev_id)
     n = db.execute("SELECT COUNT(*) FROM items WHERE evidence_id=? AND is_dir=0 AND CASE WHEN json_valid(meta) THEN "
-                   "json_extract(meta, '$.listed_reason') END=?", (ev_id, REASON)).fetchone()[0]
+                   "json_extract(meta, '$.listed_reason') END=?", (ev_id, REASON)).fetchone()[0] \
+        + index_only_count(db, ev_id)
     ids = requested(opts)
     if not ids and not n:
         raise ValueError(f"evidence {ev_id} was not processed with targeted processing (nothing to upgrade)")
@@ -571,7 +816,34 @@ def _mark_running(ing):
     ing.db.execute("UPDATE evidence SET options=? WHERE id=?", (json.dumps(opts, default=str), ing.ev_id))
 
 
-def upgrade_image_scan(ing) -> None:
+def quick_upgrade_start(ing) -> bool:
+    """"Process fully" of an image first processed with the quick-triage listing: the entries that are only in
+    fs_index have no case item yet, so the image is walked again (resume semantics: existing items - matches and
+    their folders - are re-used with the same ids; the rest are created with the evidence's image profile).
+    False = full listing was used (no re-walk needed)."""
+    if not index_only_count(ing.db, ing.ev_id):
+        return False
+    _mark_running(ing)
+    ing.resumed = True
+    ing._quick_upgrade = True
+    n = index_only_count(ing.db, ing.ev_id)
+    ing.note(f"ev{ing.ev_id} process fully: the evidence was triaged with the quick listing; {n:,} listed entries "
+             "become case items now (the image is walked again, existing items are re-used)", echo=False)
+    ing.commit(force=True)
+    return True
+
+
+def quick_upgrade_finish(ing) -> None:
+    """After the re-walk: re-decide items that were targeted-listed (e.g. a file with a matching ADS) and drop the
+    quick-triage listing of this evidence (every entry is a case item now)."""
+    upgrade_image_scan(ing, carve=False)
+    n = ing.db.execute("DELETE FROM fs_index WHERE evidence_id=?", (ing.ev_id,)).rowcount
+    ing.note(f"ev{ing.ev_id} process fully: quick-triage listing of {n:,} entries replaced by case items",
+             echo=False)
+    ing.commit(force=True)
+
+
+def upgrade_image_scan(ing, carve: bool = True) -> None:
     """ImageIngestor.scan() of an upgrade job: re-decide the targeted-listed entries with the normal image profile
     (no re-walk). process() then picks up every item without a hash that is not listed."""
     from .system_paths import classify, reason as path_reason
@@ -605,7 +877,7 @@ def upgrade_image_scan(ing) -> None:
     ing.case.audit("ingest.targeted.upgrade.start", actor=ing.actor, target=f"ev{ing.ev_id}",
                    detail={"job_id": ing.job_id, "to_process": n_proc, "listed_by_profile": n_list, "profile": prof})
     ing.commit(force=True)
-    if prof == "full_carve":
+    if prof == "full_carve" and carve:
         try:
             from .carve_ingest import carve_only_scan
             carve_only_scan(ing)

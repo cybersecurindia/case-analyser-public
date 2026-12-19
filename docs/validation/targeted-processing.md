@@ -3,7 +3,8 @@
 The examiner adds a disk image, folder or mobile extraction and ticks one module instead of running the whole
 pipeline (comparable to AXIOM's artifact selection or KAPE targets). Code: `analyser/ingest/targeted.py`, module
 registry `analyser/ingest/targeted_modules/`, API `analyser/features/targeted.py`, UI `web/src/features/targeted/`.
-Tests: `tests/test_targeted_processing.py`, `tests/ui/targeted.spec.js`.
+Tests: `tests/test_targeted_processing.py`, `tests/test_quick_triage.py` (quick triage against the full listing),
+`tests/ui/targeted.spec.js`.
 
 ## What it does
 
@@ -25,6 +26,44 @@ Finalise runs only the steps the modules declare (`remote_access`, `windows_arti
 `os_artifacts`. Dedup, keyword lists and the manifest always run. OCR, thumbnails, entity extraction,
 speech-to-text, translation, two-phase deep processing and file or metadata carving are switched off unless a module
 declares that it `needs` them.
+
+### Quick triage listing (disk images, default for "Analyse remote access only")
+Ingest option `targeted_listing`: `"quick"` (default for the remote access module) or `"full"`.
+- **quick:** the NTFS volume's file table is listed once (the sequential `$MFT` reader of
+  `analyser/image/filesystems/ntfs_mft.py`, which is the default NTFS walk; `CA_NTFS_WALK=libfsntfs` or any `$MFT`
+  parse error falls back to the libfsntfs walk). Every entry (allocated, deleted, orphaned) is written to the compact
+  table `fs_index` (`analyser/core/schema_fs_index.sql`: evidence, volume, path, lower-case name, size, folder and
+  deleted flags, MACB times, `$FILE_NAME` created time, MFT entry / sequence, parent entry) by bulk inserts: no case
+  item, no full-text row, no per-file decision. Only entries that match the module's path patterns (deleted ones
+  included, and files with a matching alternate data stream) become case items, created exactly as in the full
+  listing (same vpaths, `fs_meta`, hashing and analysis), together with their folder chain. Those folders get their
+  times and MFT ids from the listing. `fs_index.item_id` links the entries that became items.
+- **full:** today's behaviour: every entry is a case item (`listed_only` for non-matching files).
+- Non-NTFS volumes (FAT, exFAT, ext, APFS, HFS+ …) always use the full listing.
+- **Metadata only:** `fs_index` is a DERIVED table (`analyser/ingest/reingest.py` `DERIVED_REFS`). Its entries
+  cannot be searched, tagged or exported, and their content is never read. The remote-access correlation
+  (`features/remote_access.py::_items_by_name`) uses it as a fallback for transferred files that are not case items
+  (same rules: full path, name and size, name in folder, name only, created time, USN MFT reference). Such matches
+  have no item id and are marked **"file-system listing only (content not examined)"** in the match detail and the
+  transfer verdict, so a quick triage gives the same found / found-deleted / not-found verdicts as the full listing.
+- **Progress:** while `$MFT` pass 1 runs, before any entry is yielded, the line reads "Reading file table
+  (MFT)… N of M records". This uses the walk hook `ImageIngestor.walk_progress_hook`, set in both listing modes. It
+  also checks for cancel, and a cancel never falls back to the libfsntfs walk. After that the line reads "Reading
+  file table (MFT)… N entries (rate/s); M matching files". The scan log line records the
+  entries, the time, the rate and the walk actually used (`mft` or the libfsntfs fallback). The volume record in
+  `evidence_image.volumes` keeps `quick_listing` (entries, items, deleted, seconds, source).
+- **Recorded:** the `ingest.targeted` audit entry has `listing` and `listing_text`. `options.targeted_result` has
+  `listing`, `index_only` (files only in the listing) and `listed_items`. The scope text becomes "Targeted: Remote
+  access (quick triage)". The processing report and the exhibit details state the listing mode. The Remote access
+  annex header says how many files are in the listing only and that matches against it are marked. The
+  exception-report notes count listing-only files as not selected. The reconciliation balances, because it compares
+  case items, and listing-only entries are not items.
+- **Process fully after quick triage:** the image is walked again with resume semantics. Existing items (the
+  matches and their folders) are re-used by vpath and MFT entry, with the same ids, tags and findings. Every other
+  entry becomes an item with the evidence's image profile, and the evidence's `fs_index` rows are then removed. The
+  result is the same item tree as "full listing, then Process fully" (tested).
+- **UI:** with "Analyse remote access only" (Sources step) or Targeted (Options step), the checkbox **"Full file
+  listing (slower)"** switches to the full listing. Quick triage is the default.
 
 ### Remote access module (v1.0.0)
 The module combines about 210 of its own patterns with every `PATH_PATTERNS` list declared by the parser modules,
@@ -105,6 +144,26 @@ the same flow. The option is removed from the evidence, the history is kept, and
 | NTFS, 100,942 entries | targeted | 15.3 s | 11.6 s | 1.8 s | 1.8 s |
 | same | full (`user_first`) | 83.9 s | 43.5 s | 35.6 s (50,508 files) | 4.8 s |
 
+**Quick triage** (`targeted_listing: "quick"`, the default for remote access), measured on the same kind of synthetic
+NTFS image: 1,004,536 entries, AnyDesk logs, 1 deleted trace, 500 LNK and Prefetch files. The raw image was 40 GB
+sparse (1.3 GB used). The E01 was made from the same volume shrunk to 3 GB, written by `analyser/acquire` at zlib
+level 6 (80 MB). All runs used 2 workers on the same shared 4-core VM, at a load average of 6 to 10 (other agents
+were running), so the absolute times are pessimistic. The quick and full rows were measured under the same load.
+| Image | Listing | Total | Scan | Process | Finalise | Case items |
+|---|---|---|---|---|---|---|
+| raw | quick (`$MFT` reader) | **34.8 s** | 30.5 s | 3.0 s | 1.1 s | 524 (507 analysed), 1,004,536 `fs_index` rows |
+| E01 (level 6) | quick (`$MFT` reader) | **37.8 s** | 34.0 s (29,700 entries/s) | 2.5 s | 1.1 s | same |
+| raw | full | 181.5 s | 148.2 s | 7.1 s | 26.0 s | 1,004,542 |
+| E01 (level 6) | full | 202.5 s | 176.9 s | 7.1 s | 18.2 s | same |
+| raw, earlier quiet machine, libfsntfs walk | full (table above) | 135 s | 117 s | 4.8 s | 12.5 s | 1,004,544 |
+
+Under the same load, quick triage is **5.2× faster on raw and 5.4× faster on E01** than the full listing. It is
+3.9× faster than the earlier 2 min 15 s measurement, which was taken on a quieter machine. The deleted trace was
+recovered and analysed in every run. The listing loop adds about 1 µs per path for pattern matching (folder-candidate
+cache) plus the bulk insert. The rest of the scan is the `$MFT` reader itself (`ntfs_mft.py`, owned separately).
+On a real 100 to 900 GB E01 the speed of the quick listing depends on the `$MFT` size (about 1 KB per entry) and
+the image read speed, not on the size of the disk.
+
 In every targeted run the deleted AnyDesk trace was recovered, hashed and analysed. Non-matching content was never
 read: `FakeEngine.opened` is checked in the tests. The walk is the remaining cost, at about 8,600 entries/s including
 SQLite inserts.
@@ -129,6 +188,11 @@ pictures, mail stores, OCR) is much larger than 5×. The walk itself does not de
   before relying on one.
 - `hash_system_files` and `store_natives_profile=all` do not cause non-selected disk-image files to be hashed in
   targeted mode (speed). A Refine "Hashing" run or Process fully does hash them.
+- Quick triage: compare `fs_index` with a full listing of a real Windows 10/11 E01 (entry count, deleted entries,
+  orphans, ADS-matched files). Check that "Process fully" after quick triage gives the same item tree on a real
+  image. Measure on the examiner's laptop with the image on an external USB disk. Folders created for a match
+  carry times and MFT ids from the listing, but not `$FILE_NAME` modified, accessed or changed times or the owner
+  SID. Process fully replaces this with the folder's full file-system metadata.
 - Validate on real images of Windows 10/11 with AnyDesk, TeamViewer, UltraViewer and RDP, macOS with TeamViewer,
   and Android phones (Cellebrite UFDR, AXIOM or Oxygen exports) with AnyDesk or AirDroid. Compare the selected
   file list with a full run of the same image (every remote artifact found by full processing must also be found by

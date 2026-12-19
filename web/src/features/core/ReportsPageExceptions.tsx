@@ -19,6 +19,7 @@ interface ExcContainer { id: number; vpath: string; declared: number | null; fou
 interface ExcEvidence {
   evidence_id: number; label: string; custodian: string; source_files: number; extracted_items: number; exceptions: number;
   top: Record<string, ClassCount>; nested: Record<string, ClassCount>; checks: ExcCheck[]; balanced: boolean;
+  derived?: { key: string; label: string; explain: string; count: number; bytes: number }[];
   containers: { checked: number; matched: number; no_count: number; discrepancies: ExcContainer[] };
 }
 interface ExcReason { key: string; status: string; title: string; explain: string; action: string; count: number; bytes: number }
@@ -133,6 +134,14 @@ export function ExceptionReportDialog({ cid, open, onClose }: { cid: string; ope
               })}
             </tbody>
           </table>
+          {s.evidence.some((e) => e.derived?.length) && (
+            <div className="ui-small ui-muted">
+              Derived items (disk images: not files of the live file system, reconciled on their own lines, not counted as source files):{' '}
+              {s.evidence.flatMap((e) => (e.derived || []).map((d) => ({ e, d }))).map(({ e, d }, i) => (
+                <span key={`${e.evidence_id}-${d.key}`} title={d.explain}>{i > 0 ? '; ' : ''}#{e.evidence_id} {d.label}: {fmtNum(d.count)} · {fmtBytes(d.bytes)}</span>
+              ))}
+            </div>
+          )}
 
           <div className="fx-exc__h ui-micro">Exceptions by reason</div>
           {s.by_reason.length === 0 ? <div className="ui-small ui-muted">No exceptions are recorded.</div> : (

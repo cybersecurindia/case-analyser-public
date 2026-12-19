@@ -35,6 +35,8 @@ export interface ProcOptions {
   two_phase: boolean;
   // targeted processing (analyser/ingest/targeted.py): null = full processing; else only these modules' files
   targeted_modules: string[] | null;
+  // disk images in targeted mode: 'full' = full file listing (slower); absent = quick triage (default)
+  targeted_listing?: 'quick' | 'full';
 }
 
 export const GiB = 1024 ** 3;
@@ -121,7 +123,8 @@ export function toIngestOptions(o: ProcOptions, passwords: string[], notes?: str
   const out: Record<string, unknown> = { ...o, passwords };
   if (o.workers === null) delete out.workers;
   if (o.mobile_apps === null || o.mobile_apps === undefined) delete out.mobile_apps;
-  if (!o.targeted_modules || !o.targeted_modules.length) delete out.targeted_modules;
+  if (!o.targeted_modules || !o.targeted_modules.length) { delete out.targeted_modules; delete out.targeted_listing; }
+  if (out.targeted_listing === undefined) delete out.targeted_listing;
   if (notes && notes.trim()) out.notes = notes.trim();
   return out;
 }
@@ -133,7 +136,7 @@ export function parsePasswords(s: string): string[] {
 /** Short human summary of a profile's effect, used on the review step and in tooltips. */
 export function optionsSummary(o: ProcOptions): string[] {
   const out: string[] = [];
-  if (o.targeted_modules && o.targeted_modules.length) out.push(`Targeted: ${o.targeted_modules.map((m) => (m === 'remote_access' ? 'Remote access' : m)).join(', ')} (other files listed only)`);
+  if (o.targeted_modules && o.targeted_modules.length) out.push(`Targeted: ${o.targeted_modules.map((m) => (m === 'remote_access' ? 'Remote access' : m)).join(', ')} (other files listed only${o.targeted_listing === 'full' ? ', full file listing' : ''})`);
   out.push(o.store_natives ? 'Self-contained (natives copied)' : 'Index only (natives stay at source)');
   out.push(o.expand_archives ? `Expand containers (depth ${o.max_depth})` : 'Containers not expanded');
   if (o.ocr || o.ocr_images) out.push(`OCR ${[o.ocr ? 'scans' : '', o.ocr_images ? 'pictures' : ''].filter(Boolean).join(' + ')} (${o.ocr_langs})`);

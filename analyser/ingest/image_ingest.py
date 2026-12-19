@@ -457,6 +457,8 @@ class ImageIngestor(Ingestor):
         self._cat_cache: dict[str, dict] = {}
         self._dir_vpath: dict[int, str] = {}
         self._last_vpath = ""
+        self._tally = None                 # scan_totals.Tally during scan()
+        self.scan_totals = None            # -> jobs.result["scan_totals"] (exception-report reconciliation)
 
     # ------------------------------------------------------------ hooks
     def check_source(self):
@@ -484,17 +486,41 @@ class ImageIngestor(Ingestor):
 
     # ------------------------------------------------------------- scan
     def scan(self):
+        """Scan phase; records per-category scan totals (scan_totals.py) for the exception-report reconciliation."""
+        self._tally = None
+        try:
+            return self._scan()
+        finally:
+            if self._tally is not None:
+                try:
+                    self.scan_totals = self._tally.result()
+                except Exception as e:  # noqa: BLE001 - bookkeeping never fails the scan
+                    self.note(f"ev{self.ev_id}: scan totals not recorded: {type(e).__name__}: {e}", "warn",
+                              echo=False)
+
+    def _scan(self):
+        from .scan_totals import Tally
         self.real_tasks = []
+        incremental = Tally(self, complete=False)   # jobs that add to an already walked evidence
         if self.params.get("refine") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
             from .recovery_ingest import refine_scan       # "Refine volume snapshot" job: no re-walk
+            self._tally = incremental
             return refine_scan(self)
+        quick_up = False
         if self.params.get("targeted_upgrade") is not None and "scan_complete" in self.img_row.keys() \
                 and self.img_row["scan_complete"]:
-            from .targeted import upgrade_image_scan       # "Process fully" after targeted processing: no re-walk
-            return upgrade_image_scan(self)
+            from .targeted import quick_upgrade_start, upgrade_image_scan
+            if not quick_upgrade_start(self):              # "Process fully" after targeted processing: no re-walk
+                self._tally = incremental
+                return upgrade_image_scan(self)
+            quick_up = True                                # after quick triage: re-walk, re-using existing items
         if self.params.get("carve") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
             from .carve_ingest import carve_only_scan     # on-demand carve job: no re-walk
+            self._tally = incremental
             return carve_only_scan(self)
+        self._tally = Tally(self, complete=True)
+        if self.resumed:                                   # items kept from an interrupted attempt / quick triage
+            self._tally.carry_over()
         img = open_image(self.image_path, self.opts)
         try:
             sel = self.opts.get("volumes")
@@ -516,7 +542,11 @@ class ImageIngestor(Ingestor):
                     if getattr(engine(), "__name__", "") == "analyser.image":
                         try:                              # read-only "[Unallocated clusters]" view (carve_ingest.py)
                             from .carve_ingest import add_unalloc_item
-                            add_unalloc_item(self, vol, info, info["item_id"])
+                            top = self.db.execute("SELECT COALESCE(MAX(id), 0) FROM items").fetchone()[0]
+                            uid = add_unalloc_item(self, vol, info, info["item_id"])
+                            if uid and uid > top:          # new (a resumed attempt's item is carried over)
+                                self._tally.unallocated(self.db.execute(
+                                    "SELECT size FROM items WHERE id=?", (uid,)).fetchone()[0])
                         except Exception as e:  # noqa: BLE001 - never fails the scan
                             self.note(f"ev{self.ev_id}: unallocated-clusters item not added: {e}", "warn", echo=False)
                 elif sel is not None:
@@ -529,9 +559,14 @@ class ImageIngestor(Ingestor):
                 carve_scan(self, img, [(v, i) for v, i in zip(vols, infos) if i.get("included")])
         finally:
             _close(img)
+        if quick_up:
+            from .targeted import quick_upgrade_finish
+            quick_upgrade_finish(self)
         c = self.counts
         msg = (f"{c['files']} files ({c['processed']} to process, {c['listed_only']} listed only), "
                f"{c['folders']} folders, {c['deleted']} deleted, {c['ads']} ADS, {c['volumes']} volumes")
+        if c.get("indexed"):
+            msg += f"; quick triage: {c['indexed']:,} file-system entries listed in the file-table listing"
         self.note(f"ev{self.ev_id} scan: {msg}" + (f"; {c['reused']} items re-used" if c["reused"] else ""),
                   echo=False)
         self.progress(force=True, message=msg)
@@ -593,12 +628,17 @@ class ImageIngestor(Ingestor):
         ctx = {"vol": vol, "volume_id": str(info.get("id")), "fs_type": getattr(vol, "fs_type", None) or
                info.get("fs_type"), "base": base, "vol_item": vid, "dirs": {"/": vid, "": vid}, "orphan": None}
         try:
-            for entry in fs.walk(include_deleted=True):
-                self._scan_entry(entry, ctx)
-                self.done += 1
-                self.total = self.done
-                self.progress()
-                self.commit()
+            from .targeted import quick_volume, quick_walk
+            self.walk_progress_hook(fs)    # NTFS $MFT passes that yield no entries: progress + cancel (both modes)
+            if quick_volume(self, ctx):    # targeted quick triage: compact fs_index listing, items for matches only
+                info["quick_listing"] = quick_walk(self, fs, ctx)
+            else:
+                for entry in fs.walk(include_deleted=True):
+                    self._scan_entry(entry, ctx)
+                    self.done += 1
+                    self.total = self.done
+                    self.progress()
+                    self.commit()
             from .recovery_ingest import after_walk        # deleted-file status, metadata carving (recovery_ingest.py)
             after_walk(self, fs, ctx, info)
         except Cancelled:
@@ -611,6 +651,29 @@ class ImageIngestor(Ingestor):
         finally:
             _close(fs)
         return vid
+
+    def walk_progress_hook(self, fs) -> None:
+        """Progress line and cancel check while the NTFS $MFT reader works without yielding entries (pass 1 reads
+        the whole $MFT first: minutes on a multi-million-entry E01). The hook (MftWalker.on_progress, through
+        fs.on_walk_progress) raises Cancelled when the job is cancelled; ntfs.py lets that propagate (no libfsntfs
+        fallback)."""
+        if getattr(fs, "fs_type", None) != "ntfs":
+            return
+        last = [0.0]                          # the first call commits: progress visible + cancel checked at once
+
+        def hook(p: dict) -> None:
+            tot, rec, ent = p.get("total") or 0, p.get("records") or 0, p.get("entries") or 0
+            msg = f"{p.get('phase') or 'Reading file table (MFT)'}\u2026 " + (
+                f"{rec:,} of {tot:,} records" if tot else f"{rec:,} records") + (f"; {ent:,} entries" if ent else "")
+            self.progress(message=msg)
+            now = time.monotonic()
+            if now - last[0] >= 2.0:
+                last[0] = now
+                self.commit(force=True)       # makes the progress visible; raises Cancelled if the job was cancelled
+        try:
+            fs.on_walk_progress = hook
+        except AttributeError:
+            pass
 
     def _orphan_dir(self, ctx) -> int:
         if ctx["orphan"] is None:
@@ -655,13 +718,14 @@ class ImageIngestor(Ingestor):
         else:
             iid = self._entry_item(e, ctx, pid, pvp, name, path, deleted, stream=None, comp=comp)
         if iid is None:
-            return
+            return None
         if getattr(e, "is_dir", False):
             dirs[path] = iid
         for s in getattr(e, "streams", None) or []:
             if not s:
                 continue
             self._entry_item(e, ctx, iid, self._last_vpath, f"{name}:{s}", f"{path}:{s}", deleted, stream=s)
+        return iid
 
     def _ensure_dir(self, path: str, ctx) -> int:
         dirs = ctx["dirs"]
@@ -715,6 +779,8 @@ class ImageIngestor(Ingestor):
                         self._last_vpath = vpath
                         if is_dir:
                             self._dir_vpath[row[0]] = vpath
+                            if getattr(self, "_quick_upgrade", False):   # folder of a quick-triage match: full
+                                self._fs_meta(row[0], e, ctx, deleted, None, path, True)   # metadata now
                         return row[0]
                     n += 1
                     vpath = _variant(base_vp, n, deleted, stream)
@@ -763,6 +829,9 @@ class ImageIngestor(Ingestor):
                 c["processed"] += 1
             if size:
                 self.bytes_real += int(size)
+            if self._tally is not None:
+                from .scan_totals import category
+                self._tally.entry(category(vpath, None, None, None, ctx.get("volume_id"), stream), size)
         if deleted:
             c["deleted"] += 1
         self._fs_meta(iid, e, ctx, deleted, stream, path, is_dir)

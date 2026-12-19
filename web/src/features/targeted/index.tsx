@@ -46,8 +46,25 @@ function useModules() {
   return useQuery({ queryKey: ['targeted-modules'], queryFn: tgtApi.modules, staleTime: Infinity, meta: { silent: true } });
 }
 
+/** Disk images: quick triage (default for remote access: file table read, only matching files become items) or the
+ * full file listing (every file an item; slower on large images). Ingest option targeted_listing. */
+export function ListingChoice({ value, onChange, compact = false }: { value: 'quick' | 'full' | undefined; onChange: (v: 'quick' | 'full' | undefined) => void; compact?: boolean }) {
+  const full = value === 'full';
+  return (
+    <div className="pp-checkopt" data-testid="targeted-listing">
+      <Checkbox checked={full} onChange={(v) => onChange(v ? 'full' : undefined)}
+        label={<span><b>Full file listing (slower)</b></span>} />
+      <div className="pp-field__hint">
+        {full ? 'Disk images: every file becomes a case item (listed with metadata). On images of hundreds of GB this takes much longer.'
+          : compact ? 'Disk images (NTFS): quick triage — the file table is read once and only matching files become case items; every other entry is kept in a file-system listing (name, path, size, times).'
+            : 'Off (default): quick triage for NTFS disk images — the file table ($MFT) is read once and only the files the module needs become case items. Every other entry is kept in a compact file-system listing (name, path, size, times, deleted flag) that the remote-access correlation uses as metadata. Process fully adds the rest later.'}
+      </div>
+    </div>
+  );
+}
+
 /** Options step: Full processing (default) vs Targeted - selected modules only. */
-export function ScopeCard({ value, onChange, perSource = 0 }: { value: string[] | null; onChange: (v: string[] | null) => void; perSource?: number }) {
+export function ScopeCard({ value, onChange, perSource = 0, listing, onListing }: { value: string[] | null; onChange: (v: string[] | null) => void; perSource?: number; listing?: 'quick' | 'full'; onListing?: (v: 'quick' | 'full' | undefined) => void }) {
   const q = useModules();
   const mods = q.data?.modules || [];
   const sel = new Set(value || []);
@@ -79,6 +96,7 @@ export function ScopeCard({ value, onChange, perSource = 0 }: { value: string[] 
               ))}
               {q.isLoading && <div className="pp-field__hint">Loading modules…</div>}
             </div>
+            {onListing && sel.size > 0 && <ListingChoice value={listing} onChange={onListing} />}
             {sel.size === 0 ? <Note tone="warn" icon={<TriangleAlert size={15} />}>Select at least one module, or choose full processing.</Note> : (
               <Note tone="info" icon={<Layers size={15} />}>
                 <span><b>Skipped in targeted mode:</b> {skipped.join(' · ')}. Every file is still listed with its name, path, size and times,
@@ -94,7 +112,7 @@ export function ScopeCard({ value, onChange, perSource = 0 }: { value: string[] 
 }
 
 /** Sources step: one click for an added image / extraction. */
-export function SourceScope({ value, onChange }: { value: string[] | null | undefined; onChange: (v: string[] | null) => void }) {
+export function SourceScope({ value, onChange, listing, onListing }: { value: string[] | null | undefined; onChange: (v: string[] | null) => void; listing?: 'quick' | 'full'; onListing?: (v: 'quick' | 'full' | undefined) => void }) {
   const on = !!value && value.length > 0;
   return (
     <div className="pp-srcmode" data-testid="source-scope">
@@ -106,6 +124,7 @@ export function SourceScope({ value, onChange }: { value: string[] | null | unde
         {on ? 'Only remote-access tools (AnyDesk, TeamViewer, UltraViewer, RDP, RustDesk, AirDroid …), their logs and the files needed to corroborate them are analysed; everything else is listed with metadata. “Process fully” is available afterwards.'
           : 'Every file is processed with the options of the next step.'}
       </span>
+      {on && onListing && <ListingChoice value={listing} onChange={onListing} compact />}
     </div>
   );
 }
