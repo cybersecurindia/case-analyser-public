@@ -47,7 +47,7 @@ export interface Facet { value: string; label?: string; count: number }
 
 export interface CaseSummary {
   id: string;
-  path?: string | null;       // absolute case folder (desktop: used for native save/copy, Case Processor hand-off)
+  path?: string | null;       // absolute case folder (desktop: used for native save/copy, MIRA Process hand-off)
   error?: string;
   name: string;
   description: string | null;

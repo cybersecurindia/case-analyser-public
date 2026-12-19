@@ -106,7 +106,7 @@ def _win_open_readonly(path: str) -> int:
     if h in (None, wintypes.HANDLE(-1).value) or h == -1:
         err = ctypes.get_last_error()
         if err == 5:
-            raise PermissionError(13, "access denied - reading a disk or volume requires running Case Processor "
+            raise PermissionError(13, "access denied - reading a disk or volume requires running MIRA Process "
                                       "as Administrator (right-click > Run as administrator)", path)
         raise OSError(err, ctypes.FormatError(err).strip(), path)
     return msvcrt.open_osfhandle(h, os.O_RDONLY | os.O_BINARY)

@@ -58,7 +58,7 @@ with times and Trusted Documents (regextra.py), RecentDocs / Open-Save MRU, LNK 
 
 ## AXIOM "Documents" coverage
 
-| AXIOM artifact (Documents / related) | Case Analyser | Notes |
+| AXIOM artifact (Documents / related) | Arcanix MIRA | Notes |
 |---|---|---|
 | Word / Excel / PowerPoint documents (DOC/DOCX/XLS/XLSX/PPT/PPTX, XLSB) | Covered (existing) | text + metadata; metadata extended in this work |
 | PDF documents | Covered (existing) | text, metadata, OCR when scanned |

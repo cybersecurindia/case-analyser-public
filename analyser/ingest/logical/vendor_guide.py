@@ -1,4 +1,4 @@
-"""Recognise-and-guide: vendor mobile formats Case Analyser cannot read natively, with the exact export steps.
+"""Recognise-and-guide: vendor mobile formats Arcanix MIRA cannot read natively, with the exact export steps.
 
 ``identify_vendor_file(path_or_head, name)`` names the vendor and format of a file (or folder) and returns
 ``{vendor, format, supported: False, guidance, steps, detected_by, confidence}``, or None when it is none of these.

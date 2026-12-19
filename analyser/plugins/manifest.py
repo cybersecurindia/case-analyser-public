@@ -59,7 +59,7 @@ def api_compatible(v) -> tuple[bool, str]:
                        f"(major versions differ - the plugin must be updated)")
     if pv[1] > api.API_MINOR:
         return False, (f"needs plugin API {pv[0]}.{pv[1]}; this product provides {api.API_VERSION} "
-                       "(update Case Analyser)")
+                       "(update Arcanix MIRA)")
     return True, ""
 
 

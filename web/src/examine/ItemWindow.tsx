@@ -34,7 +34,7 @@ function Popout() {
   usePublishSelection([], id || null);
 
   useEffect(() => {
-    const t = d ? `${d.email?.subject || d.name} — Case Examiner` : 'Case Examiner';
+    const t = d ? `${d.email?.subject || d.name} — Arcanix MIRA Examine` : 'Arcanix MIRA Examine';
     document.title = t;
     desk?.set_title(t).catch(() => {});
   }, [d, desk]);

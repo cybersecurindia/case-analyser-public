@@ -43,6 +43,8 @@ export interface SourceDraft {
   dupAsk?: boolean;
   /** 'new_only' = add only files whose content is not yet in the case */
   mode?: 'all' | 'new_only';
+  /** targeted processing for this source only (one-click "Analyse remote access only"); null/absent = run options */
+  targeted?: string[] | null;
 }
 
 export interface KwDraft { key: string; name: string; terms: string }
@@ -179,7 +181,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
         try {
           await tplApi.apply(caseId, st.templateId, undefined, false);
         } catch (e) {
-          toast('error', 'Case template not applied', `${(e as Error).message} — apply it later in Case Examiner › Templates.`);
+          toast('error', 'Case template not applied', `${(e as Error).message} — apply it later in MIRA Examine › Templates.`);
         }
       }
       const lists = st.keywordLists.filter((l) => l.name.trim() && l.terms.trim());
@@ -196,6 +198,7 @@ export default function Wizard({ mode, cid, go }: { mode: 'new' | 'add'; cid?: s
         options: {
           ...(s.kind === 'image' && s.image ? { ...toIngestOptions(st.options, spw, s.notes), ...imageIngestOptions(s.image) } : toIngestOptions(st.options, spw, s.notes)),
           ...(s.mode === 'new_only' ? { mode: 'new_only' } : {}),
+          ...(s.targeted && s.targeted.length ? { targeted_modules: s.targeted } : {}),
         },
         ...(s.kind === 'image' ? { kind: 'image' as const } : s.kind === 'mobile' ? { kind: 'mobile' as const } : {}),
         profile: st.profileId, added_at: new Date().toISOString(),

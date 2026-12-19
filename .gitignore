@@ -10,6 +10,8 @@ demo_data/
 # bundled third-party programs (Tesseract, 7-Zip, tessdata) land in tools/; the Python scripts there are source
 /tools/*
 !/tools/*.py
+# branding generator (tools/branding/make_branding.py -> packaging/branding)
+!/tools/branding/
 build/
 dist/
 

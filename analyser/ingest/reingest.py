@@ -65,6 +65,10 @@ ANNOTATION_LABELS = {
 }
 # recomputed data: (table, column, target)
 DERIVED_REFS: tuple[tuple[str, str, str], ...] = (
+    # remote-access correlation (analyser/features/remote_access.py): recomputed at finalise / on demand
+    ("ra_leads", "artifact_id", "artifact"), ("ra_leads", "item_id", "item"),
+    ("ra_matches", "artifact_id", "artifact"), ("ra_matches", "item_id", "item"),
+    ("ra_transfers", "artifact_id", "artifact"),
     ("comms", "item_id", "item"), ("comms", "artifact_id", "artifact"),
     ("emails", "item_id", "item"), ("entity_hits", "item_id", "item"), ("hash_hits", "item_id", "item"),
     ("keyword_hits", "item_id", "item"), ("fs_meta", "item_id", "item"), ("sig_analysis", "item_id", "item"),

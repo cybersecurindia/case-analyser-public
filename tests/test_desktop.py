@@ -90,7 +90,7 @@ def test_multipage_static_serving(tmp_path, monkeypatch):
     (static / "assets" / "a.js").write_text("1")
     monkeypatch.setattr(app_mod, "STATIC_DIR", str(static))
     with TestClient(create_app(str(tmp_path / "ws"))) as client:
-        assert "Case Processor" in client.get("/").text and "/examine/" in client.get("/").text   # dev index
+        assert "MIRA Process" in client.get("/").text and "/examine/" in client.get("/").text   # dev index
         assert client.get("/examine/").text == "<html>EXAMINE</html>"
         assert client.get("/examine/cases/x/overview").text == "<html>EXAMINE</html>"
         assert client.get("/process/", params={"case": "x"}).text == "<html>PROCESS</html>"
@@ -292,9 +292,11 @@ def test_bridge_helpers(tmp_path):
     assert bridge.resolve_case_pick(os.path.join(case, "case.db")) == case
     assert bridge.resolve_case_pick(str(tmp_path / "parent")) == case      # parent holding exactly one case
     assert bridge.resolve_case_pick(None) is None
-    assert bridge.window_title("examiner", "Silver Harbour") == "Case Examiner \u2014 Silver Harbour"
-    assert bridge.window_title("examiner", "") == "Case Examiner"
-    assert bridge.window_title("processor", "Case Processor \u2014 X") == "Case Processor \u2014 X"
+    assert bridge.window_title("examiner", "Silver Harbour") == "Arcanix MIRA Examine \u2014 Silver Harbour"
+    assert bridge.window_title("examiner", "") == "Arcanix MIRA Examine"
+    assert bridge.window_title("processor", "Arcanix MIRA Process \u2014 X") == "Arcanix MIRA Process \u2014 X"
+    # pop-out pages title themselves "<item> — <app>": the app is not named twice
+    assert bridge.window_title("examiner", "mail.eml \u2014 Arcanix MIRA Examine") == "Arcanix MIRA Examine \u2014 mail.eml"
     assert bridge.safe_to_open("report.pdf") and bridge.safe_to_open("a.DOCX")
     assert not bridge.safe_to_open("evil.exe") and not bridge.safe_to_open("x.lnk") and not bridge.safe_to_open("noext")
     assert bridge._file_types("HTML report (*.html)") == ("HTML report (*.html)", "All files (*.*)")

@@ -275,7 +275,7 @@ def test_certificate_content(processed):
         con.close()
         for needle in ("DRAFT TEMPLATE", "NOT A CERTIFICATE", "does not certify anything", "legal counsel",
                        "Bharatiya Sakshya Adhiniyam, 2023", "PART A", "PART B", "Cert Case", "FIR 123/2026",
-                       "Seized laptop", man, f"Case Analyser {TOOL_VERSION}", "SHA-256", "export-1.zip",
+                       "Seized laptop", man, f"Arcanix MIRA {TOOL_VERSION}", "SHA-256", "export-1.zip",
                        hashlib.sha256(b"PK fake export").hexdigest(), "Make & model", "IMEI", "Signature",
                        "Time (IST", files["csv"]["sha256"], "Insert here the statement of Part A"):
             assert needle in t, needle

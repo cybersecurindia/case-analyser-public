@@ -5,7 +5,7 @@ title: 'iOS 13 public reference image (Joshua Hickman)'
 family: Public mobile reference images
 publisher: 'Joshua Hickman (thebinaryhick.blog), hosted on Digital Corpora'
 page: https://thebinaryhick.blog/public_images/   # also listed on digitalcorpora.org (cell phones)
-licence: 'Released publicly by the author for testing and research; check the terms on the hosting page (Digital Corpora) before use. Synthetic persona data created by the author - not real personal data. Not redistributed with Case Analyser.'
+licence: 'Released publicly by the author for testing and research; check the terms on the hosting page (Digital Corpora) before use. Synthetic persona data created by the author - not real personal data. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'The image is published with documentation of the activity the author generated (apps used, messages sent, locations, times) - transcribe from that document.'
 description: 'Full file-system extraction of a test iPhone running iOS 13 populated by the author with app activity (messages, calls, browser, maps, social apps) and documentation of that activity.'

@@ -1,4 +1,4 @@
-// Forensic imaging API (analyser/features/acquire.py). Case Processor only; the reader edition gets 403.
+// Forensic imaging API (analyser/features/acquire.py). MIRA Process only; the reader edition gets 403.
 import { API_BASE, ApiError, getExaminer } from '../../api/client';
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {

@@ -1,4 +1,4 @@
-// Case Processor API: process endpoints (analyser/api/routes/process.py) + the few shared ones it needs.
+// MIRA Process API: process endpoints (analyser/api/routes/process.py) + the few shared ones it needs.
 import { API_BASE, ApiError, getExaminer } from '../api/client';
 import type { CaseSummary, Job, KeywordList, SystemInfo } from '../api/types';
 import type { ProcOptions } from './options';

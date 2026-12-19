@@ -1,4 +1,4 @@
-// Playwright checks for Case Processor › Acquire image… (web/src/features/acquire, analyser/features/acquire.py).
+// Playwright checks for MIRA Process › Acquire image… (web/src/features/acquire, analyser/features/acquire.py).
 // Real backend, built UI, synthetic sources:
 //   mkdir -p /tmp/acq_ws/_src /tmp/acq_ws/_out && head -c 3145728 /dev/urandom > /tmp/acq_ws/_src/usb.bin
 //   .venv/bin/python -c "from analyser.core.case import Case; Case.create('/tmp/acq_ws','Imaging Demo','','QA').close()"
@@ -82,7 +82,7 @@ async function until(fn, ms = 20000) {
     ok(`[${theme}] acquisition log written next to the image`, fs.existsSync(path.join(WS, '_out', `EV-${theme}${ext}`)));
     await ctx.close();
   }
-  // reader edition blocks the API (server-side check; the UI is Case Processor only)
+  // reader edition blocks the API (server-side check; the UI is MIRA Process only)
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await browser.close();
   const failed = results.filter((r) => r[0] === 'FAIL');

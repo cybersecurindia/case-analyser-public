@@ -501,7 +501,7 @@ export function MapView({ caseId, filters, caseName, onOpenItem, className, styl
         ctx.font = `500 10px ${p.font}`; ctx.fillStyle = p.label2;
         const center = `${yToLat(v.cy).toFixed(4)}, ${xToLon(v.cx).toFixed(4)}`;
         ctx.fillText(`View centre ${center} (WGS 84) · zoom ${v.z.toFixed(2)} · Web Mercator · scale bar valid at the centre latitude · times in ${tzSuffix()}`, 14, v.h + 84);
-        const attr = `${manifest.data?.attribution ?? 'Basemap: Natural Earth (public domain)'}${withTiles ? ` · Tiles ${ot?.attribution ?? '© OpenStreetMap contributors'}` : ''} · Boundaries illustrative (India point of view), not authoritative · Exported ${new Date().toISOString().replace(/\.\d+Z$/, 'Z')} by Case Analyser`;
+        const attr = `${manifest.data?.attribution ?? 'Basemap: Natural Earth (public domain)'}${withTiles ? ` · Tiles ${ot?.attribution ?? '© OpenStreetMap contributors'}` : ''} · Boundaries illustrative (India point of view), not authoritative · Exported ${new Date().toISOString().replace(/\.\d+Z$/, 'Z')} by Arcanix MIRA`;
         ctx.fillText(attr, 14, v.h + 102);
         return cv;
       };

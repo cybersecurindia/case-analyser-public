@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Case Analyser - setup for Linux (Debian/Ubuntu). Installs system tools if apt is available.
+# Arcanix MIRA - setup for Linux (Debian/Ubuntu). Installs system tools if apt is available.
 set -e
 cd "$(dirname "$0")"
 if command -v apt-get >/dev/null 2>&1; then

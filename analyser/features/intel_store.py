@@ -55,6 +55,7 @@ TYPES: dict[str, str] = {
     "btc": "Bitcoin address", "eth": "Ethereum address", "imei": "IMEI", "aadhaar": "Aadhaar number",
     "aadhaar_vid": "Aadhaar virtual ID", "pan": "PAN (income tax)", "vehicle": "Vehicle registration",
     "device_serial": "Device serial", "usb_serial": "USB device serial", "ip": "IP address",
+    "remote_id": "Remote-access tool ID",     # AnyDesk / TeamViewer / RustDesk ... (analyser/features/remote_access.py)
 }
 #: Never stored in full: keyed hash + last 4 digits.
 HASHED = {"card", "aadhaar", "aadhaar_vid"}

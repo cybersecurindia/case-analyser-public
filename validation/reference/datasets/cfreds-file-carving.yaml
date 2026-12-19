@@ -4,7 +4,7 @@ title: 'NIST CFTT file carving test images'
 family: NIST CFTT / CFReDS
 publisher: 'NIST, Computer Forensics Tool Testing (CFTT) program / CFReDS'
 page: https://cfreds.nist.gov/   # search the portal for "file carving"
-licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'Each carving image is published with the list of embedded files (type, offset, length, hash) - verify on the portal.'
 description: 'Raw images with files of many types laid out contiguously, fragmented, nested and with missing parts (graphics, documents, audio/video, archives).'

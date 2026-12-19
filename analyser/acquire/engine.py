@@ -197,7 +197,7 @@ def acquire(src: Source, req: dict, *, progress: Callable[[dict], None] | None =
     errors_log: list[str] = []
     started = clock()
     rec: dict = {
-        "record_version": 1, "tool": "Case Analyser - Case Processor", "tool_version": tool_version(),
+        "record_version": 1, "tool": "Arcanix MIRA Process", "tool_version": tool_version(),
         "module": f"analyser.acquire {MODULE_VERSION}", "os": os_name(), "format": fmt,
         "source": sdesc, "metadata": meta, "image_name": name, "dest_dir": dest,
         "options": {"compression_level": int(req.get("compression_level", 6)) if fmt == "e01" else None,

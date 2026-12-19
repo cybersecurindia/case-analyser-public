@@ -18,7 +18,7 @@ import time
 from functools import lru_cache
 
 __version__ = "1.0.0"
-TOOL_NAME = "Case Analyser"
+TOOL_NAME = "Arcanix MIRA"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))

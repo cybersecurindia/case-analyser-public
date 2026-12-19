@@ -116,7 +116,7 @@ class Bridge:
 
     def open_processor(self, case_path=None):
         from analyser import edition
-        if edition.is_reader():           # free reader edition: there is no Case Processor
+        if edition.is_reader():           # free reader edition: there is no MIRA Process
             return False
         self._shell.open_app("processor", case_path)
         return True
@@ -313,5 +313,7 @@ def window_title(kind: str, title: str | None) -> str:
         return app
     if t.startswith(app):
         return t
+    if t.endswith(TITLE_SEP + app):          # "<item> — <app>" from a pop-out page: do not name the app twice
+        t = t[: -len(TITLE_SEP + app)]
     return f"{app}{TITLE_SEP}{t}"
 

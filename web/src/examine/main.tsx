@@ -1,4 +1,4 @@
-// Case Examiner entry (served at /examine/). Desktop window: pywebview; developer mode: any browser.
+// MIRA Examine entry (served at /examine/). Desktop window: pywebview; developer mode: any browser.
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';

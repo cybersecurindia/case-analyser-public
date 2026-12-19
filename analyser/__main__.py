@@ -5,8 +5,8 @@
   ingest      --workspace DIR --case ID --path FOLDER [--label L] [--custodian C] [--no-natives] [--password P ...]
   ingest-job  --case CASE_PATH --job JOB_ID          (internal: used by the API)
   demo-data   --out DIR [--scale N]
-  processor   [CASE] [--debug]                       desktop app Case Processor (pywebview window)
-  examiner    [CASE] [--debug]                       desktop app Case Examiner
+  processor   [CASE] [--debug]                       desktop app MIRA Process (pywebview window)
+  examiner    [CASE] [--debug]                       desktop app MIRA Examine
 
 Internal form used by frozen builds (analyser/runtime.py): --ingest-job CASE_PATH JOB_ID
 """
@@ -63,7 +63,7 @@ def main(argv=None):
     s.add_argument("--out", default="./demo_data")
     s.add_argument("--scale", type=int, default=1)
 
-    for name, hlp in (("processor", "desktop app: Case Processor"), ("examiner", "desktop app: Case Examiner")):
+    for name, hlp in (("processor", "desktop app: MIRA Process"), ("examiner", "desktop app: MIRA Examine")):
         s = sub.add_parser(name, help=hlp)
         s.add_argument("case", nargs="?")
         s.add_argument("--debug", action="store_true")

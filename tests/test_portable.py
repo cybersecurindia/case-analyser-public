@@ -138,7 +138,7 @@ def test_portable_folder_layout_and_manifest(env, pc):
         b = open(os.path.join(path, *p["file"].split("/")), "rb").read()
         assert len(b) == p["bytes"] and hashlib.sha256(b).hexdigest() == p["sha256"]
     readme = open(os.path.join(path, "README.txt"), encoding="utf-8").read()
-    assert "free Case Examiner" in readme and "For the prosecutor." in readme and "read-only" in readme
+    assert "free MIRA Examine" in readme and "For the prosecutor." in readme and "read-only" in readme
     # the job result and the source audit carry the manifest hash
     a = api(env, "GET", "/audit?action=portable.export")["items"][0]
     assert a["detail"]["manifest_sha256"] == res["manifest_sha256"] and a["actor"] == "Examiner QA"
@@ -483,7 +483,7 @@ def test_reader_edition_desktop(monkeypatch):
     import analyser.desktop.shell as shell
     monkeypatch.setattr(shell, "message_box", lambda t, m: shown.append((t, m)))
     monkeypatch.setattr(shell, "main", lambda *a, **k: pytest.fail("Processor must not start in the reader edition"))
-    assert processor.main([]) == 2 and shown and shown[0][0] == "Case Processor"
+    assert processor.main([]) == 2 and shown and shown[0][0] == "Arcanix MIRA Process"
 
     class FakeShell:
         kind, data_dir, initial_case = "examiner", "/tmp", None

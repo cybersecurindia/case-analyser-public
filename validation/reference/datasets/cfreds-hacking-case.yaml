@@ -7,7 +7,7 @@ title: 'NIST CFReDS Hacking Case (Dell CPi laptop "Greg Schardt / Mr. Evil")'
 family: NIST CFReDS (Computer Forensic Reference Data Sets)
 publisher: 'NIST, Computer Forensic Reference Data Sets (CFReDS) project'
 page: https://cfreds.nist.gov/   # search the portal for "Hacking Case"; older copy: https://cfreds-archive.nist.gov/Hacking_Case.html
-licence: 'NIST CFReDS data sets are published by NIST for tool testing and training; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+licence: 'NIST CFReDS data sets are published by NIST for tool testing and training; check the terms shown on the CFReDS portal page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'Questions and answers are published with the data set on the CFReDS page (verify the current location on the portal).'
 description: 'Windows XP laptop image (split raw/EWF) left with hacking tools; the published questions cover the image hash, OS and user accounts, installed programs, e-mail/newsgroup/IRC artefacts, recycle bin and deleted files.'

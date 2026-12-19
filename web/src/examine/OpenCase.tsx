@@ -1,5 +1,5 @@
-// Start screen of Case Examiner: open a processed case (native picker on the desktop), recent cases,
-// hand-off to Case Processor. Also resolves deep links: /examine/?case=<id>[&item=<id>&popout=1] and ?path=<case folder>.
+// Start screen of MIRA Examine: open a processed case (native picker on the desktop), recent cases,
+// hand-off to MIRA Process. Also resolves deep links: /examine/?case=<id>[&item=<id>&popout=1] and ?path=<case folder>.
 import { useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Boxes, RefreshCw, Copy, FolderOpen, FolderSearch, Lock, MousePointerClick, ScrollText, ShieldCheck } from 'lucide-react';
@@ -51,8 +51,8 @@ export default function OpenCase() {
   }, [params, status, info.data, nav, shell]);
 
   useEffect(() => {
-    document.title = 'Case Examiner';
-    desk?.set_title('Case Examiner').catch(() => {});
+    document.title = 'Arcanix MIRA Examine';
+    desk?.set_title('Arcanix MIRA Examine').catch(() => {});
   }, [desk]);
 
   const open = (r: RecentEntry) => {
@@ -63,7 +63,7 @@ export default function OpenCase() {
     { label: 'Open', icon: <FolderOpen size={14} />, onClick: () => open(r) },
     { label: 'Open at Overview', onClick: () => (r.path && status === 'desktop' ? shell.openPath(r.path, 'overview') : r.id && shell.openId(r.id, 'overview', r.path)) },
     SEP,
-    { label: 'Open in Case Processor', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(r.path) },
+    { label: 'Open in MIRA Process', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(r.path) },
     ...(status === 'desktop' && r.path ? [{ label: 'Show in folder', icon: <FolderSearch size={14} />, onClick: () => { bridge()?.reveal(r.path!); } }] : []),
     { label: 'Copy path', icon: <Copy size={14} />, disabled: !r.path, onClick: async () => { if (r.path && await copyText(r.path)) toast('info', 'Path copied', r.path); } },
   ]);
@@ -77,7 +77,7 @@ export default function OpenCase() {
         <main className="ex-start">
           <div className="ex-start__inner">
             <section className="ex-start__hero">
-              <h1 className="ui-display-xl ex-start__title">Case Examiner</h1>
+              <h1 className="ui-display-xl ex-start__title">MIRA Examine</h1>
               <p className="ex-start__sub">Review, search and report on processed cases. Evidence is always opened read-only.</p>
               <div className="ex-start__actions">
                 <button className="start-action primary ui-surface-dark" onClick={() => shell.pickAndOpen()} autoFocus>
@@ -87,13 +87,13 @@ export default function OpenCase() {
                 </button>
                 <button className="start-action" onClick={() => shell.openProcessor()}>
                   <span className="start-action__ic"><Boxes size={22} /></span>
-                  <span className="start-action__text"><b>Process new evidence…</b><span>Create a case and add evidence in Case Processor</span></span>
+                  <span className="start-action__text"><b>Process new evidence…</b><span>Create a case and add evidence in MIRA Process</span></span>
                   <ArrowRight size={18} className="start-action__go" />
                 </button>
               </div>
               <div className="drop-hint">
                 <MousePointerClick size={16} />
-                <span>Tip: double-click a case’s <span className="mono">case.db</span> in Explorer, or choose <b>Open with Case Examiner</b> on a <span className="mono">.case</span> folder, to open it directly.</span>
+                <span>Tip: double-click a case’s <span className="mono">case.db</span> in Explorer, or choose <b>Open with MIRA Examine</b> on a <span className="mono">.case</span> folder, to open it directly.</span>
               </div>
               <div className="ex-start__facts">
                 <div className="ex-fact"><Lock size={16} /><b>Read-only</b>Source evidence is never modified.</div>

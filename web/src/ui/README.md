@@ -1,4 +1,4 @@
-# Case Analyser UI v2 — design system (`web/src/ui`)
+# Arcanix MIRA UI v2 — design system (`web/src/ui`)
 
 Implementation of `docs/DESIGN.md`: calm grey canvas, white cards with large radii and soft shadows, charcoal
 emphasis cards, light display numbers, pills everywhere, lime/lavender accents. React 18 + TypeScript, no runtime

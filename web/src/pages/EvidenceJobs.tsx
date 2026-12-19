@@ -1,5 +1,5 @@
-// Evidence (read-only in Case Examiner): sources, status, manifest hashes and background jobs.
-// Evidence is added and processed in Case Processor.
+// Evidence (read-only in MIRA Examine): sources, status, manifest hashes and background jobs.
+// Evidence is added and processed in MIRA Process.
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Boxes, ClipboardList, Download, FileOutput, HardDrive, KeyRound, Lock, Save, ShieldCheck } from 'lucide-react';
@@ -159,12 +159,12 @@ export default function EvidenceJobs() {
   return (
     <Page className="evd-page">
       <PageHead title="Evidence" badge={<Badge tone="neutral" variant="outline" icon={<Lock size={11} />}>Read-only</Badge>}
-        subtitle="Sources in this case. Evidence is added and processed in Case Processor."
+        subtitle="Sources in this case. Evidence is added and processed in MIRA Process."
         actions={<>
           <Button variant="secondary" leadingIcon={<ClipboardList />} disabled={!ev.length} onClick={() => setExh(ev[0]?.id ?? null)}
             title="Technical details of each exhibit: device identity, image, volume layout, processing summary (PDF / Word / HTML)">Technical details…</Button>
           <Button variant="secondary" leadingIcon={<ShieldCheck />} disabled={!ev.length || verify.isPending} onClick={() => verify.mutate()}>Verify case integrity</Button>
-          <Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>
+          <Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in MIRA Process</Button>
         </>} />
 
       <div className="evd-layout">
@@ -178,8 +178,8 @@ export default function EvidenceJobs() {
             </div>) : undefined}>
             {isLoading ? <SkeletonGroup><Skeleton lines={6} /></SkeletonGroup> : !ev.length ? (
               <EmptyState icon={<HardDrive />} title="No evidence yet"
-                description="Case Examiner opens cases read-only. Use Case Processor to add evidence folders and run processing; press F5 here to refresh."
-                actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>} />
+                description="MIRA Examine opens cases read-only. Use MIRA Process to add evidence folders and run processing; press F5 here to refresh."
+                actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in MIRA Process</Button>} />
             ) : (
               <div className="evd-rows">{ev.map((e) => <EvidenceRow key={e.id} e={e} onDetails={setExh} />)}</div>
             )}
@@ -190,7 +190,7 @@ export default function EvidenceJobs() {
         <div className="xs-stack">
           <Card title="Processing" subtitle="Ingest phases per evidence source, with recorded durations">
             {jobs.isLoading ? <SkeletonGroup><Skeleton lines={5} /></SkeletonGroup> : !ingest.length
-              ? <EmptyState size="sm" title="No processing runs" description="Ingest runs from Case Processor appear here." />
+              ? <EmptyState size="sm" title="No processing runs" description="Ingest runs from MIRA Process appear here." />
               : <IngestTree jobs={ingest} evidence={ev} />}
           </Card>
           <Card title="Background jobs" subtitle={`Keyword, verify and export jobs with live progress · times in ${tzLabel()}`}>

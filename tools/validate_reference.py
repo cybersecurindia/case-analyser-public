@@ -1,4 +1,4 @@
-"""Validate Case Analyser against public forensic reference images (docs/validation/reference-datasets.md).
+"""Validate Arcanix MIRA against public forensic reference images (docs/validation/reference-datasets.md).
 
     python tools/validate_reference.py --list
     python tools/validate_reference.py --dataset dftt-07-ntfs-undelete --image D:\\refdata\\7-undel-ntfs.zip

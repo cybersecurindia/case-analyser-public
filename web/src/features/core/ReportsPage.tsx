@@ -25,7 +25,7 @@ const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Wor
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
 /** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
-type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean; supertimeline?: boolean; connections?: number[] | false; exhibit?: boolean };
+type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean; supertimeline?: boolean; remote_access?: boolean; connections?: number[] | false; exhibit?: boolean };
 
 const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
@@ -48,6 +48,7 @@ const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'tagged_messages', label: 'Include tagged messages annex', desc: 'Chat messages, calls, locations and other records tagged individually, grouped by tag, with source item and locator' },
   { key: 'key_evidence', label: 'Include key evidence annex', desc: 'Starred items and records in your rank order, with snapshot hashes, verification, notes, thumbnails and message text' },
   { key: 'supertimeline', label: 'Include super timeline annex', desc: 'Every timestamped event in time order (first 2,000; export the full list from the Super timeline page) with source and time-basis notes' },
+  { key: 'remote_access', label: 'Include remote access annex', desc: 'Remote-control sessions (AnyDesk, TeamViewer, RDP …), files transferred and where they are in the case (rule + confidence), files not found, and fraud indicators labelled as investigative leads' },
 ];
 
 const MARKINGS = ['CONFIDENTIAL — LAW ENFORCEMENT SENSITIVE', 'OFFICIAL-SENSITIVE', 'RESTRICTED', 'SECRET', 'NOT PROTECTIVELY MARKED'];

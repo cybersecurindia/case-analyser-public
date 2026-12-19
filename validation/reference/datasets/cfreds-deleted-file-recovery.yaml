@@ -7,7 +7,7 @@ title: 'NIST CFTT Deleted File Recovery (DFR) test images'
 family: NIST CFTT / CFReDS
 publisher: 'NIST, Computer Forensics Tool Testing (CFTT) program / CFReDS'
 page: https://cfreds.nist.gov/   # search the portal for "deleted file recovery"; the CFTT test reports cite the image names
-licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'File lists with hashes are published with each DFR image (verify the current location on the portal).'
 description: 'Small FAT / NTFS / ext images with deleted files in controlled states (contiguous, fragmented, overwritten, deleted directories). Pass one image at a time; copy this definition per image (e.g. cfreds-dfr-01.yaml) when transcribing.'

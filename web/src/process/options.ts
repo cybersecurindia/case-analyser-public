@@ -33,6 +33,8 @@ export interface ProcOptions {
   include_secrets: boolean;
   // two-phase processing: first results fast, OCR / transcription / translation in phase 2 (analyser/ingest/speed.py)
   two_phase: boolean;
+  // targeted processing (analyser/ingest/targeted.py): null = full processing; else only these modules' files
+  targeted_modules: string[] | null;
 }
 
 export const GiB = 1024 ** 3;
@@ -59,6 +61,7 @@ export const DEFAULT_OPTIONS: ProcOptions = {
   translate: false,
   include_secrets: false,
   two_phase: false,
+  targeted_modules: null,
 };
 
 export interface Profile {
@@ -118,6 +121,7 @@ export function toIngestOptions(o: ProcOptions, passwords: string[], notes?: str
   const out: Record<string, unknown> = { ...o, passwords };
   if (o.workers === null) delete out.workers;
   if (o.mobile_apps === null || o.mobile_apps === undefined) delete out.mobile_apps;
+  if (!o.targeted_modules || !o.targeted_modules.length) delete out.targeted_modules;
   if (notes && notes.trim()) out.notes = notes.trim();
   return out;
 }
@@ -129,6 +133,7 @@ export function parsePasswords(s: string): string[] {
 /** Short human summary of a profile's effect, used on the review step and in tooltips. */
 export function optionsSummary(o: ProcOptions): string[] {
   const out: string[] = [];
+  if (o.targeted_modules && o.targeted_modules.length) out.push(`Targeted: ${o.targeted_modules.map((m) => (m === 'remote_access' ? 'Remote access' : m)).join(', ')} (other files listed only)`);
   out.push(o.store_natives ? 'Self-contained (natives copied)' : 'Index only (natives stay at source)');
   out.push(o.expand_archives ? `Expand containers (depth ${o.max_depth})` : 'Containers not expanded');
   if (o.ocr || o.ocr_images) out.push(`OCR ${[o.ocr ? 'scans' : '', o.ocr_images ? 'pictures' : ''].filter(Boolean).join(' + ')} (${o.ocr_langs})`);

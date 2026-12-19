@@ -5,7 +5,7 @@ title: 'NIST CFReDS Data Leakage Case (2015)'
 family: NIST CFReDS (Computer Forensic Reference Data Sets)
 publisher: 'NIST, Computer Forensic Reference Data Sets (CFReDS) project'
 page: https://cfreds.nist.gov/   # search the portal for "Data Leakage Case"; older copy under cfreds-archive.nist.gov/data_leakage_case/
-licence: 'NIST CFReDS data set; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+licence: 'NIST CFReDS data set; check the terms shown on the CFReDS portal page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'An answers document is published with the case on the CFReDS page (verify the current location on the portal).'
 description: 'Scenario of confidential data leaked by an employee: a Windows 7 PC image plus removable media images (USB / CD-R). The published questions cover USB device history, e-mail, web/cloud activity, file access, deleted and anti-forensic activity and burnt CD contents.'

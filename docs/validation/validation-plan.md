@@ -4,7 +4,7 @@ Status: DRAFT for review by the validating examiner and the approving officer. V
 
 ## 1. Purpose and principles
 
-This plan defines how Case Analyser is tested before it is used for casework, so that the results can be relied
+This plan defines how Arcanix MIRA is tested before it is used for casework, so that the results can be relied
 on, reproduced by another person and explained in court. It follows the structure used in commonly applied digital
 forensic tool-validation practice (for example the NIST Computer Forensics Tool Testing methodology, SWGDE
 recommendations for validation testing, and the method-validation expectations of ISO/IEC 17025 clause 7.2.2 as
@@ -56,7 +56,7 @@ prioritised review models, translation of any result into a legal conclusion.
 
 | Data set | What it is | Source of expected values |
 |---|---|---|
-| Demo data set | Fictional "Operation Silver Harbour" seizure (`python -m analyser demo-data`, fixed seed; 251 files, 4 evidence folders, nested zip/7z/tar/gz, mbox/eml/PST, scans, traps: unknown-password 7z, corrupt zip, extension mismatch). | **independent**: `demo/verify_demo_data.py` walks the data with the Python standard library and third-party readers (no Case Analyser code) and computes file and member hashes, e-mail counts, IBANs and card numbers with its own regular expressions; **planted**: identifiers written by the generator (`demo/story.py`); **baseline**: `validation/datasets/demo/ground_truth.json` (category counts, thread count, entity sets, keyword hits) - an earlier run of the tool, which becomes ground truth only after a person has reviewed it (fields `reviewed_by`, `reviewed_at`). |
+| Demo data set | Fictional "Operation Silver Harbour" seizure (`python -m analyser demo-data`, fixed seed; 251 files, 4 evidence folders, nested zip/7z/tar/gz, mbox/eml/PST, scans, traps: unknown-password 7z, corrupt zip, extension mismatch). | **independent**: `demo/verify_demo_data.py` walks the data with the Python standard library and third-party readers (no Arcanix MIRA code) and computes file and member hashes, e-mail counts, IBANs and card numbers with its own regular expressions; **planted**: identifiers written by the generator (`demo/story.py`); **baseline**: `validation/datasets/demo/ground_truth.json` (category counts, thread count, entity sets, keyword hits) - an earlier run of the tool, which becomes ground truth only after a person has reviewed it (fields `reviewed_by`, `reviewed_at`). |
 | Format corpus | `tests/corpus`: 211 real-world and synthetic files, provenance and licences in `tests/corpus/manifest.json`. | **corpus-expected**: `tests/corpus/expected.json` (minimum support level per file). |
 | Custom data set | Any folder with a ground-truth JSON (see `validation/README.md`); used by the fast automated test. | as supplied |
 

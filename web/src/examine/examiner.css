@@ -1,4 +1,4 @@
-/* Case Examiner chrome: dark icon rail (ref1), rounded content frame, quiet top bar, slim status bar; start screen;
+/* MIRA Examine chrome: dark icon rail (ref1), rounded content frame, quiet top bar, slim status bar; start screen;
    pop-out item window. Tokens only. */
 
 /* ------------------------------------------------------------------ frame */
@@ -136,6 +136,7 @@
 .ex-opt__l span { font-weight: 400; color: var(--ink-2); font-size: 12px; }
 .ex-about { display: flex; gap: calc(16px * var(--dz-s2)); align-items: center; }
 .ex-about .brand-logo { width: calc(56px * var(--dz-h)); height: calc(56px * var(--dz-h)); border-radius: calc(18px * var(--dz-r)); }
+.ex-about > svg { flex: none; }
 .ex-kv { display: grid; grid-template-columns: 130px 1fr; gap: 0; border-radius: var(--r-sm); background: var(--card-nested); overflow: hidden; }
 .ex-kv > div { padding: 8px calc(14px * var(--dz-s1)); font-size: 12.5px; border-bottom: 1px solid var(--line); min-width: 0; word-break: break-word; }
 .ex-kv > div:nth-last-child(-n + 2) { border-bottom: 0; }

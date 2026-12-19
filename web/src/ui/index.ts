@@ -1,5 +1,5 @@
 /**
- * Case Analyser UI v2 — design system entry point.
+ * Arcanix MIRA UI v2 — design system entry point.
  *
  *   import { Card, StatNumber, ListRow } from '../ui';      // also loads fonts.css + tokens.css once
  *
@@ -92,3 +92,7 @@ export { Dialog } from './components/Dialog';
 export type { DialogProps } from './components/Dialog';
 export { Tooltip } from './components/Tooltip';
 export type { TooltipProps } from './components/Tooltip';
+
+// brand
+export { BrandTile, BRAND } from './brand/BrandTile';
+export type { BrandApp } from './brand/BrandTile';

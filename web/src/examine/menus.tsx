@@ -1,11 +1,11 @@
-// Menu bar definition for Case Examiner (also the source of keyboard accelerators).
+// Menu bar definition for MIRA Examine (also the source of keyboard accelerators).
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Bookmark, Boxes, Clock, FileOutput, FileText, FilterIcon, FingerprintIcon, FolderOpen, FolderTree, Globe, Hash, HardDrive, KeyRound,
   BarChart3, CalendarClock, LayoutDashboard, ListChecks, MapPin, MessagesSquare, Network, RefreshCw, ScrollText, ShieldCheck, Tags, Waypoints, Workflow, X, Save,
-  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, Puzzle, Monitor, Smartphone, TabletSmartphone, Radar, ShieldAlert, AtSign, UsersRound, MapPinned, Bot, ScanFace, type LucideIcon,
+  AppWindow, Search, FileBadge, ClipboardCheck, Images, PackageOpen, Package, Puzzle, Monitor, Smartphone, TabletSmartphone, Radar, ShieldAlert, AtSign, UsersRound, MapPinned, Bot, ScanFace, MonitorSmartphone, type LucideIcon,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
@@ -117,7 +117,11 @@ export const MEDIA_VIEWS: ViewDef[] = [
 export const CRYPTO_VIEWS: ViewDef[] = [
   { to: 'crypto', label: 'Encryption & credentials', icon: ShieldAlert, hint: 'BitLocker recovery keys, stored credentials, Wi-Fi keys, browser logins, keychains, encryption / anti-forensics tools and encrypted files' },
 ];
-export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2, ...COURT_VIEWS, ...DOC_VIEWS, ...MEDIA_VIEWS, ...CRYPTO_VIEWS];
+/** Remote access & file transfers (features/remoteaccess): More views + Tools menu, not the View menu. */
+export const REMOTE_VIEWS: ViewDef[] = [
+  { to: 'remote-access', label: 'Remote access', icon: MonitorSmartphone, hint: 'AnyDesk, TeamViewer, RDP, AirDroid … sessions, files sent / received and where they are in the case, files not found, fraud leads' },
+];
+export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2, ...COURT_VIEWS, ...DOC_VIEWS, ...MEDIA_VIEWS, ...CRYPTO_VIEWS, ...REMOTE_VIEWS];
 export const viewDef = (to: string) => ALL_VIEWS.find((v) => v.to === to);
 
 /** Back/forward availability for the in-window navigation buttons (no browser chrome on the desktop). */
@@ -146,7 +150,7 @@ export function focusSearch(): boolean {
   return true;
 }
 
-/** F5: re-fetch everything shown for the case (data changes when Case Processor adds evidence). */
+/** F5: re-fetch everything shown for the case (data changes when MIRA Process adds evidence). */
 export function useRefresh(cid?: string) {
   const qc = useQueryClient();
   return () => {
@@ -292,13 +296,14 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'raw-search')!), hint: undefined },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'threat')!), hint: undefined },
         { ...viewItem(FEATURE2_VIEWS.find((v) => v.to === 'plugins')!), hint: undefined },
+        { ...viewItem(REMOTE_VIEWS[0]), hint: undefined },
         SEP,
         { label: 'Verify case integrity', icon: <ShieldCheck size={14} />, disabled: !inCase, onClick: verify },
         { label: 'Court readiness…', icon: <FileBadge size={14} />, hint: 'Integrity check, Section 63 certificate draft, validation report', disabled: !inCase, onClick: () => go('court') },
         { label: 'Court workflow', icon: <FileSignature size={14} />, disabled: !inCase, submenu: COURT_VIEWS.map((v) => ({ label: v.label, icon: <v.icon size={14} />, hint: v.hint, disabled: !inCase, onClick: () => go(v.to) })) },
         { label: 'Audit log', icon: <ScrollText size={14} />, disabled: !inCase, onClick: () => go('audit') },
         SEP,
-        { label: inCase ? 'Open in Case Processor' : 'Case Processor', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(caseInfo?.path) },
+        { label: inCase ? 'Open in MIRA Process' : 'MIRA Process', icon: <Boxes size={14} />, onClick: () => shell.openProcessor(caseInfo?.path) },
         ...(inCase && status === 'desktop' && caseInfo?.path ? [{ label: 'Show case folder', icon: <FolderOpen size={14} />, onClick: () => { bridge()?.reveal(caseInfo.path!); } }] : []),
         SEP,
         { label: 'Options…', onClick: () => shell.dialog('options') },
@@ -310,7 +315,7 @@ export function useExaminerMenus({ cid, caseInfo }: { cid?: string; caseInfo?: C
         { label: 'Query syntax', shortcut: 'F1', onClick: () => shell.dialog('query') },
         { label: 'Keyboard shortcuts', onClick: () => shell.dialog('shortcuts') },
         SEP,
-        { label: 'About Case Examiner', onClick: () => shell.dialog('about') },
+        { label: 'About Arcanix MIRA Examine', onClick: () => shell.dialog('about') },
       ],
     },
   ];

@@ -32,7 +32,7 @@ def elevation() -> dict:
             ok = False
         note = ("Running as Administrator: physical disks and volumes can be read." if ok else
                 "Not running as Administrator: Windows only lets an elevated program read a physical disk or "
-                "volume. Close Case Processor and start it again with right-click > Run as administrator. "
+                "volume. Close MIRA Process and start it again with right-click > Run as administrator. "
                 "Files, folders and existing images can be imaged without it.")
         return {"elevated": ok, "note": note}
     euid = os.geteuid() if hasattr(os, "geteuid") else -1

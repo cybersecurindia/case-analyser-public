@@ -37,7 +37,7 @@ function CaseShell({ cs, error }: { cs?: CaseDetail; error: unknown }) {
 
   // window title + remember the last view per case
   useEffect(() => {
-    const t = cs ? `Case Examiner — ${cs.name}` : 'Case Examiner';
+    const t = cs ? `Arcanix MIRA Examine — ${cs.name}` : 'Arcanix MIRA Examine';
     document.title = t;
     desk?.set_title(t).catch(() => {});
   }, [cs?.name, desk]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -142,7 +142,7 @@ def compute(con, list_id: int | None = None, terms: list[str] | None = None, sco
         {
           "report": "search_terms",
           "generated_at": "2026-12-17T10:00:00Z",                # UTC
-          "tool": {"name": "Case Analyser", "version": "0.1.0"},
+          "tool": {"name": "Arcanix MIRA", "version": "0.1.0"},
           "case": {"name", "case_number", "agency", "unit", "examiner"},     # case_info; null when not recorded
           "source": {"type": "keyword_list", "list_id": 3, "list_name": "Drugs", "list_last_run": iso|null}
                   | {"type": "ad_hoc"},

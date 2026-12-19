@@ -1,4 +1,4 @@
-// Case Processor › RAID / multi-disk arrays: group member images (md RAID, LVM spanning several disks, Windows
+// MIRA Process › RAID / multi-disk arrays: group member images (md RAID, LVM spanning several disks, Windows
 // dynamic disks) or reconstruct a hardware RAID from parameters, and save an array descriptor (*.caarray) that is
 // then added as ONE disk-image evidence. Engine: analyser/image/{mdraid,lvm,ldm,raidmap,arrays}.py;
 // docs/validation/volume-systems.md.

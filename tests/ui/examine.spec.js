@@ -1,4 +1,4 @@
-// Playwright checks for Case Examiner (browser fallback + simulated pywebview bridge).
+// Playwright checks for MIRA Examine (browser fallback + simulated pywebview bridge).
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +53,7 @@ async function menu(page, top, item) {
     await page.waitForSelector('.ov-title');
     await page.waitForSelector('.statusbar .sb-case');
     ok('open by path → Overview', /\/cases\/Operation-Silver-Harbour(-\d+)?\/overview/.test(page.url()), page.url());
-    ok('window title', (await page.title()) === 'Case Examiner — Operation Silver Harbour', await page.title());
+    ok('window title', (await page.title()) === 'Arcanix MIRA Examine — Operation Silver Harbour', await page.title());
     const sb = await page.locator('.statusbar').innerText();
     ok('status bar: case name, items, read-only badge', /Operation Silver Harbour/.test(sb) && /392 items/.test(sb) && /read-only/i.test(sb), sb.replace(/\n/g, ' | '));
     await shot(page, '03-overview');
@@ -179,7 +179,7 @@ async function menu(page, top, item) {
     await menu(page, 'View', 'Evidence');
     await page.waitForSelector('.ev-row');
     ok('Evidence page lists 4 sources, no add form', (await page.locator('.ev-row').count()) === 4 && (await page.locator('input[placeholder*="Exports"]').count()) === 0);
-    ok('Add evidence in Case Processor button', (await page.locator('button', { hasText: 'Add evidence in Case Processor' }).count()) >= 1);
+    ok('Add evidence in MIRA Process button', (await page.locator('button', { hasText: 'Add evidence in MIRA Process' }).count()) >= 1);
     await shot(page, '12-evidence');
 
     // Zoom: Ctrl+Plus, context menu stays under the cursor
@@ -266,10 +266,10 @@ async function menu(page, top, item) {
     ok('desktop: Open case… → pick_case → overview', (await called('pick_case')).length === 1);
     ok('desktop: add_recent called', (await called('add_recent')).some((c) => c[1] === CASE_PATH));
     await sleep(200);
-    ok('desktop: set_title', (await called('set_title')).some((c) => c[1] === 'Case Examiner — Operation Silver Harbour'));
+    ok('desktop: set_title', (await called('set_title')).some((c) => c[1] === 'Arcanix MIRA Examine — Operation Silver Harbour'));
 
     // Help › About uses app_info
-    await menu(page, 'Help', 'About Case Examiner');
+    await menu(page, 'Help', 'About Arcanix MIRA Examine');
     await page.waitForSelector('.modal');
     ok('About shows version from app_info', /9\.9\.9-test/.test(await page.locator('.modal').innerText()));
     await shot(page, '17-about');
@@ -277,7 +277,7 @@ async function menu(page, top, item) {
 
     // Evidence → open_processor(case path)
     await menu(page, 'View', 'Evidence');
-    await page.locator('button', { hasText: 'Add evidence in Case Processor' }).first().click();
+    await page.locator('button', { hasText: 'Add evidence in MIRA Process' }).first().click();
     ok('desktop: open_processor(case.path)', (await called('open_processor')).some((c) => c[1] === CASE_PATH));
 
     // Save native via context menu
@@ -326,7 +326,7 @@ async function menu(page, top, item) {
     // Close case → start screen, title reset
     await page.keyboard.press('Control+F4');
     await page.waitForSelector('.start-action');
-    ok('desktop: Close case → start screen + set_title("Case Examiner")', (await called('set_title')).some((c) => c[1] === 'Case Examiner'));
+    ok('desktop: Close case → start screen + set_title("Arcanix MIRA Examine")', (await called('set_title')).some((c) => c[1] === 'Arcanix MIRA Examine'));
     await ctx.close();
   }
 

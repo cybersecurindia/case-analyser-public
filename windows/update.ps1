@@ -1,7 +1,7 @@
 # =====================================================================================
-#  Case Analyser - background updater (run by the "Case Analyser Auto-Update" task every
-#  15 minutes and at sign-in, hidden). Also available as Start menu > Case Analyser >
-#  "Update Case Analyser now" (runs with -Show).
+#  Arcanix MIRA - background updater (run by the "Case Analyser Auto-Update" task every
+#  15 minutes and at sign-in, hidden). Also available as Start menu > Arcanix MIRA >
+#  "Update Arcanix MIRA now" (runs with -Show).
 #
 #  0. pinned.txt in the install folder -> never update (explains why with -Show; -Force overrides once)
 #     channel.txt = 'stable' -> only tagged releases vX.Y.Z are installed (docs/RELEASE.md)
@@ -82,7 +82,7 @@ function Install-SourceZip([string]$zip, [string]$dir, [string[]]$previous) {
     if (-not (Test-Path -LiteralPath (Join-Path $root 'analyser')) -or
         -not (Test-Path -LiteralPath (Join-Path $root 'requirements.txt'))) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
-        throw 'the downloaded archive is not a Case Analyser source archive'
+        throw 'the downloaded archive is not an Arcanix MIRA source archive'
     }
     $new = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $CA_Keep -notcontains $_.Name })
     $newNames = @($new | ForEach-Object { $_.Name })
@@ -107,7 +107,7 @@ function Install-SourceZip([string]$zip, [string]$dir, [string[]]$previous) {
         foreach ($n in $moved)  { Move-Item -LiteralPath (Join-Path $old $n) -Destination (Join-Path $dir $n) -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
-        throw "could not replace the application files (close Case Processor / Case Examiner and try again): $reason"
+        throw "could not replace the application files (close MIRA Process / MIRA Examine and try again): $reason"
     }
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
@@ -177,6 +177,75 @@ function Get-LatestReleaseTag([string]$repo, [string]$gitExe) {
 }
 # <<< update-channel
 
+# >>> shortcut-migration  (product renamed "Case Analyser" -> "Arcanix MIRA"; docs/INSTALLER.md)
+# Replaces shortcuts of the former names that point at THIS installation (desktop + Start menu folder
+# "Case Analyser") with shortcuts of the new names in the Start menu folder "Arcanix MIRA": same target, arguments,
+# working folder and window style, new icon. An old shortcut is removed only after its replacement was saved.
+# Idempotent (nothing left to do once the old shortcuts are gone); never throws; runs on every updater start, so
+# the first run of this script after the update that delivered it does the work.
+function Update-LegacyShortcuts([string]$dir) {
+    try {
+        $dir = $dir.TrimEnd('\')
+        $shell = New-Object -ComObject WScript.Shell
+        $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+        $oldMenu = Join-Path $programs 'Case Analyser'
+        $newMenu = Join-Path $programs 'Arcanix MIRA'
+        $desktop = [Environment]::GetFolderPath('Desktop')
+        $branding = Join-Path $dir 'packaging\branding'
+        $map = @(
+            @($desktop, 'Case Processor', $desktop, 'Arcanix MIRA Process', 'mira-process.ico'),
+            @($desktop, 'Case Examiner', $desktop, 'Arcanix MIRA Examine', 'mira-examine.ico'),
+            @($oldMenu, 'Case Processor', $newMenu, 'Arcanix MIRA Process', 'mira-process.ico'),
+            @($oldMenu, 'Case Examiner', $newMenu, 'Arcanix MIRA Examine', 'mira-examine.ico'),
+            @($oldMenu, 'Update Case Analyser now', $newMenu, 'Update Arcanix MIRA now', 'mira-setup.ico'),
+            @($oldMenu, 'Uninstall Case Analyser', $newMenu, 'Uninstall Arcanix MIRA', 'mira-setup.ico'),
+            @($oldMenu, 'Case Analyser folder', $newMenu, 'Arcanix MIRA folder', '')
+        )
+        $moved = 0
+        foreach ($m in $map) {
+            $old = Join-Path $m[0] ($m[1] + '.lnk')
+            if (-not (Test-Path -LiteralPath $old)) { continue }
+            $o = $shell.CreateShortcut($old)
+            $mine = ($o.TargetPath -ieq $dir) -or
+                    (("$($o.TargetPath) $($o.Arguments)").IndexOf($dir + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0)
+            if (-not $mine) { continue }
+            New-Item -ItemType Directory -Force -Path $m[2] | Out-Null
+            $newPath = Join-Path $m[2] ($m[3] + '.lnk')
+            $n = $shell.CreateShortcut($newPath)
+            $n.TargetPath = $o.TargetPath
+            $n.Arguments = $o.Arguments
+            $n.WorkingDirectory = $o.WorkingDirectory
+            $n.Description = ([string]$o.Description) -replace 'Case Analyser', 'Arcanix MIRA'
+            if ($o.WindowStyle) { $n.WindowStyle = $o.WindowStyle }
+            $icon = if ($m[4]) { Join-Path $branding $m[4] } else { '' }
+            if ($icon -and (Test-Path -LiteralPath $icon)) { $n.IconLocation = $icon }
+            elseif ($o.IconLocation) { $n.IconLocation = $o.IconLocation }
+            $n.Save()
+            if (Test-Path -LiteralPath $newPath) {
+                Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+                $moved++
+            }
+        }
+        if ((Test-Path -LiteralPath $oldMenu) -and -not @(Get-ChildItem -LiteralPath $oldMenu -Force -ErrorAction SilentlyContinue).Count) {
+            Remove-Item -LiteralPath $oldMenu -Force -ErrorAction SilentlyContinue
+        }
+        # uninstall entry (Settings > Apps): new display name and publisher (the key name stays CaseAnalyser)
+        $uk = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CaseAnalyser'
+        $u = Get-ItemProperty -LiteralPath $uk -ErrorAction SilentlyContinue
+        if ($u -and ([string]$u.InstallLocation).TrimEnd('\') -ieq $dir) {
+            $names = @{ 'Case Analyser' = 'Arcanix MIRA'; 'Case Examiner (free reader)' = 'Arcanix MIRA Examine (free reader)' }
+            if ($names.ContainsKey([string]$u.DisplayName)) { Set-ItemProperty -LiteralPath $uk -Name DisplayName -Value $names[[string]$u.DisplayName] }
+            if ([string]$u.Publisher -eq 'Case Analyser') { Set-ItemProperty -LiteralPath $uk -Name Publisher -Value 'Arcanix' }
+            $setupIcon = Join-Path $branding 'mira-setup.ico'
+            if ((Test-Path -LiteralPath $setupIcon) -and $u.DisplayIcon -and ([string]$u.DisplayIcon -ne $setupIcon)) {
+                Set-ItemProperty -LiteralPath $uk -Name DisplayIcon -Value $setupIcon
+            }
+        }
+        if ($moved) { Log "renamed $moved shortcut(s) to Arcanix MIRA" }
+    } catch { Log "shortcut rename skipped: $($_.Exception.Message)" }
+}
+# <<< shortcut-migration
+
 # one updater at a time
 $mutex = New-Object System.Threading.Mutex($false, 'Local\CaseAnalyserUpdate')
 if (-not $mutex.WaitOne(0)) { Log 'another update is running - skipped'; Done 0 }
@@ -191,10 +260,13 @@ try {
             Get-Content -LiteralPath $pin | ForEach-Object { Write-Host "  $_" }
             Write-Host ''
             Write-Host 'To update anyway: run the setup program again without /noupdate and /version,'
-            Write-Host "or delete $pin and choose 'Update Case Analyser now' again."
+            Write-Host "or delete $pin and choose 'Update Arcanix MIRA now' again."
         }
         Done 0
     }
+
+    # former product name -> Arcanix MIRA shortcuts (every run, cheap and idempotent; also after "up to date")
+    Update-LegacyShortcuts $Dir
 
     [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -301,8 +373,8 @@ try {
             if (Test-Path $dev) { & $py -m pip install -q --disable-pip-version-check -r $dev 2>&1 | Out-Null }
             Log 'libraries up to date'
         } else {
-            Log 'library install failed (Case Analyser open?) - will retry next run'
-            Toast 'Case Analyser update waiting' 'Close Case Processor and Case Examiner so the update can finish installing.'
+            Log 'library install failed (Arcanix MIRA open?) - will retry next run'
+            Toast 'Arcanix MIRA update waiting' 'Close MIRA Process and MIRA Examine so the update can finish installing.'
             Done 1
         }
     }
@@ -324,11 +396,11 @@ try {
 
     $running = Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" -ErrorAction SilentlyContinue |
                Where-Object { $_.CommandLine -match 'launch\.pyw|analyser' }
-    $restart = if ($running) { ' Restart Case Processor/Examiner to use it.' } else { '' }
+    $restart = if ($running) { ' Restart Arcanix MIRA Process / Examine to use it.' } else { '' }
     if ($testsOk) {
-        Toast 'Case Analyser updated' ("$summary" + $restart).Trim()
+        Toast 'Arcanix MIRA updated' ("$summary" + $restart).Trim()
     } else {
-        Toast 'Case Analyser updated - tests FAILED' "$last. Details: $Log"
+        Toast 'Arcanix MIRA updated - tests FAILED' "$last. Details: $Log"
     }
     Done 0
 }

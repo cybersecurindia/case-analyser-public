@@ -140,7 +140,7 @@ def test_update_respects_pin_and_zip_installs():
 def test_uninstall_keeps_cases_by_default():
     s = _text(WIN / "uninstall.ps1")
     assert "$RemoveCases" in s and "$keep = @('cases')" in s
-    assert "is not a Case Analyser installation" in s
+    assert "is not an Arcanix MIRA installation" in s
 
 
 def test_launcher_honours_reader_edition():

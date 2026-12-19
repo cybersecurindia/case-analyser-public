@@ -882,6 +882,21 @@ def _count(con, sql: str, args=()) -> int | None:
         return None
 
 
+def _scope(ev: dict) -> str:
+    """Full / targeted processing (analyser/ingest/targeted.py), with module versions and the upgrade history."""
+    try:
+        from analyser.ingest import targeted as T
+        o = _jl(ev.get("options"), {}) or {}
+        txt = T.scope_text(o)
+        if txt:
+            mods = T.module_info(T.requested(o) or [])
+            vers = ", ".join(f"{m['label']} v{m['version']}" for m in mods)
+            return f"{txt} ({vers}); other files listed with metadata only" if vers else txt
+        return T.history_text(o) or "Full processing"
+    except Exception:  # noqa: BLE001
+        return "Full processing"
+
+
 def _processing(case, ev: dict, img: dict | None, exc: dict | None) -> dict:
     con = case.db
     ev_id = ev["id"]
@@ -919,6 +934,7 @@ def _processing(case, ev: dict, img: dict | None, exc: dict | None) -> dict:
             _row("Reconciliation", ("balanced" if e["balanced"] else "NOT balanced \u2014 see the exception report")
                  if e else None),
             _row("Image processing profile", (img or {}).get("profile")),
+            _row("Processing scope", _scope(ev)),
             _row("Processing started", utc(first.get("started_at"))),
             _row("Processing finished", utc((last_done or {}).get("finished_at"))),
             _row("Ingest job(s)", ", ".join(f"#{j['id']} {j['status']}" for j in jobs) or None),

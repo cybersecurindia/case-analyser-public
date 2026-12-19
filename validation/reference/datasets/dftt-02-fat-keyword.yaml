@@ -6,14 +6,14 @@ title: 'DFTT #2 FAT Keyword Search Test'
 family: DFTT (Digital Forensics Tool Testing images)
 publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
 page: https://dftt.sourceforge.net/test2/index.html
-licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Arcanix MIRA.'
 status: answer-key-transcribed
 answer_key:
   url: https://dftt.sourceforge.net/test2/index.html
   retrieved: '2026-12-18'
   sha256: 2890d43060f24cc95154170579e0c0bf56363d22710febe01e58df187e15766a   # of the HTML page as retrieved
 description: 'FAT file system with ASCII strings placed in files, across file boundaries, in slack, in unallocated space, in a deleted file and in a directory entry; plus case-insensitive and grep regular-expression variations.'
-limitations: 'The page itself says not every string will be found by every tool and that this is acceptable when the tool documents its behaviour. Case Analyser''s keyword engine searches the extracted text of files (allocated, deleted, streams, carved) and their names; strings the answer key places in slack, unallocated space, across two files or in raw directory entries are reported N/A (outside the documented scope) with whatever the tool found. Regular expressions are grep (POSIX) syntax: [[:alpha:]]/[[:space:]] are translated to Python re syntax; the translation is shown in the report.'
+limitations: 'The page itself says not every string will be found by every tool and that this is acceptable when the tool documents its behaviour. Arcanix MIRA''s keyword engine searches the extracted text of files (allocated, deleted, streams, carved) and their names; strings the answer key places in slack, unallocated space, across two files or in raw directory entries are reported N/A (outside the documented scope) with whatever the tool found. Regular expressions are grep (POSIX) syntax: [[:alpha:]]/[[:space:]] are translated to Python re syntax; the translation is shown in the report.'
 downloads:
   - url: https://prdownloads.sourceforge.net/dftt/2-kwsrch-fat.zip?download
     file: 2-kwsrch-fat.zip
@@ -25,7 +25,7 @@ images:
     published: {md5: bac12239bd466fa6c86ceb0b0426da0a}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: b173fd82a052e2637cfeb89cf21a603817f072799a63decffbfc948fc19a06e6
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
 processing: {image_profile: full_carve}
 checks:
   - id: K01

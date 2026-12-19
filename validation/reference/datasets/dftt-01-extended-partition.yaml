@@ -6,14 +6,14 @@ title: 'DFTT #1 Extended DOS Partition Test'
 family: DFTT (Digital Forensics Tool Testing images)
 publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
 page: https://dftt.sourceforge.net/test1/index.html
-licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Arcanix MIRA.'
 status: answer-key-transcribed
 answer_key:
   url: https://dftt.sourceforge.net/test1/index.html
   retrieved: '2026-12-18'
   sha256: 48846ab0dd2e6ba714ef7fc383b5f5fee178d5349dac65e59f5a5b3ff94e1875   # of the HTML page as retrieved
 description: '150 MB raw disk image whose extended partition table has a hand-made third entry; a tool should show all six FAT16 partitions.'
-limitations: 'The page publishes no image hash; the SHA-256 recorded here was computed by the Case Analyser team on first download and only proves that later runs use the same file.'
+limitations: 'The page publishes no image hash; the SHA-256 recorded here was computed by the Arcanix MIRA team on first download and only proves that later runs use the same file.'
 downloads:
   - url: https://prdownloads.sourceforge.net/dftt/1-extend-part.zip?download
     file: 1-extend-part.zip
@@ -23,7 +23,7 @@ images:
     file: ext-part-test-2.dd
     size: 159989760
     sha256: b075ed83211765dd14f24390389b77b20ef688d70aaf69385e026b5513bdd8d2
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team (the page publishes no hash for this image)'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team (the page publishes no hash for this image)'
 processing: {image_profile: full_carve}
 checks:
   - id: P01

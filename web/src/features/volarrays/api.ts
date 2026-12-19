@@ -1,4 +1,4 @@
-// RAID / multi-disk arrays (analyser/features/volume_arrays.py). Case Processor only; the reader edition gets 403.
+// RAID / multi-disk arrays (analyser/features/volume_arrays.py). MIRA Process only; the reader edition gets 403.
 import { API_BASE, ApiError, getExaminer } from '../../api/client';
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {

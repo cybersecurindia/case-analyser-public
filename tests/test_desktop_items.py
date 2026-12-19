@@ -1,4 +1,4 @@
-"""Case Examiner desktop save endpoints: native item → chosen path, report → chosen path."""
+"""MIRA Examine desktop save endpoints: native item → chosen path, report → chosen path."""
 from __future__ import annotations
 
 import hashlib

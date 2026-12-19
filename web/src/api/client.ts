@@ -72,7 +72,7 @@ export const api = {
   openCase: (path: string) => post<CaseSummary>('/cases/open', { path }),
   getCase: (cid: string) => get<CaseDetail>(c(cid)),
   overview: (cid: string) => get<Overview>(`${c(cid)}/overview`),
-  /** Case record: number, agency, unit… (also written by Case Processor). */
+  /** Case record: number, agency, unit… (also written by MIRA Process). */
   caseInfo: (cid: string) => get<CaseInfo>(`${c(cid)}/process/info`),
   /** Feature bundle 1 counts for the shell (404 until the feature backend is present — callers treat that as "not available"). */
   findingsSummary: (cid: string, significance?: string) => get<FindingsSummary>(`${c(cid)}/findings`, { significance }),

@@ -1,4 +1,4 @@
-"""Start Case Processor or Case Examiner from a source installation.
+"""Start MIRA Process or MIRA Examine from a source installation.
 
 Used by the Start-menu / desktop shortcuts created by windows/install.ps1:
     pythonw.exe windows\\launch.pyw processor|examiner [case_path]
@@ -42,7 +42,7 @@ def log(msg: str) -> None:
         pass
 
 
-def message_box(text: str, title: str = "Case Analyser") -> None:
+def message_box(text: str, title: str = "Arcanix MIRA") -> None:
     if os.name == "nt":
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
@@ -57,7 +57,7 @@ def _port_open(port: int) -> bool:
 
 
 def _edition() -> str:
-    """'reader' (free Case Examiner) or 'full': env CASE_ANALYSER_EDITION, else <install>\\edition.txt."""
+    """'reader' (free MIRA Examine) or 'full': env CASE_ANALYSER_EDITION, else <install>\\edition.txt."""
     ed = (os.environ.get("CASE_ANALYSER_EDITION") or "").strip().lower()
     if not ed:
         try:
@@ -104,8 +104,8 @@ def main() -> None:
     if app not in ("processor", "examiner"):
         app = "examiner"
     if app == "processor" and _edition() == "reader":
-        message_box("This is the free Case Examiner (reader edition).\n\n"
-                    "Creating and processing cases needs the full Case Analyser.", "Case Examiner")
+        message_box("This is the free MIRA Examine (reader edition).\n\n"
+                    "Creating and processing cases needs the full Arcanix MIRA.", "MIRA Examine")
         app = "examiner"
     _tools_env()
     extra = sys.argv[2:]
@@ -134,5 +134,5 @@ if __name__ == "__main__":
         raise
     except BaseException:  # noqa: BLE001
         log(traceback.format_exc())
-        message_box(f"Case Analyser could not start.\n\nDetails were written to:\n{LOG}\n\n"
+        message_box(f"Arcanix MIRA could not start.\n\nDetails were written to:\n{LOG}\n\n"
                     f"{traceback.format_exc(limit=1).strip().splitlines()[-1]}")

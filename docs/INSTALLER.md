@@ -5,8 +5,8 @@ current user (no administrator rights) and starts the application.
 
 | File | Edition | Installs |
 |---|---|---|
-| `CaseAnalyserSetup.exe` | full | **Case Processor** + **Case Examiner** |
-| `CaseExaminerSetup.exe` | reader (free, licence-free viewer) | **Case Examiner** only - same engine, `edition.txt` = `reader` |
+| `CaseAnalyserSetup.exe` | full | **MIRA Process** + **MIRA Examine** |
+| `CaseExaminerSetup.exe` | reader (free, licence-free viewer) | **MIRA Examine** only - same engine, `edition.txt` = `reader` |
 
 Both are the same program (`installer/`, Go, about 2.3 MB each) with the edition baked in. The exe contains
 `windows/install.ps1` and `windows/versions.json`; everything else comes from the internet or from an offline
@@ -51,7 +51,7 @@ Nothing is written outside these places:
 |---|---|
 | `C:\CaseAnalyser` (or `/dir=`) | application, `runtime\python`, `.venv`, `tools`, `edition.txt`, `source.json`, `pinned.txt`, `cases\` |
 | `%LOCALAPPDATA%\CaseAnalyser` | logs (`setup.log`, `install.log`, `update.log`, `launch.log`), status files, download cache |
-| Start menu > Case Analyser, desktop | shortcuts |
+| Start menu > Arcanix MIRA, desktop | shortcuts |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CaseAnalyser` | uninstall entry (Settings > Apps) |
 | Task Scheduler: *Case Analyser Auto-Update* | only when automatic updates are on |
 
@@ -81,7 +81,7 @@ CaseAnalyserSetup.exe /version=<commit id or tag>
 ```
 
 Without `/noupdate` or `/version` the installation follows the `main` branch: a hidden task checks every 15
-minutes and at sign-in (see `docs/WINDOWS_SETUP.md`). *Start menu > Case Analyser > Update Case Analyser now*
+minutes and at sign-in (see `docs/WINDOWS_SETUP.md`). *Start menu > Arcanix MIRA > Update Arcanix MIRA now*
 explains the pin when the installation is pinned. To unpin: delete `<folder>\pinned.txt`, or run setup again
 without those options.
 
@@ -132,7 +132,7 @@ installer/build.sh        # needs Go 1.24+ and internet for the first run (Go mo
 
 It copies the scripts into `installer/embedded/`, runs `go vet` (for Windows and the build machine) and the
 unit tests, builds `dist/CaseAnalyserSetup.exe` and `dist/CaseExaminerSetup.exe` (version = `TOOL_VERSION` +
-git short sha; icon `packaging/icons/setup.ico`, version information and an `asInvoker` manifest are embedded
+git short sha; icon `packaging/branding/mira-setup.ico` (reader edition: `mira-examine.ico`), version information and an `asInvoker` manifest are embedded
 with `go-winres`, no cgo) and prints their SHA-256 (also `dist/SHA256SUMS.txt`). Publish the checksums with the
 files so recipients can verify them: `Get-FileHash CaseAnalyserSetup.exe`.
 
@@ -148,11 +148,32 @@ warning (immediately with an EV certificate; with a standard certificate after t
   `signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f cert.pfx /p <password> dist\CaseAnalyserSetup.exe dist\CaseExaminerSetup.exe`
   (or `/sha1 <thumbprint>` for a certificate on a token/HSM), then re-create `SHA256SUMS.txt`.
 * On Linux, inside the build: set `SIGN_CMD` (run per exe with `$IN`/`$OUT`), for example
-  `SIGN_CMD='osslsigncode sign -pkcs12 cert.pfx -pass "$PFX_PASS" -n "Case Analyser Setup" -t http://timestamp.digicert.com -in "$IN" -out "$OUT"' installer/build.sh`
+  `SIGN_CMD='osslsigncode sign -pkcs12 cert.pfx -pass "$PFX_PASS" -n "Arcanix MIRA Setup" -t http://timestamp.digicert.com -in "$IN" -out "$OUT"' installer/build.sh`
+
+## Renamed product: Case Analyser -> Arcanix MIRA
+
+Shortcuts are now *Arcanix MIRA Process* / *Arcanix MIRA Examine* (desktop and Start menu folder *Arcanix MIRA*,
+with *Update Arcanix MIRA now*, *Uninstall Arcanix MIRA*, *Arcanix MIRA folder*). Existing installations are
+migrated by `windows/update.ps1` (block `shortcut-migration`): on every run - also when there is nothing to
+update, so the run after the update that delivered the new script does it - each shortcut of the former names
+(*Case Processor*, *Case Examiner*, Start menu folder *Case Analyser*) **that points at this installation** is
+re-created under the new name with the same target, arguments, working folder and window style and the new icon
+(`packaging\branding\mira-*.ico`); the old one is deleted only after the new one was saved, and the emptied old
+folder is removed. The Settings > Apps entry gets the new display name and publisher *Arcanix* (its registry key
+stays `CaseAnalyser`). A fresh `install.ps1` creates the new names and removes old ones of the same folder;
+`uninstall.ps1` removes both. Unchanged on purpose: install folder, data folder, scheduled task name *Case Analyser
+Auto-Update*, exe names, setup file names (published download links), the Inno Setup `AppId` (upgrades find the
+installed copy; `UsePreviousGroup=no` + `[InstallDelete]` move its Start menu entries to *Arcanix MIRA*).
+
+The frozen build (`packaging/case_analyser.spec`) shows a launch splash (`packaging/branding/splash-*.png`) from the
+moment the exe starts; the app's own splash window (`analyser/desktop/splash.py`) takes over while the engine starts
+and closes when the main window has loaded. Set `CA_NO_SPLASH=1` to skip the in-app splash. Both exes carry an
+`asInvoker` manifest: they never ask for administrator rights (imaging a physical disk explains how to start the app
+elevated). Version resources: CompanyName *Arcanix*, ProductName *Arcanix MIRA*.
 
 ## Uninstall
 
-*Settings > Apps > Case Analyser > Uninstall*, or *Start menu > Case Analyser > Uninstall Case Analyser*, or
+*Settings > Apps > Arcanix MIRA > Uninstall*, or *Start menu > Arcanix MIRA > Uninstall Arcanix MIRA*, or
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File C:\CaseAnalyser\windows\uninstall.ps1 [-Quiet] [-RemoveCases]
@@ -169,7 +190,7 @@ winget stay (shared with other programs). Log: `%LOCALAPPDATA%\CaseAnalyser\unin
 |---|---|
 | "Windows protected your PC" | unsigned exe - *More info > Run anyway*, or sign the exe (above) |
 | Setup stopped at step 2/3/4 with a download error | internet/proxy/firewall: `github.com`, `codeload.github.com`, `api.nuget.org`, `pypi.org`, `files.pythonhosted.org`, `raw.githubusercontent.com` must be reachable; run the exe again (it continues), or use an offline bundle |
-| "could not replace the application files" | close Case Processor / Case Examiner and run the exe again |
+| "could not replace the application files" | close MIRA Process / MIRA Examine and run the exe again |
 | "this computer does not allow script files" | informational: a policy blocks `.ps1` files, setup continues with the direct method. If PowerShell itself is blocked (AppLocker / Constrained Language Mode) ask the administrator to allow it |
 | Cannot create `C:\CaseAnalyser` | use `/dir=` with a folder the user may write to, e.g. `/dir=%LOCALAPPDATA%\Programs\CaseAnalyser` |
 | WebView2 warning | the application opens in the web browser instead; install "WebView2 Runtime" from Microsoft later |

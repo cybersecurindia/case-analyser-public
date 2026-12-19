@@ -133,7 +133,7 @@ function Completion({ status, sum, totals, scope, scopeCount, onExport, onExamin
           </div>
         </div>
         <div className="pp-complete__actions">
-          <Button variant="primary" leadingIcon={<ExternalLink size={16} />} onClick={onExamine}>Open in Case Examiner</Button>
+          <Button variant="primary" leadingIcon={<ExternalLink size={16} />} onClick={onExamine}>Open in MIRA Examine</Button>
           <div className="pp-complete__secondary">
             <Button variant="secondary" size="sm" leadingIcon={<FileDown size={14} />} onClick={onExport} loading={exporting}>{exporting ? 'Preparing…' : 'Processing report'}</Button>
             <Button variant="ghost" size="sm" leadingIcon={<Plus size={14} />} onClick={onAdd}>Add evidence</Button>

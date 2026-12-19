@@ -1,7 +1,7 @@
 # Cross-case intelligence and watch lists — design, data minimisation, validation
 
 Modules: `analyser/features/intel_store.py` (store), `analyser/features/intel.py` (index, matching, search),
-`analyser/features/watchlists.py` (watch lists). UI: Case Examiner › Tools › *Cross-case intelligence* and
+`analyser/features/watchlists.py` (watch lists). UI: MIRA Examine › Tools › *Cross-case intelligence* and
 *Watch lists*; "Seen in N other cases" chips on the Entities page; Overview insights. Tests: `tests/test_intel.py`.
 
 ## 1. What is stored, where

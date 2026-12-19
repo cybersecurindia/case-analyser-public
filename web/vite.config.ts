@@ -7,8 +7,8 @@ const mock = process.env.VITE_MOCK === '1';
 
 /**
  * Multi-page app: each desktop application is its own HTML entry.
- *   /examine/*  -> examine.html (Case Examiner, React Router basename "/examine")
- *   /process/*  -> process.html (Case Processor, owned by the Process UI)
+ *   /examine/*  -> examine.html (MIRA Examine, React Router basename "/examine")
+ *   /process/*  -> process.html (MIRA Process, owned by the Process UI)
  *   /           -> index.html   (tiny developer chooser)
  * The FastAPI server does the same SPA fallback in production (analyser/api/app.py).
  */

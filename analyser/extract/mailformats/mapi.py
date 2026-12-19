@@ -408,7 +408,7 @@ def build_ics(p, item, msg_class: str, notes: list[str] | None = None) -> bytes:
     end = p.time(N_APPT_END) or p.time(P_END)
     subject = strip_subject(p.str(P_SUBJECT))
     desc = _desc(item)
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Case Analyser//Outlook item export//EN", "BEGIN:VEVENT"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Arcanix MIRA//Outlook item export//EN", "BEGIN:VEVENT"]
     uid = p.str(P_MESSAGE_ID) or f"pst-{getattr(item, 'identifier', 0)}"
     lines.append(f"UID:{_ics_text(uid)}")
     for k, v in (("DTSTART", _ics_dt(start)), ("DTEND", _ics_dt(end)),

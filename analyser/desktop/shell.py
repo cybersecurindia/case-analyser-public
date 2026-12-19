@@ -1,8 +1,10 @@
-"""The desktop window of Case Processor / Case Examiner (pywebview: WebView2 on Windows, Qt/GTK elsewhere).
+"""The desktop window of Arcanix MIRA Process / MIRA Examine (pywebview: WebView2 on Windows, Qt/GTK elsewhere).
 
-Start-up: single-instance check (forward the case path to a running instance and exit) -> API server thread on
-127.0.0.1 -> window loading ``/__auth?t=<token>&next=<page>`` -> GUI loop. On close: optional warning about running
-jobs (ingest processes are detached and keep running), window geometry saved, server stopped gracefully.
+Start-up: single-instance check (forward the case path to a running instance and exit) -> launch splash
+(analyser/desktop/splash.py) -> API server thread on 127.0.0.1 -> window loading ``/__auth?t=<token>&next=<page>``
+-> GUI loop (with the splash, the engine start and the main window run from the splash's boot thread, so the GUI
+loop is already running and the splash animates meanwhile). On close: optional warning about running jobs (ingest
+processes are detached and keep running), window geometry saved, server stopped gracefully.
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ import urllib.parse
 from analyser import runtime
 
 from . import bridge as br
-from . import instance
+from . import instance, splash
 from .common import (
     APPS,
     DEFAULT_SIZE,
@@ -87,6 +89,7 @@ class Shell:
         self._maximized = bool(self._geom.get("maximized"))
         self._closing_ok = False
         self.popouts: list = []
+        self.splash = splash.Splash(kind)
 
     # ================================================================ run
     def run(self, argv: list[str] | None = None) -> int:
@@ -110,6 +113,7 @@ class Shell:
             if instance.send(self.kind, {"cmd": "open", "path": case_arg}, timeout=15, data_dir=self.data_dir):
                 log.info("forwarded to the running instance: %r", case_arg)
                 return 0
+            splash.pyi_close()
             message_box(self.title, f"{self.title} is already running but does not respond.\n\n"
                                     f"Close it (or end it in Task Manager) and try again.\n\nLog: {logfile}")
             return 1
@@ -123,15 +127,66 @@ class Shell:
             import webview
         except Exception as e:  # noqa: BLE001
             log.exception("pywebview not available")
+            splash.pyi_close()
             message_box(self.title, f"The window component could not be loaded:\n{e}\n\n"
                                     f"Install it with: pip install pywebview\n\nLog: {logfile}")
             return 1
+        webview.settings["ALLOW_DOWNLOADS"] = True            # plain <a download> keeps working (Save dialog)
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+        # Launch splash (analyser/desktop/splash.py): shown while the engine starts and the main window loads.
+        # Without it (disabled, or it could not be created) the start-up below runs before the GUI loop, as before.
+        self.splash = splash.Splash(self.kind)
+        with_splash = self.splash.create(webview, version())
+        rc = {"code": 0}
+        if not with_splash and not self._prepare_main(webview, args, case_arg, logfile):
+            return 1
+
+        def boot():          # GUI loop running (splash on screen): start the engine, then open the main window
+            try:
+                if not self._prepare_main(webview, args, case_arg, logfile):
+                    rc["code"] = 1
+            except Exception:  # noqa: BLE001
+                log.exception("start-up failed")
+                rc["code"] = 1
+            if rc["code"]:
+                self.splash.close()
+
+        storage = os.path.join(self.data_dir, "webview", self.kind)
+        os.makedirs(storage, exist_ok=True)
+        icon = icon_path(self.kind)
+        # Windows/WebView2: one persistent profile shared by all windows of the app (local storage survives
+        # restarts). pywebview's Qt backend creates one *named* profile per window, and Qt cannot run two profiles
+        # on the same storage path (pop-out windows break) - so the Linux/macOS development backends run private.
+        private = not WIN
+        try:
+            webview.start(boot if with_splash else None, gui=args.gui or None, debug=args.debug,
+                          private_mode=private, storage_path=storage, icon=icon)
+        except Exception as e:  # noqa: BLE001
+            log.exception("GUI failed")
+            splash.pyi_close()
+            hint = ("\n\nArcanix MIRA needs the Microsoft Edge WebView2 Runtime:\n"
+                    "https://developer.microsoft.com/microsoft-edge/webview2/") if WIN else ""
+            message_box(self.title, f"The application window could not be opened:\n{e}{hint}\n\nLog: {logfile}")
+            return 1
+        finally:
+            splash.pyi_close()
+            self._save_geometry()
+            if self.server is not None:
+                self.server.stop()
+            log.info("%s closed", self.title)
+        return rc["code"]
+
+    def _prepare_main(self, webview, args, case_arg, logfile) -> bool:
+        """Start the local engine and create the main window (before the GUI loop, or from the splash's boot
+        thread once it runs). False after an error that was already reported to the user."""
+        self.splash.status("Starting the local engine\u2026")
         try:
             self.server = Server(runtime.default_case_dir(), port=self.settings.get("ports", self.kind)).start()
         except Exception as e:  # noqa: BLE001
             log.exception("server start failed")
+            self.splash.close()
             message_box(self.title, f"{self.title} could not start its local engine:\n{e}\n\nLog: {logfile}")
-            return 1
+            return False
         self.settings.put(self.server.port, "ports", self.kind)
         def background():
             # recent cases may sit on slow / disconnected drives: never delay the window for them
@@ -144,14 +199,14 @@ class Shell:
 
         next_path, title = self.page, self.title
         if case_arg:
+            self.splash.status("Opening case\u2026")
             try:
                 next_path, title = self._open_case(case_arg)
             except Exception as e:  # noqa: BLE001
                 log.warning("cannot open %s: %s", case_arg, e)
                 next_path = self.page + "?" + urllib.parse.urlencode({"error": f"Cannot open {case_arg}: {e}"})
 
-        webview.settings["ALLOW_DOWNLOADS"] = True            # plain <a download> keeps working (Save dialog)
-        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+        self.splash.status("Opening the window\u2026")
         geom = self._initial_geometry(webview)
         self.window = webview.create_window(
             title, url=self.server.auth_url(next_path), js_api=br.Bridge(self),
@@ -166,29 +221,9 @@ class Shell:
         ev.restored += self._on_restored
         ev.loaded += self._on_loaded
         ev.closed += self._on_main_closed
+        self.splash.main_created()
         self.instance.listen(self._on_forward)
-
-        storage = os.path.join(self.data_dir, "webview", self.kind)
-        os.makedirs(storage, exist_ok=True)
-        icon = icon_path(self.kind)
-        # Windows/WebView2: one persistent profile shared by all windows of the app (local storage survives
-        # restarts). pywebview's Qt backend creates one *named* profile per window, and Qt cannot run two profiles
-        # on the same storage path (pop-out windows break) - so the Linux/macOS development backends run private.
-        private = not WIN
-        try:
-            webview.start(gui=args.gui or None, debug=args.debug, private_mode=private, storage_path=storage,
-                          icon=icon)
-        except Exception as e:  # noqa: BLE001
-            log.exception("GUI failed")
-            hint = ("\n\nCase Analyser needs the Microsoft Edge WebView2 Runtime:\n"
-                    "https://developer.microsoft.com/microsoft-edge/webview2/") if WIN else ""
-            message_box(self.title, f"The application window could not be opened:\n{e}{hint}\n\nLog: {logfile}")
-            return 1
-        finally:
-            self._save_geometry()
-            self.server.stop()
-            log.info("%s closed", self.title)
-        return 0
+        return True
 
     # ============================================================ cases
     def _open_case(self, path: str) -> tuple[str, str]:
@@ -300,6 +335,7 @@ class Shell:
     # =========================================================== events
     def _on_loaded(self):
         self._inject_guard(self.window)
+        self.splash.close()          # the page is on screen: the launch splash has done its job
 
     @staticmethod
     def _inject_guard(window):
@@ -408,7 +444,7 @@ def close_warning(kind: str, jobs: list[dict]) -> str | None:
         lines += [f"   \u2022 {j['case_name']} \u2014 job {j['job_id']}" for j in detached[:8]]
         lines.append("")
         lines.append("Processing continues in the background after this window closes. "
-                     "Reopen Case Processor at any time to follow its progress.")
+                     "Reopen MIRA Process at any time to follow its progress.")
     if inproc:
         if lines:
             lines.append("")

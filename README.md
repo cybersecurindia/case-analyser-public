@@ -1,19 +1,27 @@
-# Case Analyser
+# Arcanix MIRA
 
 Forensic indexing and examination for law enforcement. Two Windows desktop apps:
-**Case Processor** (create cases, acquire and add evidence, process) and **Case Examiner** (free reader
+**MIRA Process** (create cases, acquire and add evidence, process) and **MIRA Examine** (free reader
 edition: review, report). Evidence — logical folders, forensic disk images, mobile extractions and backups —
 is processed into a **self-contained case** (natives + text + index + audit hash chain in one folder) and
 examined offline.
 
-**Full documentation:** [docs/manual/Case_Analyser_Documentation.pdf](docs/manual/Case_Analyser_Documentation.pdf)
+**Full documentation:** [docs/manual/Arcanix_MIRA_Documentation.pdf](docs/manual/Arcanix_MIRA_Documentation.pdf)
 (rebuild with `.venv/bin/python docs/manual/build_manual.py`). Per-feature method, limits and validation
 status: [docs/validation/](docs/validation/). Many features are validated on synthetic data only — see the
 manual's Validation part before relying on a result in court.
 
+**Name.** The product was called *Case Analyser* (apps *Case Processor* / *Case Examiner*) before it became
+**Arcanix MIRA** (*Arcanix MIRA Process* / *Arcanix MIRA Examine*, company *Arcanix*). Technical names are kept for
+compatibility: the Python package `analyser` (`python -m analyser`), `CaseProcessor.exe` / `CaseExaminer.exe`, the
+install folders (`C:\CaseAnalyser`, `Program Files\Case Analyser`), the data folder `%LOCALAPPDATA%\CaseAnalyser`,
+the *Case Analyser Auto-Update* task, the case folder format and the API. Existing installations rename their
+shortcuts automatically on the next update (`windows/update.ps1`). Branding artwork: `tools/branding/make_branding.py`
+→ `packaging/branding/`.
+
 ## Quick start
 
-**Windows 10/11 — one line in PowerShell** (installs everything, creates Case Processor / Case Examiner shortcuts, enables automatic updates):
+**Windows 10/11 — one line in PowerShell** (installs everything, creates MIRA Process / MIRA Examine shortcuts, enables automatic updates):
 ```powershell
 irm https://raw.githubusercontent.com/cybersecurindia/case-analyser-public/main/windows/install.ps1 | iex
 ```

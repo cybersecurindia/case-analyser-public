@@ -89,7 +89,7 @@ function TemplateDetail({ id, onClose, onApply }: { id: string; onClose: () => v
           )}
           {tab === 'processing' && (
             <div className="tp-two">
-              <div><div className="ui-micro tp-faint">Processing preset (Case Processor, new evidence)</div>
+              <div><div className="ui-micro tp-faint">Processing preset (MIRA Process, new evidence)</div>
                 <ul className="tp-list">{Object.entries(t.processing).map(([k, v]) => <li key={k}>{procText(k, v)}</li>)}</ul>
                 <ul className="tp-list tp-faint">{t.processing_notes.map((n) => <li key={n}>{n}</li>)}</ul></div>
               <div><div className="ui-micro tp-faint">Look first at</div>
@@ -148,7 +148,7 @@ function ApplyDialog({ cid, id, onClose, onApplied }: { cid: string; id: string;
             </table>
             <p className="tp-small">{p.case_items ? `The case has ${fmtNum(p.case_items)} items: new keyword lists are scanned and new rules run right after applying.` : 'The case has no items yet: keyword lists and rules run automatically when processing finishes.'}</p>
             {Object.keys(p.processing).length > 0 && (
-              <div className="tp-note"><b>Processing preset</b> — applies to evidence processed from now on (set it in Case Processor’s options); evidence already processed is not changed: {Object.entries(p.processing).map(([k, v]) => procText(k, v)).join('; ')}.</div>
+              <div className="tp-note"><b>Processing preset</b> — applies to evidence processed from now on (set it in MIRA Process’s options); evidence already processed is not changed: {Object.entries(p.processing).map(([k, v]) => procText(k, v)).join('; ')}.</div>
             )}
             {p.hash_sets.required && <div className="tp-note tp-note--alert"><b>Hash sets required.</b> {p.hash_sets.guidance}</div>}
             <p className="tp-faint tp-small">{p.disclaimer}</p>

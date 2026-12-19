@@ -2,7 +2,7 @@
 
 ## Setup program (recommended)
 
-Run **`CaseAnalyserSetup.exe`** (Case Processor + Case Examiner) or **`CaseExaminerSetup.exe`** (free Case
+Run **`CaseAnalyserSetup.exe`** (MIRA Process + MIRA Examine) or **`CaseExaminerSetup.exe`** (free Case
 Examiner reader). It downloads and installs everything for the current user - no administrator rights, no Git,
 no system Python - and starts the application. Options, offline bundle, uninstall and troubleshooting:
 [INSTALLER.md](INSTALLER.md).
@@ -15,11 +15,11 @@ Open **PowerShell** (Start menu → type `PowerShell` → Enter) and paste this 
 irm https://raw.githubusercontent.com/cybersecurindia/case-analyser-public/main/windows/install.ps1 | iex
 ```
 
-It downloads Case Analyser to `C:\CaseAnalyser` (an existing git checkout there is updated in place; your
+It downloads Arcanix MIRA to `C:\CaseAnalyser` (an existing git checkout there is updated in place; your
 `cases`, `.venv` and `tools` are kept), sets up a private Python 3.12 in `runtime\python` (an existing healthy
 `.venv` is reused), installs the libraries, portable 7-Zip and Tesseract OCR in `tools\` (existing
-installations are reused), OCR language data and the WebView2 runtime if missing, creates **Case Processor**
-and **Case Examiner** shortcuts on the desktop and in Start menu → Case Analyser, registers an uninstall
+installations are reused), OCR language data and the WebView2 runtime if missing, creates **MIRA Process**
+and **MIRA Examine** shortcuts on the desktop and in Start menu → Arcanix MIRA, registers an uninstall
 entry and turns on **automatic updates**. Run it again any time to repair. Reader edition:
 `$env:CA_EDITION = 'reader'` before the line; all options are listed at the top of `windows/install.ps1`.
 
@@ -27,15 +27,15 @@ entry and turns on **automatic updates**. Run it again any time to repair. Reade
 A hidden task (*Case Analyser Auto-Update*) checks GitHub every 15 minutes and at sign-in. When there is a new
 version it installs it (with git in a git checkout, otherwise by downloading the source zip and swapping the
 application files), installs any new libraries, runs the quick tests and shows a Windows notification
-("Case Analyser updated – …" or "tests FAILED"). If the laptop was off, it catches up right after sign-in.
-* Update immediately: Start menu → Case Analyser → **Update Case Analyser now**.
+("Arcanix MIRA updated – …" or "tests FAILED"). If the laptop was off, it catches up right after sign-in.
+* Update immediately: Start menu → Arcanix MIRA → **Update Arcanix MIRA now**.
 * Logs: `%LOCALAPPDATA%\CaseAnalyser\update.log`, last result in `update-status.json`.
 * Turn off: Task Scheduler → *Case Analyser Auto-Update* → Disable.
 * **Pinned installations** (setup run with `/noupdate` or `/version=`, or a `pinned.txt` in the install
   folder) never update; delete `pinned.txt` or run setup again without those options to follow `main` again.
 
 ### Uninstall
-Settings → Apps → Case Analyser, or Start menu → Case Analyser → **Uninstall Case Analyser**. Cases are kept.
+Settings → Apps → Arcanix MIRA, or Start menu → Arcanix MIRA → **Uninstall Arcanix MIRA**. Cases are kept.
 
 ---
 

@@ -1,4 +1,4 @@
-// Case Processor shell: ref3 sidebar (NavTree) + quiet top bar; start screen → new-case wizard / open case → dashboard.
+// MIRA Process shell: ref3 sidebar (NavTree) + quiet top bar; start screen → new-case wizard / open case → dashboard.
 // URL contract (docs/DESKTOP.md): /process/?case=<id> opens that case's dashboard directly.
 // Also: ?new=1 (new-case wizard), ?case=<id>&add=1 (add evidence), ?case=<id>&tab=<tab>, ?path=<case folder>.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -164,7 +164,7 @@ export default function App() {
   const s = status.data && status.data.case.id === cid ? status.data : undefined;
 
   useEffect(() => {
-    const title = info.data && cid ? `${info.data.name} — Case Processor` : 'Case Processor';
+    const title = info.data && cid ? `Arcanix MIRA Process — ${info.data.name}` : 'Arcanix MIRA Process';
     document.title = title;
     void bridge()?.set_title(title)?.catch?.(() => undefined);
   }, [info.data, cid]);
@@ -181,7 +181,7 @@ export default function App() {
       <div className="pp-frame">
         <header className="pp-top">
           <nav className="pp-crumbs" aria-label="Breadcrumb">
-            <span className="pp-crumbs__root">Case Processor</span>
+            <span className="pp-crumbs__root">MIRA Process</span>
             {crumbs.map((c, i) => (
               <span key={i} className="pp-crumbs__part">
                 <ChevronRight size={14} aria-hidden="true" className="pp-crumbs__sep" />

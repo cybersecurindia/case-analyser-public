@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 REM ======================================================================
-REM  Case Analyser - one-time setup for Windows 10/11 (64-bit)
+REM  Arcanix MIRA - one-time setup for Windows 10/11 (64-bit)
 REM  Installs (if missing): Python 3.12, Tesseract OCR, 7-Zip  (via winget)
 REM  Then: Python virtual environment + libraries, OCR language data.
 REM  Safe to run again at any time.
@@ -94,5 +94,5 @@ python -m analyser.extract.ocr
 python -c "from analyser.api.routes.system import _archives as a; r=a(); r.pop('tools',None); print('Archives:', ', '.join(k for k,v in r.items() if v)); print('Missing :', ', '.join(k for k,v in r.items() if not v) or 'none')"
 echo --------------------------------------------------
 echo.
-echo Setup complete. Run start.bat to launch Case Analyser.
+echo Setup complete. Run start.bat to launch Arcanix MIRA.
 endlocal

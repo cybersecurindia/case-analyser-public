@@ -1,4 +1,4 @@
-# Case Analyser — architecture & module contracts
+# Arcanix MIRA — architecture & module contracts
 
 Forensic tool for law-enforcement analysts: ingest logical folders, forensic disk images and mobile
 extractions, expand everything nested inside them, build a **self-contained case** (natives + text +

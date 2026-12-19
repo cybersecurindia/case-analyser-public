@@ -1,4 +1,4 @@
-"""Case Processor endpoints (analyser/api/routes/process.py) and the live progress fields of ingest jobs."""
+"""MIRA Process endpoints (analyser/api/routes/process.py) and the live progress fields of ingest jobs."""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-// Playwright checks for Case Processor › RAID / multi-disk… (web/src/features/volarrays, analyser/features/volume_arrays.py).
+// Playwright checks for MIRA Process › RAID / multi-disk… (web/src/features/volarrays, analyser/features/volume_arrays.py).
 // Real backend, built UI, synthetic md RAID-5 member images (tests/volsys_builders.py):
 //   .venv/bin/python -c "import sys; sys.path.insert(0,'tests'); import volsys_builders as B, os; os.makedirs('/tmp/va_ws/_img', exist_ok=True); \
 //     m,_=B.md_array('5', B.fat16(B.sample_files('ui')), 3, seed='ui'); [open(f'/tmp/va_ws/_img/disk{k+1}.raw','wb').write(x) for k,x in enumerate(m)]; \

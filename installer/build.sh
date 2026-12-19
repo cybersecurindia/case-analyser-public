@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the two Windows setup programs on Linux/macOS (no Windows, no cgo needed):
 #
-#   dist/CaseAnalyserSetup.exe   full edition  (Case Processor + Case Examiner)
-#   dist/CaseExaminerSetup.exe   reader edition (free Case Examiner)
+#   dist/CaseAnalyserSetup.exe   full edition  (Arcanix MIRA Process + MIRA Examine)
+#   dist/CaseExaminerSetup.exe   reader edition (free Arcanix MIRA Examine)
 #
 #   installer/build.sh           sync scripts, vet, test, build both, print SHA-256
 #   installer/build.sh test      sync scripts, vet + unit tests only
@@ -15,7 +15,7 @@
 #     -> osslsigncode with the customer's PFX (Linux/macOS); on Windows sign the finished exes with
 #        signtool sign /fd SHA256 /f customer.pfx /p ... /tr <timestamp-url> /td SHA256 dist\*.exe
 # or a fully custom command:
-#   SIGN_CMD='osslsigncode sign -pkcs12 cert.pfx -pass "$PFX_PASS" -n "Case Analyser Setup" \
+#   SIGN_CMD='osslsigncode sign -pkcs12 cert.pfx -pass "$PFX_PASS" -n "Arcanix MIRA Setup" \
 #             -t http://timestamp.digicert.com -in "$IN" -out "$OUT"'
 # SIGN_CMD is run once per exe with IN=<unsigned exe> OUT=<signed exe>. On Windows use signtool on the
 # finished files instead (see docs/INSTALLER.md).
@@ -65,11 +65,11 @@ go test ./...
 
 # 4. build
 mkdir -p "$dist"
-build_one() {   # edition  exe-name  product-name
-    local edition="$1" name="$2" product="$3"
+build_one() {   # edition  exe-name  product-name  icon (packaging/branding)
+    local edition="$1" name="$2" product="$3" icon="$4"
     rm -f "$here"/rsrc_windows_*.syso
     mkdir -p winres
-    sed -e "s/@FILEVER@/$filever/g" -e "s/@VERSION@/$version/g" -e "s/@PRODUCT@/$product/g" -e "s/@EXENAME@/$name/g" \
+    sed -e "s/@FILEVER@/$filever/g" -e "s/@VERSION@/$version/g" -e "s/@PRODUCT@/$product/g" -e "s/@EXENAME@/$name/g" -e "s/@ICON@/$icon/g" \
         winres.template.json > winres/winres.json
     go run "github.com/tc-hib/go-winres@${WINRES_VERSION}" make --in winres/winres.json --arch amd64 --out rsrc
     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
@@ -86,8 +86,9 @@ build_one() {   # edition  exe-name  product-name
         echo "signed: $name.exe"
     fi
 }
-build_one full   CaseAnalyserSetup "Case Analyser"
-build_one reader CaseExaminerSetup "Case Examiner"
+# exe names stay CaseAnalyserSetup / CaseExaminerSetup (published download links); product names are Arcanix MIRA
+build_one full   CaseAnalyserSetup "Arcanix MIRA" mira-setup.ico
+build_one reader CaseExaminerSetup "Arcanix MIRA Examine" mira-examine.ico
 
 # 5. checksums
 ( cd "$dist" && sha256sum CaseAnalyserSetup.exe CaseExaminerSetup.exe | tee SHA256SUMS.txt && ls -l CaseAnalyserSetup.exe CaseExaminerSetup.exe )

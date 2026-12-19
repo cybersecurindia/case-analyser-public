@@ -26,7 +26,7 @@ yet: no tag or release exists until a maintainer performs the steps below.
    the built UI from the repository.
 4. Run the validation suite on a clean reference installation of that commit and have it signed off:
    `python tools/validate.py --examiner "<name>"` → `validation/reports/validation-report-*.pdf/.json`.
-5. Tag: `git tag -a v1.0.0 -m "Case Analyser 1.0.0"` (preferably `-s` for a GPG-signed tag) and
+5. Tag: `git tag -a v1.0.0 -m "Arcanix MIRA 1.0.0"` (preferably `-s` for a GPG-signed tag) and
    `git push origin v1.0.0`.
 6. Build the installers from the tag on a clean checkout:
    `git checkout v1.0.0 && RELEASE=1 SIGN_PFX=... SIGN_PFX_PASS=... installer/build.sh`

@@ -632,7 +632,7 @@ TODO
         msg = b"This program cannot be run in DOS mode.\r\r\n$"
         b[0x4E:0x4E + len(msg)] = msg
         b[0x80:0x84] = b"PE\0\0"
-        tag = b"WalletSync Setup 2.3 - DEMO STUB, contains no executable code (Case Analyser synthetic data)"
+        tag = b"WalletSync Setup 2.3 - DEMO STUB, contains no executable code (Arcanix MIRA synthetic data)"
         b[0x200:0x200 + len(tag)] = tag
         return bytes(b)
 
@@ -660,7 +660,7 @@ Discreet service. Coins delivered to your own wallet after count.</p>
 <p>Contact our desk: desk@coinharbour.test | +1 555-0199</p>
 <p>Example deposit address format: {S.BTC_OTC}</p>
 <form><input name="amount" placeholder="Amount GBP"><button>Request quote</button></form>
-<small>Fictional website generated for Case Analyser demo data.</small></body></html>""").encode()
+<small>Fictional website generated for Arcanix MIRA demo data.</small></body></html>""").encode()
 
     # ------------------------------------------------------------ custodian B
     def custodian_b(self):
@@ -1364,7 +1364,7 @@ Custodian_B_Laura_Finch/Finance/Scans/ (mixed PDF, multipage TIFF) and one
 chat screenshot in the phone extraction. Mail stores: Thunderbird "Inbox"
 (mbox without extension), an .mboxrd, a zip -> mbox and a 7z -> zip -> mbox.
 
-See demo/DEMO_SCRIPT.md in the Case Analyser source for the walkthrough.
+See demo/DEMO_SCRIPT.md in the Arcanix MIRA source for the walkthrough.
 """
 
 

@@ -32,7 +32,7 @@ export function BoardOverview() {
       <div className="sc-b1__frame">
         <IconRail
           className="sc-b1__rail"
-          aria-label="Case Examiner"
+          aria-label="MIRA Examine"
           items={RAIL}
           value={rail}
           onChange={setRail}

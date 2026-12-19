@@ -1,4 +1,4 @@
-// Notifications for the Case Processor on top of the v2 ToastProvider (web/src/ui).
+// Notifications for the MIRA Process on top of the v2 ToastProvider (web/src/ui).
 // `notify()` also works outside React (query-cache error handlers); `useNotify()` inside components.
 import { useCallback, useEffect } from 'react';
 import { useToast, type ToastTone } from '../ui';

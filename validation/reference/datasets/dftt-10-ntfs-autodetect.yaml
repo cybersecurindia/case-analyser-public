@@ -6,7 +6,7 @@ title: 'DFTT #10 NTFS Autodetect Test #1'
 family: DFTT (Digital Forensics Tool Testing images)
 publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
 page: https://dftt.sourceforge.net/test10/index.html
-licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Arcanix MIRA.'
 status: answer-key-transcribed
 answer_key:
   url: https://dftt.sourceforge.net/test10/index.html
@@ -25,28 +25,28 @@ images:
     published: {md5: 9225ff95b92311a28b2224e9dc324231}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: 4d2edfe4a8ee0079720a4b9e258ecf59ffa17783465a5a013101614b4ac64049
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
   part1:
     file: 10-ntfs-part1.dd
     size: 49319424
     published: {md5: 6bd741152ccedd50e12623af5eeba803}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: d6739c45d652c0eb67e59536e7b9c02b25ca99aaabf500fe9c374bb7f2ae8bc3
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
   part2:
     file: 10-ntfs-part2.dd
     size: 49351680
     published: {md5: 0b768efb1011b047c9831c1e00d1706c}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: 529c607152f8ca25a6f2645e6894a80b303b4f2b352b89bdfef0fde549e3c6e2
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
   part3:
     file: 10-ntfs-part3.dd
     size: 82252800
     published: {md5: 5984253cad72d4950c15a9e679139daf}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: 8e6c7b7709d52e6a41080002c0589ac3204f0e77d834f75b58d8f249d391d7bb
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
 processing: {image_profile: full}
 checks:
   - id: V-disk

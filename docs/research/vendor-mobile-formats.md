@@ -1,7 +1,7 @@
 # Vendor mobile extraction formats: research note
 
 Status: research only (December 2026). No product code was changed for this note.
-Scope: phone extractions that reach Case Analyser in formats other than the ones it already reads (UFDR, CLBX, UFD/UFDX,
+Scope: phone extractions that reach Arcanix MIRA in formats other than the ones it already reads (UFDR, CLBX, UFD/UFDX,
 iTunes/Finder backups, ADB `.ab`, full-file-system `.zip`/`.tar`; see `docs/MOBILE.md`).
 
 ## How this was researched, and how far to trust it
@@ -70,7 +70,7 @@ ZIP/TAR/ADB/iTunes ingest code is reused, and they exclude getting samples.
   **No public description of the container was found.**
 - **What maps to the device file system:** for file-system extractions, the device tree. For physical extractions, a
   raw image that the disk-image path already handles. Oxygen's own parsed data is **vendor-parsed** and should not be
-  reverse-engineered. Case Analyser's own decoders should run on the device files.
+  reverse-engineered. Arcanix MIRA's own decoders should run on the device files.
 - **Export route (b):** Oxygen exports reports as XLS/XLSX/PDF/XML. For decrypted Android extractions, Detective can
   export the decrypted file system to an archive "for import into other tools".
   Source: <https://oxygenforensics.com/en/data-export-in-ofd/> (via search summary).
@@ -89,10 +89,10 @@ ZIP/TAR/ADB/iTunes ingest code is reused, and they exclude getting samples.
   that the segment data is encrypted (entropy ≈ 8 bits/byte), so a structure parser alone cannot read it. The tool
   works only by loading `XryCore.dll`/`XryCoreClr.dll` taken from the user's own XAMN Viewer. It does **not** support
   `.xrycase`. Source: <https://github.com/napiorkowsky/xry-extract>.
-  **Do not ship or call MSAB DLLs.** Their use is governed by MSAB's licence, and doing so would tie Case Analyser to
+  **Do not ship or call MSAB DLLs.** Their use is governed by MSAB's licence, and doing so would tie Arcanix MIRA to
   Windows and .NET.
 - **Export route (b):** XAMN Viewer/Spotlight → File tree → export with **"Reflect original path"**, which gives a
-  folder Case Analyser already ingests. For physical extractions, export the binary image from XAMN Elements
+  folder Arcanix MIRA already ingests. For physical extractions, export the binary image from XAMN Elements
   ("Examine in hex"). XEC Export batch-exports to PDF/Excel/HTML/Nuix and other formats.
   Sources: <https://www.forensicfocus.com/forums/general/xry-format-explore-the-filesystem/>,
   <https://www.msab.com/blog/how-to-export-binary-data/>, <https://www.msab.com/product/manage/xec-export/>.
@@ -242,7 +242,7 @@ ZIP/TAR/ADB/iTunes ingest code is reused, and they exclude getting samples.
 ### Generic Android full-file-system archives
 
 - Already supported. ALEAPP (MIT, <https://github.com/abrignoni/ALEAPP>) accepts zip, tar (including `.tar.xz`), gz,
-  and folders. That is a good checklist for the compressed and split variants Case Analyser should also accept:
+  and folders. That is a good checklist for the compressed and split variants Arcanix MIRA should also accept:
   `.tar.gz`, `.tar.xz`, `.tar.0/.1`. iLEAPP (MIT, <https://github.com/abrignoni/iLEAPP>) is the iOS counterpart.
 
 ## Legal considerations (notes, not legal advice)
@@ -250,7 +250,7 @@ ZIP/TAR/ADB/iTunes ingest code is reused, and they exclude getting samples.
 - **EULAs:** MSAB, Magnet, Oxygen and Belkasoft licences generally restrict reverse engineering of their software.
   Reading a container that the vendor already documents, or that is a plain ZIP or TAR, is not reverse engineering of
   their software. Using a vendor's DLLs outside their product (as `xry-extract` does) is governed by that vendor's
-  licence and should be the user's own decision, not something Case Analyser ships.
+  licence and should be the user's own decision, not something Arcanix MIRA ships.
 - **India:** Section 52(1)(ab) of the Copyright Act, 1957 allows acts needed to obtain information essential for
   interoperability of an independently created program, where that information is not otherwise readily available.
   There is no DMCA-1201-style anti-circumvention rule for this situation. Section 65A covers technological protection

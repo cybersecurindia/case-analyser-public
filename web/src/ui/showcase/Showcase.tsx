@@ -40,7 +40,7 @@ export function Showcase() {
           <header className="sc-bar">
             <div className="sc-bar__brand">
               <span className="sc-bar__logo" aria-hidden="true" />
-              <b>Case Analyser</b>
+              <b>Arcanix MIRA</b>
               <span className="ui-muted">UI v2 showcase</span>
             </div>
             <PillTabs aria-label="Board" items={BOARDS} value={board} onChange={setBoard} size="sm" />

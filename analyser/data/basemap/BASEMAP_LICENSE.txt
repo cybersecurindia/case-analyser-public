@@ -1,7 +1,7 @@
 Bundled offline basemap: analyser/data/basemap/*.json
 =====================================================
 
-Used by the Locations map (Case Examiner) so that GPS records can be shown on a map without any network access.
+Used by the Locations map (MIRA Examine) so that GPS records can be shown on a map without any network access.
 Served by analyser/features/basemap.py (GET /api/basemap, /api/basemap/layers/<id>.json).
 
 Source dataset

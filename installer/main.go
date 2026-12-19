@@ -1,9 +1,9 @@
-// Case Analyser / Case Examiner setup bootstrapper.
+// Arcanix MIRA / Arcanix MIRA Examine setup bootstrapper.
 //
 // One small exe: it carries windows/install.ps1 and windows/versions.json, runs the script with Windows
 // PowerShell, shows its progress in a console window, keeps a full log in
 // %LOCALAPPDATA%\CaseAnalyser\setup.log and returns the script's exit code.
-// The edition ("full" = Processor + Examiner, "reader" = free Case Examiner) is baked in by build.sh.
+// The edition ("full" = Processor + Examiner, "reader" = free MIRA Examine) is baked in by build.sh.
 package main
 
 import (
@@ -38,9 +38,9 @@ const (
 
 func productName() string {
 	if edition == "reader" {
-		return "Case Examiner (free reader)"
+		return "Arcanix MIRA Examine (free reader)"
 	}
-	return "Case Analyser"
+	return "Arcanix MIRA"
 }
 
 func dataDir() string {
@@ -207,9 +207,9 @@ func run(args []string, con Console, stdin io.Reader) int {
 		if code == 0 {
 			sink.Line("OK  SETUP FINISHED SUCCESSFULLY")
 			if edition == "reader" {
-				sink.Line("  Open \"Case Examiner\" from the desktop or the Start menu.")
+				sink.Line("  Open \"Arcanix MIRA Examine\" from the desktop or the Start menu.")
 			} else {
-				sink.Line("  Open \"Case Processor\" or \"Case Examiner\" from the desktop or the Start menu.")
+				sink.Line("  Open \"Arcanix MIRA Process\" or \"Arcanix MIRA Examine\" from the desktop or the Start menu.")
 			}
 		} else {
 			sink.Line(fmt.Sprintf("ERROR SETUP DID NOT FINISH (code %d)", code))

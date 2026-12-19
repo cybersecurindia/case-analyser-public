@@ -1,10 +1,10 @@
 # Overview
 
-What Case Analyser is, its two editions, the design principles that make its results traceable, what it needs to run, how it is installed and kept up to date, and the state of licensing.
+What Arcanix MIRA is, its two editions, the design principles that make its results traceable, what it needs to run, how it is installed and kept up to date, and the state of licensing.
 
 ## About this document
 
-This manual describes Case Analyser as it exists in the source code at the commit printed on the title page. It is
+This manual describes Arcanix MIRA as it exists in the source code at the commit printed on the title page. It is
 generated from Markdown chapters kept in the repository (`docs/manual/src/`) by `docs/manual/build_manual.py`, so it
 can be rebuilt whenever the product changes.
 
@@ -18,9 +18,9 @@ aid rather than a result, this manual repeats that statement. It does not add ca
 
 | Convention | Meaning |
 |---|---|
-| **Case Processor** / **Case Examiner** | the two desktop applications (see *Introduction* and *Editions*) |
+| **MIRA Process** / **MIRA Examine** | the two desktop applications (see *Introduction* and *Editions*) |
 | `Tools › Court readiness…` | a menu path in the application; `›` separates menu levels |
-| *More views* | the "…" button at the bottom of the Case Examiner's left-hand rail, which lists every page that does not have its own rail icon |
+| *More views* | the "…" button at the bottom of MIRA Examine's left-hand rail, which lists every page that does not have its own rail icon |
 | `code` | a file name, folder, option name, API path or command |
 | DERIVED | data computed by the tool from the evidence (for example a translation or a similarity group). Derived data is labelled as such in the interface and in reports and never replaces the original |
 | "synthetic data only" | the validation note for the feature states that it was tested only on data generated for the tests, not on real seized material |
@@ -39,7 +39,7 @@ aid rather than a result, this manual repeats that statement. It does not add ca
 
 ## Introduction
 
-Case Analyser is a forensic indexing and examination tool built for Indian law-enforcement digital forensics units. It
+Arcanix MIRA is a forensic indexing and examination tool built for Indian law-enforcement digital forensics units. It
 takes evidence handed over after seizure - logical folders, forensic disk images, mobile extractions and backups -
 processes it into a **self-contained case**, and gives examiners the tools to search it, review it, record findings
 and produce court documents.
@@ -48,15 +48,15 @@ The product consists of two Windows desktop applications that share one engine:
 
 | Application | Purpose |
 |---|---|
-| **Case Processor** | creates cases, adds evidence (folders, disk images, mobile extractions, backup folders, multi-disk arrays), sets processing options, runs and monitors processing, acquires forensic images, and hands the case to Case Examiner |
-| **Case Examiner** | opens a case and provides the examination interface: search and filters, file tree, viewers, timelines, conversations, maps, persons, artifacts, tags, findings, review, reports and the court workflow |
+| **MIRA Process** | creates cases, adds evidence (folders, disk images, mobile extractions, backup folders, multi-disk arrays), sets processing options, runs and monitors processing, acquires forensic images, and hands the case to MIRA Examine |
+| **MIRA Examine** | opens a case and provides the examination interface: search and filters, file tree, viewers, timelines, conversations, maps, persons, artifacts, tags, findings, review, reports and the court workflow |
 
 Both applications are desktop windows (pywebview on Microsoft Edge WebView2 on Windows). Internally each window talks
 to a local web server bound to `127.0.0.1` on a per-launch port with a per-launch access token; nothing is exposed to
 the network. The same engine can also be run from source on Linux or macOS (`./start.sh` serves the interface at
 `http://127.0.0.1:8765`), which is how it is developed and tested.
 
-![Case Processor start screen: new case, recent cases and the system-readiness panel (OCR engine, 7-Zip, Outlook PST/OST support, worker count).](img/p-start.jpg)
+![MIRA Process start screen: new case, recent cases and the system-readiness panel (OCR engine, 7-Zip, Outlook PST/OST support, worker count).](img/p-start.jpg)
 
 ### What the tool does, in one page
 
@@ -69,14 +69,14 @@ the network. The same engine can also be run from source on Linux or macOS (`./s
 | Review and court | tags, key evidence, findings, fact chronology, review batches and coding, technology-assisted review, redaction and productions, peer review, case diary, court reports (HTML, PDF, Word), technical details of exhibits, Section 63 BSA certificate draft, DSC signing and verification, data export, portable cases |
 | Integrity | content-addressed case store, evidence source manifests, tamper-evident audit hash chain, integrity panel, validation suites |
 
-## Editions: Case Processor and Case Examiner
+## Editions: MIRA Process and MIRA Examine
 
 The engine has two editions, defined in `analyser/edition.py`.
 
 | Edition | Installer | Contains | Typical user |
 |---|---|---|---|
-| **full** (default) | `CaseAnalyserSetup.exe` | Case Processor + Case Examiner | the forensic unit that processes evidence |
-| **reader** | `CaseExaminerSetup.exe` | Case Examiner only, licence-free | investigating officers, prosecutors, second examiners who only review a case |
+| **full** (default) | `CaseAnalyserSetup.exe` | MIRA Process + MIRA Examine | the forensic unit that processes evidence |
+| **reader** | `CaseExaminerSetup.exe` | MIRA Examine only, licence-free | investigating officers, prosecutors, second examiners who only review a case |
 
 The edition is selected by the environment variable `CASE_ANALYSER_EDITION` or by a marker file `edition.txt`
 (containing the word `reader`) next to the application; the reader installer writes that file. Installing the
@@ -85,18 +85,18 @@ reader over a full installation keeps the full edition; installing the full edit
 ### What the free reader edition can and cannot do
 
 The reader edition opens any case, full or portable. It refuses, with the message *"Not available in the free Case
-Examiner (reader edition): creating cases, adding evidence and processing require Case Processor"*, every request in
+Examiner (reader edition): creating cases, adding evidence and processing require MIRA Process"*, every request in
 the `READER_BLOCKED` list:
 
 | Refused in the reader edition | Reason |
 |---|---|
-| creating a case, adding evidence, processing information and reports, pre-scan | processing is a Case Processor function |
+| creating a case, adding evidence, processing information and reports, pre-scan | processing is a MIRA Process function |
 | processing rules (automation) management endpoints | processing configuration |
 | hash-set library management and hash-set matching | matching is a processing step |
 | watch-list management and matching | shared intelligence store |
 | carving signature libraries (global and case) | processing configuration |
 | App Finder detection and accepting a candidate | detection is processing; accepting writes parsed records |
-| forensic imaging (acquisition) | Case Processor only |
+| forensic imaging (acquisition) | MIRA Process only |
 | extracting a physical image found in an Oxygen backup as new evidence | adds evidence |
 | threat-library management (YARA, Sigma, IOC lists) and threat scans | processing step |
 | installing, enabling and running plugins (including report and action plugins) | plugins are code |
@@ -146,7 +146,7 @@ With the default option *store natives* the source evidence can be disconnected 
 exports and reports read only from the case store. The option *index only* (the *Fast triage* profile, or the
 *None* copy profile for disk images) leaves the natives at the source; the case records that it is then **not
 self-contained**. A **portable case** (see *Portable cases*) is a new, read-only case folder holding only selected items, which
-any Case Examiner, including the free reader, can open.
+any MIRA Examine, including the free reader, can open.
 
 ### Integrity and a tamper-evident audit trail
 
@@ -188,7 +188,7 @@ can be switched off or pinned (see *Installation and automatic updates*).
 
 ### No GPL code in the product
 
-Case Analyser's own parsers for file systems, mobile containers, AD1, EWF writing, volume systems and Sigma were
+Arcanix MIRA's own parsers for file systems, mobile containers, AD1, EWF writing, volume systems and Sigma were
 written from public format documentation. GPL-licensed projects were at most read as documentation; GPL tools
 (for example `mkfs.f2fs`, `mdadm`, `cryptsetup`) are used only in tests when installed and are not shipped or
 called by the product. PyKCS11 (GPL) is not used for DSC tokens; pySigma (LGPL) is not used; pytsk3 / The Sleuth Kit
@@ -217,8 +217,8 @@ is not used. Appendix E summarises the third-party components and their licences
 
 | File | Edition | Installs |
 |---|---|---|
-| `CaseAnalyserSetup.exe` | full | Case Processor + Case Examiner |
-| `CaseExaminerSetup.exe` | reader | Case Examiner only (`edition.txt` = `reader`) |
+| `CaseAnalyserSetup.exe` | full | MIRA Process + MIRA Examine |
+| `CaseExaminerSetup.exe` | reader | MIRA Examine only (`edition.txt` = `reader`) |
 
 Both are the same small program (about 2.3 MB) with the edition built in. Double-clicking it installs for the
 current user, without administrator rights, Git or a system Python, and starts the application. A console window
@@ -284,9 +284,9 @@ computer and run the exe; files found in `payload\` are used instead of the inte
 
 Without `/noupdate` or `/version`, a hidden scheduled task (*Case Analyser Auto-Update*, `windows/update.ps1`) checks
 every 15 minutes and at sign-in. When there is a new version it installs it, installs any new libraries, runs the quick
-tests and shows a Windows notification (*"Case Analyser updated - …"* or *"tests FAILED"*). Logs:
+tests and shows a Windows notification (*"Arcanix MIRA updated - …"* or *"tests FAILED"*). Logs:
 `%LOCALAPPDATA%\CaseAnalyser\update.log`; last result in `update-status.json`. Update immediately with *Start menu ›
-Case Analyser › Update Case Analyser now*; disable the task in Task Scheduler.
+Arcanix MIRA › Update Arcanix MIRA now*; disable the task in Task Scheduler.
 
 | Channel | How it is selected | What is installed |
 |---|---|---|
@@ -311,7 +311,7 @@ printed in *Help › About*, `/api/version`, reports, export manifests, certific
 
 ### Uninstalling
 
-*Settings › Apps › Case Analyser*, or *Start menu › Case Analyser › Uninstall Case Analyser*. The uninstaller removes
+*Settings › Apps › Arcanix MIRA*, or *Start menu › Arcanix MIRA › Uninstall Arcanix MIRA*. The uninstaller removes
 shortcuts, the update task, the uninstall entry, the download cache and the install folder. **Cases are kept**:
 `Documents\Cases` is never touched, and `<folder>\cases` stays unless `-RemoveCases` is given to `uninstall.ps1`.
 
@@ -320,17 +320,17 @@ shortcuts, the update task, the uninstall entry, the download cache and the inst
 ```
 ./setup.sh
 ./start.sh                       # http://127.0.0.1:8765
-python -m analyser processor     # Case Processor window (pywebview)
-python -m analyser examiner      # Case Examiner window
+python -m analyser processor     # MIRA Process window (pywebview)
+python -m analyser examiner      # MIRA Examine window
 python -m analyser demo-data --out ./demo_data      # fictional "Operation Silver Harbour" data set
 ```
 
 ## Licensing
 
 Licensing is not yet implemented. `analyser/edition.py` contains one function, `licence_ok()`, documented as *"the ONE
-place where the customer's licensing will plug in"*. It is consulted only by the Case Processor entry point and the
-evidence-adding endpoint; Case Examiner never calls it, so examination stays licence-free. In this version it always
-returns `True`, and the message *"Case Processor is not licensed on this computer."* is defined but never triggered.
+place where the customer's licensing will plug in"*. It is consulted only by the MIRA Process entry point and the
+evidence-adding endpoint; MIRA Examine never calls it, so examination stays licence-free. In this version it always
+returns `True`, and the message *"MIRA Process is not licensed on this computer."* is defined but never triggered.
 
 > **Note:** this chapter is a placeholder until the licensing mechanism is delivered. Commercial terms, licence
 > files and activation are outside the scope of the code documented here.

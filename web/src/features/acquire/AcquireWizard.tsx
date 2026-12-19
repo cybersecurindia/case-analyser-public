@@ -1,4 +1,4 @@
-// Case Processor › Acquire image… — source → destination & format → case details → review → progress & verification.
+// MIRA Process › Acquire image… — source → destination & format → case details → review → progress & verification.
 // Engine: analyser/acquire (E01 writer, raw split, logical ZIP); docs/validation/acquisition.md.
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';

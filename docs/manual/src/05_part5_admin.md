@@ -14,7 +14,7 @@ new-case wizard or later from **Case templates** (*More views*, *Tools*).
 | priority-review rules | automation rules `[<template>] <rule>` (tag or finding folder) run after processing |
 | report sections | top-level finding folders (the report outline) |
 | investigative checklist | checklist rows the examiner answers (status + note) |
-| processing preset | merged into Case Processor's options in the new-case wizard (the examiner reviews it) |
+| processing preset | merged into MIRA Process's options in the new-case wizard (the examiner reviews it) |
 | artifact categories / entity types to look at first, processing notes, hash-set guidance, handling note | shown on the applied template card |
 
 **Bundled templates** (all version 1.0.0, status **starter**): cyber financial fraud (UPI / OTP / KYC, loan app,
@@ -151,7 +151,7 @@ so a page cannot bypass them:
 |---|---|---|
 | `READER_CAN_ANNOTATE` | `True` | reader may tag, bookmark and report in cases that are not read-only |
 | `READER_CAN_EXPORT_PORTABLE` | `True` | reader may produce a portable case |
-| `licence_ok()` | returns `True` | licensing hook for Case Processor (see *Licensing*) |
+| `licence_ok()` | returns `True` | licensing hook for MIRA Process (see *Licensing*) |
 
 The Desktop applications additionally protect the local server: each launch creates a random token; the window's first
 request exchanges it for an HttpOnly, SameSite=Strict cookie, and every `/api/*` request without that cookie (or the
@@ -184,7 +184,7 @@ and the validation suite re-hash every row. Rows that existed before chaining wa
 retroactively at the first open with version 1.0.0; for them the chain proves only that they did not change
 afterwards.
 
-![Evidence page in Case Examiner: evidence sources with manifest SHA-256 values, recorded processing phases, Technical details… and Verify case integrity.](img/e-evidence.jpg)
+![Evidence page in MIRA Examine: evidence sources with manifest SHA-256 values, recorded processing phases, Technical details… and Verify case integrity.](img/e-evidence.jpg)
 
 ### Verification functions
 
@@ -194,12 +194,12 @@ afterwards.
 | Integrity panel (quick / full) | Tools › Court readiness | schema, audit chain, sample or all natives, `manifest.json` vs packs, evidence source manifests |
 | Check a chain head | Court readiness | compares an anchor printed in an earlier report or certificate with the case |
 | Self-contained status / verify | Portable case page | natives stored vs not stored, missing blobs; re-hash of every blob |
-| Image verification | Case Processor | full re-hash of a disk image against its stored acquisition hash |
+| Image verification | MIRA Process | full re-hash of a disk image against its stored acquisition hash |
 | Download re-verification | Reports, court files | a generated file is re-hashed against its recorded SHA-256 before download |
 
 ## Backups, records and retention
 
-Case Analyser has **no built-in backup function**. Because a case is self-contained, backing it up means copying the
+Arcanix MIRA has **no built-in backup function**. Because a case is self-contained, backing it up means copying the
 whole `<name>.case` folder (with the applications closed, so the SQLite database is not being written); a portable
 case is a smaller, read-only alternative for handing over selected material. After copying, open the copy and run
 *Verify case integrity* and the Integrity panel's full check; compare the chain head with the original.

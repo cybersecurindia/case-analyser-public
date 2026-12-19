@@ -1,6 +1,6 @@
-"""Build the Case Analyser documentation PDF from the Markdown chapters in docs/manual/src.
+"""Build the Arcanix MIRA documentation PDF from the Markdown chapters in docs/manual/src.
 
-    .venv/bin/python docs/manual/build_manual.py [--out docs/manual/Case_Analyser_Documentation.pdf]
+    .venv/bin/python docs/manual/build_manual.py [--out docs/manual/Arcanix_MIRA_Documentation.pdf]
 
 The chapters are plain Markdown files (docs/manual/src/*.md, read in file-name order). Supported subset:
 
@@ -52,7 +52,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(HERE, "src")
 FONTS = os.path.join(ROOT, "analyser", "features", "report_render", "fonts")
-DEFAULT_OUT = os.path.join(HERE, "Case_Analyser_Documentation.pdf")
+DEFAULT_OUT = os.path.join(HERE, "Arcanix_MIRA_Documentation.pdf")
 
 # ------------------------------------------------------------------------------------------------ fonts
 pdfmetrics.registerFont(TTFont("Noto", os.path.join(FONTS, "NotoSans-Regular.ttf"), shapable=False))
@@ -94,7 +94,7 @@ _FALLBACK_RE = re.compile("([" + re.escape("".join(sorted(FALLBACK))) + "])") if
 # ------------------------------------------------------------------------------------------------ colours / styles
 INK = colors.HexColor("#1b1f24")
 MUTED = colors.HexColor("#5b6470")
-ACCENT = colors.HexColor("#1f4e79")
+ACCENT = colors.HexColor("#2B2563")    # Arcanix indigo (packaging/branding, tools/branding/make_branding.py)
 RULE = colors.HexColor("#c9d1db")
 HEAD_BG = colors.HexColor("#e8eef5")
 ZEBRA = colors.HexColor("#f6f8fa")
@@ -288,7 +288,7 @@ class Figure(Flowable):
 class ManualDoc(BaseDocTemplate):
     def __init__(self, filename, meta, **kw):
         super().__init__(filename, pagesize=A4, leftMargin=MARGIN_L, rightMargin=MARGIN_R, topMargin=MARGIN_T,
-                         bottomMargin=MARGIN_B, title=meta["title"], author="Case Analyser project",
+                         bottomMargin=MARGIN_B, title=meta["title"], author="Arcanix MIRA project",
                          subject="Product documentation", creator="docs/manual/build_manual.py", **kw)
         self.meta = meta
         self.chapter = ""
@@ -305,6 +305,9 @@ class ManualDoc(BaseDocTemplate):
         canv.saveState()
         canv.setFillColor(ACCENT)
         canv.rect(0, PAGE_H - 70 * mm, PAGE_W, 70 * mm, stroke=0, fill=1)
+        mark = os.path.join(os.path.dirname(os.path.dirname(HERE)), "packaging", "branding", "arcanix-mira-mark.png")
+        if os.path.isfile(mark):            # brand mark (tools/branding/make_branding.py), top right of the band
+            canv.drawImage(mark, PAGE_W - MARGIN_R - 26 * mm, PAGE_H - 48 * mm, 26 * mm, 26 * mm, mask="auto")
         canv.restoreState()
 
     def _footer(self, canv, page_label):
@@ -315,7 +318,7 @@ class ManualDoc(BaseDocTemplate):
         canv.setFont("Noto", 7.6)
         canv.setFillColor(MUTED)
         canv.drawString(MARGIN_L, MARGIN_B - 12 * mm,
-                        f"Case Analyser {self.meta['version']} documentation  \u00b7  commit {self.meta['sha']}")
+                        f"Arcanix MIRA {self.meta['version']} documentation  \u00b7  commit {self.meta['sha']}")
         canv.drawRightString(PAGE_W - MARGIN_R, MARGIN_B - 12 * mm, page_label)
         canv.restoreState()
 
@@ -326,7 +329,7 @@ class ManualDoc(BaseDocTemplate):
         canv.saveState()
         canv.setFont("Noto", 7.6)
         canv.setFillColor(MUTED)
-        canv.drawString(MARGIN_L, PAGE_H - MARGIN_T + 9 * mm, "Case Analyser \u2014 Case Processor and Case Examiner")
+        canv.drawString(MARGIN_L, PAGE_H - MARGIN_T + 9 * mm, "Arcanix MIRA \u2014 MIRA Process and MIRA Examine")
         canv.drawRightString(PAGE_W - MARGIN_R, PAGE_H - MARGIN_T + 9 * mm, self.chapter[:95])
         canv.setStrokeColor(RULE)
         canv.setLineWidth(0.5)
@@ -622,8 +625,8 @@ def read_meta() -> dict:
     from analyser.core import version as v   # noqa: E402  (single source of the version)
     sha = git("rev-parse", "--short=7", "HEAD") or "unknown"
     dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
-    return {"title": "Case Analyser \u2014 Product Documentation", "version": v.__version__,
-            "tool": getattr(v, "TOOL_NAME", "Case Analyser"), "sha": sha, "dirty": dirty,
+    return {"title": "Arcanix MIRA \u2014 Product Documentation", "version": v.__version__,
+            "tool": getattr(v, "TOOL_NAME", "Arcanix MIRA"), "sha": sha, "dirty": dirty,
             "commit_date": git("log", "-1", "--format=%cs", "HEAD"),
             "date": _dt.datetime.now(_dt.timezone.utc).strftime("%d %B %Y")}
 
@@ -632,8 +635,11 @@ def front_matter(b: Builder):
     m = b.meta
     s = b.story
     white = ParagraphStyle("w", parent=ST["Part"], textColor=colors.white, fontSize=34, leading=40)
-    s += [Spacer(1, 22 * mm), Paragraph("Case Analyser", white),
-          Paragraph("Case Processor and Case Examiner",
+    s += [Spacer(1, 22 * mm), Paragraph("Arcanix MIRA", white),
+          Paragraph("Multi-source Investigation &amp; Review Analyzer",
+                    ParagraphStyle("wf", parent=ST["PartIntro"],
+                                   textColor=colors.white, fontSize=11.5, leading=15)),
+          Paragraph("MIRA Process and MIRA Examine",
                     ParagraphStyle("w2", parent=ST["PartIntro"], textColor=colors.white, fontSize=15, leading=20)),
           Spacer(1, 48 * mm),
           Paragraph("Product documentation", ParagraphStyle("t1", parent=ST["H1"], fontSize=22, leading=28)),
@@ -656,7 +662,7 @@ def front_matter(b: Builder):
                     "commit named above. Where a function has been tested only on synthetic data, or is an "
                     "investigative aid rather than a finding, the text says so. It is not an accreditation, a "
                     "certification or legal advice.", ST["small"])]
-    for ch in "Case Analyser Product documentation" + "".join(a + c for a, c in rows):
+    for ch in "Arcanix MIRA Product documentation" + "".join(a + c for a, c in rows):
         b.used_chars["Noto"].add(ch)
     # table of contents
     toc = TableOfContents()

@@ -1,4 +1,4 @@
-// Case-template picker for Case Processor's new-case wizard (web/src/process/wizard/CaseStep.tsx).
+// Case-template picker for MIRA Process's new-case wizard (web/src/process/wizard/CaseStep.tsx).
 // Choosing a template merges its processing preset into the wizard's options (the examiner reviews them in the next
 // step); the template itself is applied right after the case is created (Wizard.tsx -> tplApi.apply).
 import { useQuery } from '@tanstack/react-query';
@@ -32,7 +32,7 @@ export function TemplatePicker({ value, onChange }: { value: string; onChange: (
           {cur.source === 'user' && <Badge tone="info" variant="soft" size="sm">your library</Badge>}
           <div>{cur.summary}</div>
           <div className="tp-small">After the case is created: {cur.counts.packs + cur.counts.patterns} keyword lists, {cur.counts.rules} priority-review
-            rules, {cur.counts.report_sections} report folders and a {cur.counts.checklist}-question checklist are added (audited; removable in Case Examiner › Templates).</div>
+            rules, {cur.counts.report_sections} report folders and a {cur.counts.checklist}-question checklist are added (audited; removable in MIRA Examine › Templates).</div>
           {Object.keys(cur.processing).length > 0 && <div className="tp-small">Processing preset merged into the next step: {Object.entries(cur.processing).map(([k, v]) => procText(k, v)).join('; ')}.</div>}
         </div>
       )}

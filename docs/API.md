@@ -1,4 +1,4 @@
-# Case Analyser — HTTP API contract (v1)
+# Arcanix MIRA — HTTP API contract (v1)
 
 Base: `http://127.0.0.1:8765/api`. JSON everywhere. Timestamps in responses: **ISO-8601 UTC strings**
 (`"2025-03-04T10:22:31Z"`) or `null`. Sizes in bytes. Errors: `{"detail": "message"}` with 4xx/5xx.

@@ -1,4 +1,4 @@
-/* Case Processor — v2 design (docs/DESIGN.md): ref3 white sidebar + quiet top bar, ref1/ref2 cards. Tokens only. */
+/* MIRA Process — v2 design (docs/DESIGN.md): ref3 white sidebar + quiet top bar, ref1/ref2 cards. Tokens only. */
 html, body, #root { height: 100%; margin: 0; }
 body { overflow: hidden; background: var(--canvas); color: var(--ink); }
 * { box-sizing: border-box; }
@@ -14,7 +14,10 @@ body { overflow: hidden; background: var(--canvas); color: var(--ink); }
   font-family: var(--font-display); font-weight: 700; font-size: calc(20px * var(--dz-t2)); letter-spacing: -0.01em; color: var(--ink);
 }
 .pp-brand:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.pp-brand__logo { width: calc(36px * var(--dz-h)); height: calc(36px * var(--dz-h)); border-radius: 11px; display: grid; place-items: center; background: var(--btn-primary); color: var(--btn-primary-ink); flex: none; }
+.pp-brand__logo { width: calc(36px * var(--dz-h)); height: calc(36px * var(--dz-h)); display: grid; place-items: center; flex: none; }
+.pp-brand__logo svg { width: 100%; height: 100%; }
+.pp-brand__name { display: flex; flex-direction: column; line-height: 1.1; }
+.pp-brand__co { font-size: calc(10px * var(--dz-t1)); font-weight: 700; letter-spacing: 0.28em; text-transform: uppercase; color: var(--ink-3, var(--ink-2)); }
 .pp-side__nav { flex: 1; min-height: 0; margin: 0 -6px; padding: 4px 6px; }
 .pp-side__nav .ui-navtree { gap: calc(14px * var(--dz-s1)); }
 .pp-side__nav .ui-navtree__row { font-size: calc(14px * var(--dz-t1)); --_row: calc(38px * var(--dz-h)); }

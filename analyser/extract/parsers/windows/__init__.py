@@ -102,13 +102,17 @@ def run(opener, name: str, size: int, ti, opts) -> Optional[dict]:
     with opener() as f:
         head = f.read(HEAD)
     kind = detect(name, head, size) if win else None
+    from ..remote import derived as _remote   # remote-access: remote.* derived from event logs, LNK, Prefetch ...
     if not kind:
-        return os_dispatch.run(opener, name, size, ti, opts, head) if other else None
+        r = os_dispatch.run(opener, name, size, ti, opts, head) if other else None
+        _remote.augment(r, _base(name), getattr(opts, "logical_path", None) or "")
+        return r
     limit = int(getattr(opts, "max_artifacts", 200_000) or 200_000)
     max_text = int(getattr(opts, "max_text_chars", 5_000_000) or 5_000_000)
     r = _dispatch(kind, opener, _base(name), size, limit, max_text, opts)
     if r is None:
         return None
+    _remote.augment(r, _base(name), getattr(opts, "logical_path", None) or "")
     m = r.setdefault("meta", {})
     m.setdefault("windows_artifact", kind)
     m.setdefault("support_level", "full")

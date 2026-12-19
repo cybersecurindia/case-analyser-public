@@ -160,7 +160,7 @@ export default function FileTree() {
     return (
       <div className="ax-page"><div className="ax-main ax-main__empty">
         <EmptyState icon={<HardDrive />} title="No evidence in this case yet" description="The file tree shows every evidence folder with archives, mailboxes and emails expandable like folders."
-          actions={<Button variant="primary" leadingIcon={<Boxes size={15} />} onClick={() => shell.openProcessor()}>Add evidence in Case Processor</Button>} />
+          actions={<Button variant="primary" leadingIcon={<Boxes size={15} />} onClick={() => shell.openProcessor()}>Add evidence in MIRA Process</Button>} />
       </div></div>
     );
   }

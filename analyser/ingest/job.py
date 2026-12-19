@@ -32,7 +32,7 @@ PARENT_SPILL_AT = 512 * 1024 * 1024   # pending inline child bytes held by the p
 # (cancel, tags, keyword lists) waiting in SQLite's busy handler (which polls every
 # <=100 ms) are not starved. In the process phase results keep being collected meanwhile.
 WRITER_GAP_S = 0.15
-# Live progress for the Case Processor UI (written into jobs.result at the progress cadence while running).
+# Live progress for the MIRA Process UI (written into jobs.result at the progress cadence while running).
 LOG_TAIL = 50              # rolling log lines kept in jobs.result["log"]
 RATE_WINDOW_S = 10.0       # items/sec is measured over this sliding window
 TAIL_PROGRESS_EVERY_S = 10.0  # periodic progress lines kept in the tail
@@ -60,6 +60,9 @@ def add_evidence(case: Case, path: str, label: str, custodian: str | None, optio
                  actor: str | None, kind: str | None = None) -> tuple[int, int]:
     """Insert evidence row (status 'queued') + root item + jobs row; commit; return (evidence_id, job_id).
     kind='image' (or options.kind='image') registers a disk image (analyser/ingest/image_ingest.py)."""
+    if (options or {}).get("targeted_modules"):   # targeted processing: unknown module ids -> ValueError (400)
+        from .targeted import validate
+        validate(options)
     if (kind or (options or {}).get("kind")) == "image":
         from .image_ingest import add_image_evidence
         ev_id, job_id = add_image_evidence(case, path, label, custodian, options, actor)
@@ -115,7 +118,7 @@ def run_job(case_path: str, job_id: int) -> None:
 
     Evidence added while an ingest is running stays 'queued' (the API does not start a second
     writer); the running process claims and runs it next, so a batch of sources is processed
-    end to end even if the Case Processor window is closed."""
+    end to end even if the MIRA Process window is closed."""
     if not _claim(case_path, job_id, allow_running=True):
         return
     if _job_kind(case_path, job_id) == "image_verify":   # parallel image verification: never drains the queue
@@ -186,6 +189,9 @@ def _run_one(case_path: str, job_id: int) -> None:
         elif params.get("reprocess") is not None:
             from .reprocess import ReprocessIngestor  # re-process an evidence source from the case store
             ing = ReprocessIngestor(case, job_id)
+        elif params.get("targeted_upgrade") is not None:
+            from .targeted import upgrade_ingestor   # "Process fully" after targeted processing (targeted.py)
+            ing = upgrade_ingestor(case, job_id)
         elif params.get("retry"):
             from .retry import RetryIngestor  # "Retry with new settings" (analyser/ingest/retry.py)
             ing = RetryIngestor(case, job_id)
@@ -270,12 +276,20 @@ class Ingestor:
         self.present_bytes = 0
         self._fp = None           # source fingerprint accumulated during the scan (reprocess.FolderFingerprint)
         self._reingest = None     # confirmed re-ingest keeping annotated items (analyser/ingest/reingest.py)
+        self.targeted = None      # targeted processing selector (analyser/ingest/targeted.py; option targeted_modules)
+        try:
+            from .targeted import attach as _tgt_attach
+            self.targeted = _tgt_attach(self)
+        except Exception as e:  # noqa: BLE001 - a broken module registry must not break full processing
+            if (self.opts or {}).get("targeted_modules"):
+                raise RuntimeError(f"targeted processing could not be set up: {type(e).__name__}: {e}") from e
         _speed_call("attach", self)   # profiler + two-phase option overlay (analyser/ingest/speed.py)
 
     # ------------------------------------------------------------ plumbing
     def commit(self, force: bool = False):
         now = time.monotonic()
-        if force or self._uncommitted >= COMMIT_EVERY_N or now - self._last_commit >= COMMIT_EVERY_S:
+        if force or self._uncommitted >= getattr(self, "commit_every_n", COMMIT_EVERY_N) or \
+                now - self._last_commit >= getattr(self, "commit_every_s", COMMIT_EVERY_S):
             self.db.commit()
             self._uncommitted = 0
             self.check_cancel()
@@ -733,6 +747,10 @@ class Ingestor:
         return bundle
 
     def process(self):
+        if self.targeted is not None:   # targeted processing: audit + only matching / container files (targeted.py)
+            from .targeted import announce, filter_real_tasks
+            announce(self)
+            self.real_tasks = filter_real_tasks(self, self.real_tasks)
         self._export_custom_bundle()
         for iid, p, name, vpath in self.real_tasks:
             self.pending.append(self._new_task(iid, name, vpath, 0, path=p, real=True))
@@ -1154,6 +1172,10 @@ class Ingestor:
                 continue
             kid = self.insert_item(parent_id, vpath, name, depth=depth, size=ch.get("size"), mtime=ch.get("mtime"),
                                    family_id=child_ctx, ctime=ch.get("ctime"), atime=ch.get("atime"))
+            if self.targeted is not None:   # targeted processing: non-matching members hashed + listed only
+                from .targeted import list_member
+                if list_member(self, kid, task["item_id"], vpath, name, ch):
+                    continue
             data, tmp = ch.get("data"), ch.get("tmp")
             if data is not None and self.pending_inline + len(data) > PARENT_SPILL_AT:
                 fd, tmp = tempfile.mkstemp(prefix="p-", suffix=".bin", dir=self.tmp_dir)

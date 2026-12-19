@@ -3,7 +3,7 @@
 Courts and approval committees ask: *was the tool tested against known reference data, and did it give the
 published answers?* The internal suite (`tools/validate.py`) uses data the project generated. This harness adds
 **third-party** reference images (DFTT, NIST CFReDS/CFTT, DFRWS, public mobile images). It processes each image with
-Case Analyser and compares the results with the **publisher's own answer key**.
+Arcanix MIRA and compares the results with the **publisher's own answer key**.
 
 * Harness: `validation/reference/harness.py`. CLI: `tools/validate_reference.py`.
 * Dataset definitions: `validation/reference/datasets/<id>.yaml`. Tests: `tests/test_validate_reference.py`.
@@ -47,7 +47,7 @@ against a different image prove nothing.
 All DFTT images are on SourceForge (reachable from this development environment). Each zip contains the image,
 `index.html` (the answer key) and `COPYING-GNU.txt`. Licence as stated on every page: *"released under the GPL, so
 anyone can use it"*. The images are test data, downloaded by the user, and are never redistributed with or linked
-into Case Analyser.
+into Arcanix MIRA.
 
 | Id | What it tests | Download (zip) | Image | Published image MD5 |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ into Case Analyser.
 | dftt-11-carve-fat | file carving (DOC, XLS, PPT, PDF, JPEG, GIF, WAV, MOV, WMV, ZIP), corrupted boot sector | https://prdownloads.sourceforge.net/dftt/11-carve-fat.zip?download | 11-carve-fat.dd (62 MB) | 0069813c892a462f88dc6d376624f7d9 |
 | dftt-12-carve-ext2 | carving with ext2 indirect blocks between data blocks | https://prdownloads.sourceforge.net/dftt/12-carve-ext2.zip?download | 12-carve-ext2.dd (124 MB) | 6cbd2c5248fa7030d699eb6cde051623 |
 
-DFTT #13 (Windows memory images) is not included because Case Analyser does no memory analysis. DFTT #14 is only a
+DFTT #13 (Windows memory images) is not included because Arcanix MIRA does no memory analysis. DFTT #14 is only a
 redirect page.
 
 ### Pending: answer key not transcribed yet

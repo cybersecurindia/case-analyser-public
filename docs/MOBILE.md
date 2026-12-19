@@ -1,6 +1,6 @@
 # Mobile extractions — overview
 
-How a phone extraction travels through Case Analyser, the same pipeline a mobile forensic suite uses:
+How a phone extraction travels through Arcanix MIRA, the same pipeline a mobile forensic suite uses:
 
 ```
 container  ->  platform detection  ->  logical file tree  ->  app decoders  ->  deleted-record recovery  ->  artifacts  ->  views
@@ -23,7 +23,7 @@ container  ->  platform detection  ->  logical file tree  ->  app decoders  ->  
 A phone extraction can be added in three ways; in every case the format is recognised by its **content**, not its
 extension:
 
-1. **A single extraction file** (Case Processor → Add evidence → **Add mobile extraction…**, or the empty-state
+1. **A single extraction file** (MIRA Process → Add evidence → **Add mobile extraction…**, or the empty-state
    button **Browse for a mobile backup…**, or a typed / pasted path). The picker's first filter lists the supported
    files (`*.ufdr *.clbx *.ufd *.ufdx *.ab *.ofb *.ofbx *.ofbr *.zip *.tar *.tgz *.tar.gz *.tar.xz *.tar.bz2 *.bak
    *.plist`); "All files" shows everything. The file itself is the evidence (`evidence.options.kind = 'file'`,
@@ -45,7 +45,7 @@ An encrypted ADB / iTunes / ZIP extraction gets a password field on its card; **
 ...) are named with the export steps and cannot be added.
 
 **Acquisition hashes**: every acquisition file is hashed (MD5, SHA-1, SHA-256) by the normal processing; the values
-are copied into `evidence_source.files` when processing finishes and shown in Case Processor → Evidence & activity
+are copied into `evidence_source.files` when processing finishes and shown in MIRA Process → Evidence & activity
 (row → "Acquisition hashes"). `GET /api/cases/{c}/evidence/{id}/source` returns them. The court integrity check
 (`analyser/features/court.py check_evidence`) re-compares them with the item table; the evidence manifest
 (`manifest_sha256`) covers them like any top-level file. Duplicate detection, re-process, retry, resume, portable

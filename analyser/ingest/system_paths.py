@@ -120,6 +120,27 @@ ARTIFACT: list[tuple[str, str]] = [
     (r"^/var/lib/(dnf|yum/history)/", "dnf / yum transaction history"),
     (r"^/run/log/journal/", "volatile systemd journal"),
     # --- end os-artifacts ---
+    # --- remote-access --- (analyser/extract/parsers/remote; docs/validation/remote-access-parsers.md)
+    (r"/appdata/roaming/anydesk/|/programdata/anydesk/|/systemprofile/appdata/roaming/anydesk/|/\.anydesk/|"
+     r"/application support/anydesk/|^/etc/anydesk/|^/var/log/anydesk\.trace$", "AnyDesk traces / conf / thumbnails"),
+    (r"/teamviewer/[^/]*\.(log|txt)$|/appdata/roaming/teamviewer/|/logs/teamviewer/|^/opt/teamviewer/logfiles/|"
+     r"^/var/log/teamviewer", "TeamViewer logs / connection lists (Windows / macOS / Linux)"),
+    (r"/ultraviewer/[^/]*\.(log|txt|ini|xml)$", "UltraViewer logs / connection history"),
+    (r"/rustdesk/(log|config)/|/logs/rustdesk/|/\.config/rustdesk/|/hoptodesk/(log|config)/|/logs/hoptodesk/|"
+     r"/\.config/hoptodesk/", "RustDesk / HopToDesk logs and config"),
+    (r"/splashtop/.*(log|\.txt)", "Splashtop logs (SPLog, FTCLog)"),
+    (r"/screenconnect[^/]*/.*\.(log|txt|config|db)$|/connectwise control[^/]*/.*\.(log|txt|config)$",
+     "ScreenConnect client logs / config"),
+    (r"/(anyviewer|ammyy|aeroadmin|supremo[^/]*|zohomeeting|zoho assist|logmein[^/]*|airdroid[^/]*)/.*"
+     r"\.(log|txt|ini|conf|xml|html?)$", "AnyViewer / Ammyy / AeroAdmin / Supremo / Zoho Assist / LogMeIn / AirDroid"),
+    (r"/rserver3\d*/radm_log\.htm$|/radmin[^/]*/.*\.(log|txt)$", "Radmin logs"),
+    (r"/realvnc[^/]*/.*\.(log|bak)|/tightvnc/.*\.log|/ultravnc/.*\.(log|ini|txt)$|(^|/)ultravnc\.ini$|"
+     r"/\.vnc/|(^|/)vncserver[^/]*\.log", "VNC server / viewer logs and config"),
+    (r"/chrome remote desktop/|/chrome-remote-desktop|org\.chromium\.chromoting", "Chrome Remote Desktop host"),
+    (r"/microsoftcorporationii\.quickassist_[^/]+/", "Microsoft Quick Assist package"),
+    (r"(^|/)[^/]+\.rdp$|/terminal server client/", "RDP connection files / client cache"),
+    (r"/windows/prefetch/(rdpclip|mstsc)\.exe-[0-9a-f]{8}\.pf$", "RDP client / clipboard execution"),
+    # --- end remote-access ---
     # --- document-artifacts --- (analyser/extract/parsers/documents; docs/validation/document-artifacts.md)
     (r"/microsoft\.microsoftstickynotes_[^/]+/localstate/plum\.sqlite(-wal|-shm)?$|(^|/)stickynotes\.snt$",
      "Microsoft Sticky Notes"),

@@ -1,4 +1,4 @@
-# Case Analyser — design language (v2)
+# Arcanix MIRA — design language (v2)
 
 Inspired by three reference shots (kept outside the repo — copyrighted third-party designs; agents find them at
 `/tmp/claude-0/s/310654599290/scratchpad/design-refs/`): **ref1** soft dashboard cards, **ref2** widget grid,

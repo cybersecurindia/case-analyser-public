@@ -491,7 +491,7 @@ export default function Analyse() {
         ) : total === 0 ? (
           <div className="ax-main__empty">
             <EmptyState icon={<SearchX />} title={first?.query_error ? 'Fix the query to see results' : 'No items match'}
-              description={st.q || chips.length ? 'Try removing a filter or broadening the query. Use OR between alternatives and * for prefixes.' : 'This case has no indexed items yet. Add evidence in Case Processor to get started.'}
+              description={st.q || chips.length ? 'Try removing a filter or broadening the query. Use OR between alternatives and * for prefixes.' : 'This case has no indexed items yet. Add evidence in MIRA Process to get started.'}
               actions={st.q || chips.length ? <Button size="sm" onClick={() => update({ q: '', filters: {} })}>Clear query and filters</Button> : undefined} />
           </div>
         ) : view === 'grid' ? (

@@ -1,6 +1,6 @@
 """Problem-item reasons: normalise items.status_detail into a small set of reason buckets.
 
-Used by the Case Processor problem summary (GET /api/cases/{c}/process/problem-summary), the problem
+Used by the MIRA Process problem summary (GET /api/cases/{c}/process/problem-summary), the problem
 list filter (reason=...), and the retry job (analyser/ingest/retry.py) to select items by reason.
 
 A bucket key is "<status>:<reason>", e.g. "limit:ratio", "encrypted:password", "corrupt:BadZipFile".

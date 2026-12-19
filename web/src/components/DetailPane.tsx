@@ -241,7 +241,7 @@ function Preview({ cid, d, q, onSelect }: { cid: string; d: ItemDetail; q?: stri
   if (d.is_dir) return <EmptyState size="sm" icon={<Folder />} title="Folder" description={`${fmtNum(d.child_count)} children. Use “Open” to browse its contents.`} />;
   if (d.status === 'encrypted' && !d.is_container) {
     return <EmptyState variant="card" size="sm" icon={<Lock />} title="Encrypted — preview unavailable"
-      description={`${d.status_detail || 'This item is encrypted and could not be opened.'} Add the password to the evidence options in Case Processor and re-ingest to expand it.`} />;
+      description={`${d.status_detail || 'This item is encrypted and could not be opened.'} Add the password to the evidence options in MIRA Process and re-ingest to expand it.`} />;
   }
   return <NativeViewer key={d.id} caseId={cid} item={d} q={q} onOpenItem={onSelect} />;
 }

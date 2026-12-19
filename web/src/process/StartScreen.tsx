@@ -50,9 +50,9 @@ export default function StartScreen({ go, openPath, onOpenCase, opening }: { go:
         <div className="pp-stack">
           <Card variant="floating" padding="lg" className="pp-hero">
             <div className="pp-hero__main">
-              <div className="ui-micro ui-muted">Case Processor</div>
+              <div className="ui-micro ui-muted">MIRA Process</div>
               <h1 className="ui-display-l pp-hero__title">Process new evidence</h1>
-              <p className="pp-hero__lead">Create a case, add evidence folders and process them into a self-contained, searchable case — then examine it in Case Examiner.</p>
+              <p className="pp-hero__lead">Create a case, add evidence folders and process them into a self-contained, searchable case — then examine it in MIRA Examine.</p>
               <div className="pp-hero__actions">
                 <Button variant="primary" size="lg" leadingIcon={<FolderPlus size={17} />} onClick={() => go({ kind: 'new' })}>New case</Button>
                 <Button variant="secondary" size="lg" leadingIcon={<FolderOpen size={17} />} onClick={onOpenCase}>Open case…</Button>

@@ -5,7 +5,7 @@ Status: OUTLINE. Sections marked *(to write)* need screenshots and agency-specif
 
 ## Part 1 — Introduction
 1. What the tool does and does not do (logical folders; no acquisition, no carving; see known-limitations.md).
-2. Editions: Case Analyser (Processor + Examiner) and the free Case Examiner reader.
+2. Editions: Arcanix MIRA (Processor + Examiner) and the free MIRA Examine reader.
 3. Installation, update channel (stable releases only, docs/RELEASE.md), verifying the installer SHA-256.
 4. Version and build: Help › About; every report, manifest and audit row carries the version.
 

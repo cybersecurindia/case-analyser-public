@@ -7,6 +7,7 @@ import { ReprocessDialog } from './Reprocess';
 import { ImageEvidenceBadge, ImageEvidenceInfo, looksLikeImage } from '../../features/images';
 import { MobileEvidenceInfo } from '../wizard/MobileSource';
 import { ExhibitDisclosure } from '../../features/exhibit';
+import { ProcessFullyButton, TargetedChip, targetedLabel } from '../../features/targeted';
 import { KV, RunBadge, STATUS_LABEL, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, type RunState } from '../bits';
 
 const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
@@ -22,6 +23,7 @@ const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
   workers: (v) => (v ? `${v} workers` : null),
   mode: (v) => (v === 'new_only' ? 'new items only' : null),
   use_external_tools: (v) => (v === false ? 'no external tools' : null),
+  targeted_modules: (v) => (Array.isArray(v) ? targetedLabel(v as string[]) : null),
 };
 
 const evState = (status: string, js: RunState | null): RunState => js ?? (status === 'done' ? 'done' : status === 'failed' ? 'failed' : status === 'running' ? 'running' : status === 'queued' ? 'waiting' : 'unknown');
@@ -64,7 +66,7 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                     aria-expanded={isOpen}
                     leading={<span className="pp-chev" aria-hidden="true">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>}
                     title={<>#{e.id} {e.label}</>}
-                    badge={img === false ? <RunBadge state={state} /> : <span className="pp-chips"><RunBadge state={state} /><ImageEvidenceBadge cid={status.case.id} evidenceId={e.id} hint={img} /></span>}
+                    badge={img === false ? <span className="pp-chips"><RunBadge state={state} /><TargetedChip options={e.options} /></span> : <span className="pp-chips"><RunBadge state={state} /><TargetedChip options={e.options} /><ImageEvidenceBadge cid={status.case.id} evidenceId={e.id} hint={img} /></span>}
                     metrics={[`${fmtNum(e.item_count || st.items)} items`, fmtBytes(e.total_bytes || st.source_bytes), fmtSecs(j?.elapsed)]}
                     secondary={<span className="ui-mono pp-path" title={e.source_root}>{e.source_root}</span>}
                     tertiary={e.custodian || <span className="ui-muted">No custodian</span>}
@@ -108,6 +110,8 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                           {problems > 0 && <Button size="sm" variant="secondary" leadingIcon={<TriangleAlert size={14} />} onClick={() => onIssues({ evidence_id: e.id })}>Problem items</Button>}
                           <Button size="sm" variant="secondary" leadingIcon={<RotateCw size={14} />} disabled={e.status === 'running' || e.status === 'queued'}
                             onClick={() => setReproc(e)}>Re-process…</Button>
+                          <ProcessFullyButton cid={status.case.id} evidenceId={e.id} options={e.options as Record<string, unknown> | undefined}
+                            disabled={e.status === 'running' || e.status === 'queued'} />
                         </div>
                       </div>
                     </div>

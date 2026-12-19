@@ -1,4 +1,4 @@
-// Small presentational pieces and helpers shared by the Case Processor screens (built on web/src/ui).
+// Small presentational pieces and helpers shared by the MIRA Process screens (built on web/src/ui).
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { Check } from 'lucide-react';

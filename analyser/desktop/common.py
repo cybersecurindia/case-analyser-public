@@ -1,5 +1,5 @@
 """Desktop shell: embedded API server (uvicorn thread on 127.0.0.1, per-launch token), settings, recent cases,
-logging and the pywebview window shared by Case Processor and Case Examiner (docs/DESKTOP.md)."""
+logging and the pywebview window shared by MIRA Process and MIRA Examine (docs/DESKTOP.md)."""
 from __future__ import annotations
 
 import argparse
@@ -24,8 +24,8 @@ log = logging.getLogger("analyser.desktop")
 WIN = os.name == "nt"
 
 APPS = {
-    "processor": {"title": "Case Processor", "page": "/process/", "icon": "processor"},
-    "examiner": {"title": "Case Examiner", "page": "/examine/", "icon": "examiner"},
+    "processor": {"title": "Arcanix MIRA Process", "page": "/process/", "icon": "mira-process"},
+    "examiner": {"title": "Arcanix MIRA Examine", "page": "/examine/", "icon": "mira-examine"},
 }
 DEFAULT_SIZE = (1440, 900)
 MIN_SIZE = (1100, 700)
@@ -39,8 +39,9 @@ def version() -> str:
 
 
 def icon_path(kind: str) -> str | None:
+    """Window / taskbar icon: packaging/branding/mira-<app>.ico (bundled as branding/ in frozen builds)."""
     name = APPS[kind]["icon"] + ".ico"
-    return runtime.resource("icons", name) or runtime.resource("packaging", "icons", name)
+    return runtime.resource("branding", name) or runtime.resource("packaging", "branding", name)
 
 
 # ======================================================================

@@ -1,4 +1,4 @@
-/* RAID / multi-disk arrays tool (Case Processor) - tokens only, light + dark. */
+/* RAID / multi-disk arrays tool (MIRA Process) - tokens only, light + dark. */
 .va .va-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .va .va-grid { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }
 .va .va-grid > .pp-field { min-width: 180px; }

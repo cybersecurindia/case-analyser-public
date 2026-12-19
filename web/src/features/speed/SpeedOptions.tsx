@@ -1,4 +1,4 @@
-// Processing options (Case Processor wizard): two-phase processing + GPU, and the time estimate on the review step.
+// Processing options (MIRA Process wizard): two-phase processing + GPU, and the time estimate on the review step.
 import { useQuery } from '@tanstack/react-query';
 import { Cpu, Gauge } from 'lucide-react';
 import { Badge, Checkbox, Toggle } from '../../ui';

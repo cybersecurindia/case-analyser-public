@@ -5,7 +5,7 @@ title: 'DFRWS 2006 Forensic Challenge (file carving)'
 family: DFRWS Forensic Challenges
 publisher: 'Digital Forensic Research Workshop (DFRWS)'
 page: https://dfrws.org/forensic-challenges/   # 2006 challenge page; confirm on the site
-licence: 'Published by DFRWS for research and tool testing; check the terms on the challenge page before use. Not redistributed with Case Analyser.'
+licence: 'Published by DFRWS for research and tool testing; check the terms on the challenge page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'DFRWS published the challenge solution (list of embedded files with types, fragments and locations) after the challenge closed - verify on the page.'
 description: 'Raw image (no file system) with JPEG, ZIP, HTML, text and Office files, several fragmented, built to test carving of fragmented files.'

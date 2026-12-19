@@ -5,7 +5,7 @@
   GET  /api/cases/{c}/selfcheck           fast summary: natives stored vs not stored, missing blobs, source folders
   POST /api/cases/{c}/selfcheck/verify    job: re-hash every blob (+ portable manifest check)
 
-A portable case is an ordinary case folder (case.db + store/ + exports/): any Case Examiner, including the free
+A portable case is an ordinary case folder (case.db + store/ + exports/): any MIRA Examine, including the free
 reader edition, opens it. Item ids, vpaths and hashes are preserved, so findings and report references stay valid.
 Blobs are copied chunk-wise as stored (no recompression) and their SHA-256 is re-computed while copying.
 
@@ -566,9 +566,9 @@ network connection. Nothing in it can be changed: tagging, bookmarking and repor
 generation are disabled.
 
 How to open it
-  1. Install the free Case Examiner (reader edition - no licence required), or use any
-     Case Analyser installation of version {version} or later.
-  2. Start Case Examiner, choose File > Open case... and select this folder
+  1. Install the free MIRA Examine (reader edition - no licence required), or use any
+     Arcanix MIRA installation of version {version} or later.
+  2. Start MIRA Examine, choose File > Open case... and select this folder
      ("{folder}"), or double-click the file case.db inside it.
   3. Keep the folder together: case.db, the store folder and {manifest} belong to
      each other. Copy the whole folder when you pass it on.
@@ -583,7 +583,7 @@ What it contains
 {note}
 Integrity
   {manifest} lists the SHA-256 of every pack file in the store folder and a digest
-  over all item hashes. In Case Examiner open "Portable case" and press Verify to
+  over all item hashes. In MIRA Examine open "Portable case" and press Verify to
   re-hash every stored object and compare the folder against that manifest.
   SHA-256 of {manifest} at creation is recorded in the source case's audit log and
   in the export record handed over with this folder.

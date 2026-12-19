@@ -1,9 +1,9 @@
 // ref3 white sidebar: brand, New / Open case, current case (+ evidence with status dots), recent cases, readiness.
 import { useMemo } from 'react';
 import {
-  Activity, Briefcase, Disc3, CircleCheck, Cog, FolderOpen, FolderPlus, HardDrive, House, LoaderCircle, Plus, ScrollText, TriangleAlert, Layers,
+  Activity, Briefcase, Disc3, CircleCheck, FolderOpen, FolderPlus, HardDrive, House, LoaderCircle, Plus, ScrollText, TriangleAlert, Layers,
 } from 'lucide-react';
-import { NavTree, type NavItem, type NavSection } from '../ui';
+import { BrandTile, NavTree, type NavItem, type NavSection } from '../ui';
 import { fmtNum } from '../lib/format';
 import { isActive, type ProcStatus } from './api';
 import { Dot, jobState, problemCount, runDot } from './bits';
@@ -121,12 +121,12 @@ export default function Sidebar({ view, go, status: s, caseName, caseNo, onOpenC
 
   return (
     <aside className="pp-side">
-      <button type="button" className="pp-brand" onClick={() => go({ kind: 'start' })} title="Start screen">
-        <span className="pp-brand__logo" aria-hidden="true"><Cog size={19} strokeWidth={2.3} /></span>
-        <span className="pp-brand__name">Case Processor</span>
+      <button type="button" className="pp-brand" onClick={() => go({ kind: 'start' })} title="Arcanix MIRA — Multi-source Investigation & Review Analyzer · Start screen">
+        <span className="pp-brand__logo" aria-hidden="true"><BrandTile app="process" size={36} /></span>
+        <span className="pp-brand__name"><span className="pp-brand__co">Arcanix</span>MIRA Process</span>
       </button>
       <div className="pp-side__nav ui-scroll">
-        <NavTree aria-label="Case Processor navigation" sections={sections} value={value} onSelect={onSelect} collapsible={false} expanded={EXPANDED} onExpandedChange={() => undefined} />
+        <NavTree aria-label="MIRA Process navigation" sections={sections} value={value} onSelect={onSelect} collapsible={false} expanded={EXPANDED} onExpandedChange={() => undefined} />
       </div>
       <Readiness />
     </aside>

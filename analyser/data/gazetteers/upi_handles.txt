@@ -1,5 +1,5 @@
 # UPI virtual-payment-address handles (the part after '@') of Indian banks and payment service providers.
-# Hand-compiled for Case Analyser from publicly known PSP/bank handles; one handle per line, lower case.
+# Hand-compiled for Arcanix MIRA from publicly known PSP/bank handles; one handle per line, lower case.
 # A VPA with a handle listed here is accepted without further context; other handles need UPI context nearby.
 upi
 ybl

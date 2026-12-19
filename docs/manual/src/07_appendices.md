@@ -100,7 +100,7 @@ gstin, tan, cin, ifsc, upi, bank_account, passport, voter_id, driving_licence, v
 
 ## Keyboard shortcuts
 
-### Case Examiner (Help › Keyboard shortcuts)
+### MIRA Examine (Help › Keyboard shortcuts)
 
 | Keys | Action |
 |---|---|
@@ -140,7 +140,7 @@ gstin, tan, cin, ifsc, upi, bank_account, passport, voter_id, driving_licence, v
 | H | Hot document |
 | Ctrl+Enter | Save & next |
 
-### Case Processor
+### MIRA Process
 
 | Keys | Action |
 |---|---|
@@ -229,7 +229,7 @@ legal advice.
 | Inter, Manrope (user interface) | SIL Open Font License 1.1 |
 | Natural Earth populated places and Indian gazetteers | public domain |
 | IFSC bank list (razorpay/ifsc) | MIT |
-| UPI handle list | compiled for Case Analyser (see `analyser/data/gazetteers/LICENCES.txt`) |
+| UPI handle list | compiled for Arcanix MIRA (see `analyser/data/gazetteers/LICENCES.txt`) |
 
 ### Main Python libraries and optional components
 
@@ -263,7 +263,7 @@ linked into the product.
 |---|---|
 | "Windows protected your PC" when starting the setup | the setup exe is unsigned: *More info › Run anyway*, or sign the exe with the organisation's certificate |
 | Setup stopped with a download error | allow `github.com`, `codeload.github.com`, `api.nuget.org`, `pypi.org`, `files.pythonhosted.org`, `raw.githubusercontent.com`, then run the exe again (it continues), or use an offline bundle |
-| "could not replace the application files" | close Case Processor and Case Examiner and run the setup again |
+| "could not replace the application files" | close MIRA Process and MIRA Examine and run the setup again |
 | WebView2 warning | the application opens in the web browser instead; install the WebView2 Runtime later |
 | The application does not start | read `%LOCALAPPDATA%\CaseAnalyser\launch.log`; run the setup again (repair). Send `setup.log` with any problem report |
 | Scanned PDFs are not searchable | check *System readiness* / `/api/system` for the OCR engine and language packs; `is:needs_ocr` lists scanned items processed without OCR; re-process with OCR when the engine is installed |
@@ -271,7 +271,7 @@ linked into the product.
 | Items are "encrypted" | add the password to the password list and re-process problem items; the metadata records which password number worked |
 | A phone extraction stops early with "limit" | raise *Max members per container* and *Max expanded per file* for mobile evidence |
 | An action is refused with "read-only portable case" | the case is a portable (read-only) copy: open the original case to tag, bookmark or report |
-| An action is refused with "Not available in the free Case Examiner" | that function needs Case Processor (full edition) |
+| An action is refused with "Not available in the free MIRA Examine" | that function needs MIRA Process (full edition) |
 | Search results and counts keep growing; orange banner | two-phase processing: phase 2 (OCR, full text, speech-to-text, translation) is still running |
 | Times look shifted | check *View › Timestamps* (UTC / local / case zone) and the evidence time zone of device-local records (*Time zones…*) |
 | Integrity panel: "grew since the last manifest update" | bytes appended to a pack after the last manifest update - informational, not an error |

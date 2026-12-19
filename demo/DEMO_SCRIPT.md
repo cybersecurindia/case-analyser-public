@@ -1,4 +1,4 @@
-# Case Analyser – 10-minute demo: "Operation Silver Harbour"
+# Arcanix MIRA – 10-minute demo: "Operation Silver Harbour"
 
 > **All data is synthetic.** People, companies, vessels, banks, accounts, phone numbers and
 > websites are invented. E-mail domains are `.test` / `.example`, phones are reserved

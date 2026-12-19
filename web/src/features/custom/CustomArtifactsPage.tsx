@@ -384,7 +384,7 @@ function PluginDialog({ d, ack, onClose, onConfirm }: { d: DefSummary | null; ac
   useEffect(() => setOk(false), [d]);
   return (
     <Dialog open={!!d} onClose={onClose} title="Enable a Python plugin?" size="md"
-      description="This definition runs examiner-supplied Python code with the permissions of Case Analyser. Only enable code you have reviewed or that comes from a trusted source."
+      description="This definition runs examiner-supplied Python code with the permissions of Arcanix MIRA. Only enable code you have reviewed or that comes from a trusted source."
       footer={<><Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button><Button size="sm" variant="danger" disabled={!ok} onClick={() => d && onConfirm(d)}>Enable plugin</Button></>}>
       {d && (
         <div className="ca-plugdlg">
@@ -410,7 +410,7 @@ function ImportDialog({ open, onClose, onImport }: { open: boolean; onClose: () 
   useEffect(() => { if (open) { setText(''); setName(''); setOver(false); } }, [open]);
   return (
     <Dialog open={open} onClose={onClose} title="Import definitions" size="md"
-      description="A definition file (.json) exported from Case Analyser — one definition or a bundle. SHA-256 values in the file are verified; imported definitions are never enabled automatically."
+      description="A definition file (.json) exported from Arcanix MIRA — one definition or a bundle. SHA-256 values in the file are verified; imported definitions are never enabled automatically."
       footer={<><Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button><Button size="sm" variant="primary" disabled={!text} onClick={() => onImport(text, scope, over)}>Import</Button></>}>
       <div className="ca-impdlg">
         <input ref={ref} type="file" accept=".json,application/json" className="ca-hidden" aria-label="Definition file"

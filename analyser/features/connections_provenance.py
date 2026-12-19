@@ -394,7 +394,7 @@ def _has_tables(con) -> bool:
 
 def status(con) -> dict:
     if not _has_tables(con):
-        return {"built": False, "stale": True, "reason": "index tables missing (open the case once in Case Processor)"}
+        return {"built": False, "stale": True, "reason": "index tables missing (open the case once in MIRA Process)"}
     st = _state(con)
     art_max = int(st.get("art_max") or 0)
     cur_max = con.execute("SELECT COALESCE(MAX(id), 0) FROM artifacts").fetchone()[0]

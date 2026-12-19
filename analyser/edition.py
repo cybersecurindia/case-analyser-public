@@ -2,8 +2,8 @@
 
 Editions
 --------
-* ``full``   - Case Processor + Case Examiner (default).
-* ``reader`` - licence-free Case Examiner only (like UFED Reader / Oxygen Viewer): opens any case, portable or
+* ``full``   - MIRA Process + MIRA Examine (default).
+* ``reader`` - licence-free MIRA Examine only (like UFED Reader / Oxygen Viewer): opens any case, portable or
   full; cannot create cases, add evidence or process. Selected by the environment variable
   ``CASE_ANALYSER_EDITION`` or a marker file ``edition.txt`` (containing the word ``reader``) next to the
   application; the installer of the free reader ships that file.
@@ -40,10 +40,10 @@ MARKER_FILE = "edition.txt"
 
 READ_ONLY_MESSAGE = ("This is a read-only portable case - it cannot be changed. "
                      "Open the original case to tag, bookmark or report.")
-READER_MESSAGE = ("Not available in the free Case Examiner (reader edition): creating cases, adding evidence and "
-                  "processing require Case Processor.")
-READER_STRICT_MESSAGE = "The free Case Examiner (reader edition) opens cases read-only."
-LICENCE_MESSAGE = "Case Processor is not licensed on this computer."
+READER_MESSAGE = ("Not available in the free MIRA Examine (reader edition): creating cases, adding evidence and "
+                  "processing require MIRA Process.")
+READER_STRICT_MESSAGE = "The free MIRA Examine (reader edition) opens cases read-only."
+LICENCE_MESSAGE = "MIRA Process is not licensed on this computer."
 
 #: Non-GET requests still served for a read-only case; patterns match the path after /api/cases/{id}.
 #: Everything else is refused (default-deny, so a new mutating endpoint is blocked without being listed here).
@@ -87,16 +87,16 @@ READER_BLOCKED: tuple[str, ...] = (
     r"/cases/[^/]+/carve/signatures",        # case carving signatures (processing configuration)
     r"/cases/[^/]+/app-finder/run",          # App Finder detection is a processing step
     r"/cases/[^/]+/app-finder/candidates/\d+/accept",   # ... and accepting a candidate writes parsed records
-    r"/acquire(?:/.*)?",                     # forensic imaging (analyser/features/acquire.py) - Case Processor only
+    r"/acquire(?:/.*)?",                     # forensic imaging (analyser/features/acquire.py) - MIRA Process only
     r"/cases/[^/]+/oxygen/physical-images/\d+/extract",  # adds the image inside an Oxygen backup as evidence
     r"/threat/(?:settings|rulesets|ioc-lists)(?:/.*)?",   # threat library management (YARA / Sigma / IOC lists)
     r"/cases/[^/]+/threat/run",              # threat scans are a processing step
-    r"/plugins(?:/.*)?",                     # plugins are code: install / inspect / uninstall - Case Processor only
+    r"/plugins(?:/.*)?",                     # plugins are code: install / inspect / uninstall - MIRA Process only
     r"/cases/[^/]+/plugins(?:/.*)?",         # ... and enabling / running them, report + action plugins included
 )
 _READER_RE = re.compile(r"^(?:" + "|".join(READER_BLOCKED) + r")/?$")
 #: Reader edition with READER_CAN_ANNOTATE = False (strict): still allowed for cases that are NOT read-only, so a
-#: second examiner using the free Case Examiner can record a peer review (QA) - path after /api/cases/{id}.
+#: second examiner using the free MIRA Examine can record a peer review (QA) - path after /api/cases/{id}.
 READER_REVIEW_ALLOWED: tuple[str, ...] = (
     r"/qa/reviews(/\d+(/checklist|/signoff|/findings/\d+)?)?",
 )
@@ -135,11 +135,11 @@ def is_reader() -> bool:
 
 
 def licence_ok() -> bool:
-    """LICENSING HOOK - the customer's licence check for Case Processor plugs in here.
+    """LICENSING HOOK - the customer's licence check for MIRA Process plugs in here.
 
-    Called only by the Case Processor entry point (analyser/desktop/processor.py) and the ingest endpoints
+    Called only by the MIRA Process entry point (analyser/desktop/processor.py) and the ingest endpoints
     (POST /api/cases/{c}/evidence). Must stay cheap and never raise. Returns True until licensing is delivered.
-    The Case Examiner / reader edition never calls this."""
+    The MIRA Examine / reader edition never calls this."""
     return True
 
 

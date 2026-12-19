@@ -27,20 +27,20 @@ PAGES = {"examine": "examine.html", "process": "process.html"}   # multi-page UI
 AUTH_COOKIE = "ca_token"          # desktop mode: per-launch token cookie (name suffixed with the port)
 AUTH_HEADER = "x-app-token"
 
-DEV_INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Analyser</title>
+DEV_INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Arcanix MIRA</title>
 <style>body{font-family:Segoe UI,Roboto,Arial,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;
 align-items:center;justify-content:center;height:100vh;margin:0}div{max-width:560px}a{color:#93c5fd;font-size:1.2em}
-li{margin:.6em 0}small{color:#94a3b8}</style></head><body><div><h1>Case Analyser</h1>
+li{margin:.6em 0}small{color:#94a3b8}</style></head><body><div><h1>Arcanix MIRA</h1>
 <p><small>Development server &mdash; the desktop applications open these pages in their own window.</small></p>
-<ul><li><a href="/process/">Case Processor</a> <small>create cases, add evidence, run processing</small></li>
-<li><a href="/examine/">Case Examiner</a> <small>search and analyse a case</small></li></ul>
+<ul><li><a href="/process/">MIRA Process</a> <small>create cases, add evidence, run processing</small></li>
+<li><a href="/examine/">MIRA Examine</a> <small>search and analyse a case</small></li></ul>
 <p><small>API: <a href="/api/health">/api/health</a> &middot; <a href="/docs">interactive API docs</a></small></p>
 </div></body></html>"""
 
-PLACEHOLDER = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Case Analyser</title>
+PLACEHOLDER = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Arcanix MIRA</title>
 <style>body{font-family:Segoe UI,Roboto,Arial,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;
 align-items:center;justify-content:center;height:100vh;margin:0}div{max-width:560px}code{background:#1e293b;
-padding:2px 6px;border-radius:4px}a{color:#93c5fd}</style></head><body><div><h1>Case Analyser</h1>
+padding:2px 6px;border-radius:4px}a{color:#93c5fd}</style></head><body><div><h1>Arcanix MIRA</h1>
 <p><b>UI not built</b> — run <code>npm install &amp;&amp; npm run build</code> in <code>web/</code>
 (output goes to <code>analyser/api/static/</code>), then reload.</p>
 <p>The API is running: <a href="/api/health">/api/health</a> · <a href="/docs">interactive API docs</a></p>
@@ -87,7 +87,7 @@ class DesktopAuth:
                 if scope["type"] == "websocket":
                     await send({"type": "websocket.close", "code": 1008})
                     return
-                resp = _err(401, "Not authorised - open this page from the Case Analyser application")
+                resp = _err(401, "Not authorised - open this page from the Arcanix MIRA application")
                 await resp(scope, receive, send)
                 return
         await self.app(scope, receive, send)

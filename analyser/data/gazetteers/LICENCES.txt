@@ -47,7 +47,7 @@ Used offline by analyser/extract/pii_in.py (IFSC bank codes, UPI handles) and an
                 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
                 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-3. upi_handles.txt  -  compiled for Case Analyser
+3. upi_handles.txt  -  compiled for Arcanix MIRA
    A hand-maintained list of UPI handle names (plain identifiers, no third-party dataset copied).
    Not exhaustive: handles not listed are still detected when UPI context is present.
 

@@ -1,6 +1,6 @@
 # Deleted-data recovery parity: metadata carving, deleted-file status, signature analysis, Refine
 
-Scope: how Case Analyser recovers deleted file-system entries from disk images, how it states whether a deleted
+Scope: how Arcanix MIRA recovers deleted file-system entries from disk images, how it states whether a deleted
 file's bytes are still its own, how it compares content type with extension, and how processing steps can be run
 later. The comparison with X-Ways Forensics, EnCase and FTK describes the vendor features only at the level of
 their public product documentation (feature names and what they do); no vendor material is copied.
@@ -12,7 +12,7 @@ UI `web/src/features/images/recovery.tsx`. Tests: `tests/test_recovery_parity.py
 
 ## Comparison
 
-| Feature | X-Ways Forensics | EnCase | FTK | Case Analyser |
+| Feature | X-Ways Forensics | EnCase | FTK | Arcanix MIRA |
 |---|---|---|---|---|
 | Deleted entries still referenced by the file system (MFT entries marked free, FAT 0xE5 entries, exFAT not-in-use sets, ext deleted inodes) | Listed in the volume snapshot | Listed (deleted files) | Listed (deleted files) | Listed in place (`deleted=1`, `[Orphaned files]` when the parent is gone) - existing walk |
 | Orphaned metadata records in unallocated space (MFT FILE records, directory entries) | "Particularly thorough file system data structure search" (Refine Volume Snapshot) | "Recover Folders" (FAT / NTFS) | "Meta Carve" option during processing | Metadata carving: NTFS FILE records (fixups verified, $SI/$FN/$DATA parsed), FAT orphan directory clusters (incl. LFN, `.`/`..` linking), exFAT entry sets (SetChecksum verified), ext4 journal inode copies; placed under `[Recovered by metadata carving]` with original names, sizes, times, source offset, confidence |

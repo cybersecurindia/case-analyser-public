@@ -1,4 +1,4 @@
-"""Case Analyser plugin API - version 1 (stable; documented in docs/plugins/README.md).
+"""Arcanix MIRA plugin API - version 1 (stable; documented in docs/plugins/README.md).
 
 Plugin code imports this module and nothing else from the product::
 

@@ -5,7 +5,7 @@ no software update is needed to parse a new app's database, log or export.
 
 * Engine: `analyser/extract/custom/` (defs, timeconv, sqlsafe, paths, engine, sandbox, library, examples, hook)
 * Case storage, jobs, API: `analyser/features/custom_artifacts.py`, tables in `analyser/core/schema_custom.sql`
-* UI: Case Examiner → **Tools → Custom artifacts** (`/cases/:caseId/custom-artifacts`, `web/src/features/custom/`)
+* UI: MIRA Examine → **Tools → Custom artifacts** (`/cases/:caseId/custom-artifacts`, `web/src/features/custom/`)
 * Tests: `tests/test_custom_artifacts.py`
 
 ## Where definitions live
@@ -176,7 +176,7 @@ def parse(stream, info):  # read-only binary stream of a copy of the item
         yield {"line": n, "text": line, "_ts": 1709633702, "_locator": f"line={n}"}
 ```
 
-**Risk.** A plugin is ordinary Python with the permissions of the user running Case Analyser: it can read and
+**Risk.** A plugin is ordinary Python with the permissions of the user running Arcanix MIRA: it can read and
 write files, use the network and run programs. Only enable code you have reviewed or that comes from a trusted
 source. Safeguards:
 

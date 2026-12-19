@@ -86,7 +86,7 @@ export default function Dashboard({ cid, tab, go, focusEv, onFocusEv }: {
   };
   const doExamine = async () => {
     if (!s) return;
-    try { await openInExaminer(cid, s.case.path); } catch (e) { toast('error', 'Could not open Case Examiner', (e as Error).message); }
+    try { await openInExaminer(cid, s.case.path); } catch (e) { toast('error', 'Could not open MIRA Examine', (e as Error).message); }
   };
   const togglePause = () => s && setQueue(s.case.path, cid, (x) => ({ ...x, paused: !x.paused, error: x.paused ? null : x.error }));
 
@@ -130,7 +130,7 @@ export default function Dashboard({ cid, tab, go, focusEv, onFocusEv }: {
             {exporting ? 'Preparing report…' : 'Export processing report'}
           </Button>
           <Button variant="primary" leadingIcon={<ExternalLink size={15} />} onClick={doExamine} disabled={!done || !s?.evidence.length}
-            title={done ? 'Open this case in Case Examiner' : 'Available when processing has finished'}>Open in Case Examiner</Button>
+            title={done ? 'Open this case in MIRA Examine' : 'Available when processing has finished'}>Open in MIRA Examine</Button>
         </div>
       </header>
 

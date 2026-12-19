@@ -9,7 +9,7 @@ The harness:
   1. resolves the image (a local file, a folder or the downloaded .zip that contains it; optional download),
   2. hashes it (MD5 / SHA-1 / SHA-256) and compares with the published hashes - a mismatch stops the run unless
      --force, because checks against a different image prove nothing,
-  3. processes it with Case Analyser exactly as the application does (Case.create + add_evidence + run_job),
+  3. processes it with Arcanix MIRA exactly as the application does (Case.create + add_evidence + run_job),
   4. evaluates every check against the case database,
   5. writes a report (JSON + HTML + PDF) with tool version, git commit, settings, timing, machine and a sign-off
      block, in the style of the validation report (validation/engine.py).

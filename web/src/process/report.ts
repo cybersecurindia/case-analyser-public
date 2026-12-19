@@ -26,7 +26,7 @@ export async function exportProcessingReport(cid: string, notify: (kind: 'succes
   return r.name;
 }
 
-/** Open the case in Case Examiner (desktop: launch/forward to the Examiner app; browser: new tab). */
+/** Open the case in MIRA Examine (desktop: launch/forward to the Examiner app; browser: new tab). */
 export async function openInExaminer(cid: string, casePath: string) {
   const b = bridge();
   if (b) {

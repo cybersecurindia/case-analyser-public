@@ -1,13 +1,13 @@
 # Standard Operating Procedure — DRAFT
 
-Processing and examination of logically acquired digital evidence with Case Analyser.
+Processing and examination of logically acquired digital evidence with Arcanix MIRA.
 
 Status: DRAFT. To be adapted to the agency's existing SOPs, approved by the head of the unit and reviewed with each
 release. Items in [brackets] are for the agency to decide.
 
 ## 1. Purpose and scope
 Processing of evidence handed over as logical folders (and, once separately validated, disk images) and the
-examination and reporting of the results with Case Analyser [version range validated: see the current validation
+examination and reporting of the results with Arcanix MIRA [version range validated: see the current validation
 report].
 
 ## 2. Prerequisites

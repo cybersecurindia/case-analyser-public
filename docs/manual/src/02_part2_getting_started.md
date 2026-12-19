@@ -1,10 +1,10 @@
 # Getting started
 
-From an empty workstation to a processed case in Case Processor: creating a case, adding folders, disk images, mobile extractions and arrays, choosing processing options, imaging a drive, and following the run to its exception report.
+From an empty workstation to a processed case in MIRA Process: creating a case, adding folders, disk images, mobile extractions and arrays, choosing processing options, imaging a drive, and following the run to its exception report.
 
 ## Creating a case
 
-Start **Case Processor** from the Start menu or desktop shortcut. The start screen offers *New case* (Ctrl+N),
+Start **MIRA Process** from the Start menu or desktop shortcut. The start screen offers *New case* (Ctrl+N),
 *Open case…* (Ctrl+O), the list of recent cases, and a **System readiness** panel that reports whether the OCR
 engine (with its language packs), 7-Zip, Outlook PST/OST support and the processing workers are available on this
 computer. A missing tool is a warning, not a failure: without 7-Zip, RAR/CAB/ISO containers are recorded as
@@ -79,7 +79,7 @@ and shown with the vendor's export steps; they cannot be added as decoded eviden
 
 ### Multi-disk arrays (RAID, LVM, dynamic disks)
 
-Several disk images that form one volume are added as **one evidence**. In Case Processor open the case and choose
+Several disk images that form one volume are added as **one evidence**. In MIRA Process open the case and choose
 *RAID / multi-disk…*:
 
 1. list the member images (one path per line; first segment for E01/split raw; write `-` for a missing member);
@@ -150,7 +150,7 @@ named set of options; three are built in and examiners can save their own (*Save
 With *First results fast*, phase 1 indexes hashes, metadata, e-mail, chats, calls, contacts, app and browser
 artifacts, entities and thumbnails so the case can be opened and reviewed early. OCR, the full text of very large
 documents (phase 1 indexes the first 1,000,000 characters), speech-to-text and translation follow in phase 2 in the
-background. While phase 2 is pending, Case Examiner shows an orange banner (*"Deep processing not complete … search
+background. While phase 2 is pending, MIRA Examine shows an orange banner (*"Deep processing not complete … search
 results and counts can still grow"*) and affected items carry a badge such as *OCR pending*. Phase 2 is resumable.
 
 `docs/validation/speed.md` records that the final case after phase 2 was verified to equal a single-phase run on a
@@ -251,7 +251,7 @@ IMEI(s), phone numbers, ICCID, time zone, extraction type, tool and version, acq
 Values are copied from the extraction as written; nothing is inferred beyond the platform.
 
 **Acquisition hashes.** Every acquisition file of a single-file mobile extraction is hashed (MD5, SHA-1, SHA-256) by
-processing, and the values are shown in Case Processor › Evidence & activity (row › *Acquisition hashes*). The court
+processing, and the values are shown in MIRA Process › Evidence & activity (row › *Acquisition hashes*). The court
 integrity check re-compares them with the item table.
 
 ![Evidence & activity for mobile evidence: acquisition hashes of an encrypted ADB backup, computed while processing, with its device and encryption details.](img/p-mobile-hashes.jpg)
@@ -274,7 +274,7 @@ export.
 
 ## Forensic imaging (acquisition)
 
-Case Processor can make forensic images itself (*Acquire image…* in the Processor sidebar). Acquisition is a Case
+MIRA Process can make forensic images itself (*Acquire image…* in the Processor sidebar). Acquisition is a Case
 Processor function and is refused in the reader edition.
 
 | Source | How it is opened | Output |
@@ -319,7 +319,7 @@ The wizard has four steps: **Source → Destination & format → Case details �
 ## Monitoring processing
 
 After *Start*, the case dashboard shows the run. Its tabs are **Processing**, **Evidence & activity**, **Problem items**
-and **Processing log**; the header offers *Add evidence*, *Export processing report* and *Open in Case Examiner*.
+and **Processing log**; the header offers *Add evidence*, *Export processing report* and *Open in MIRA Examine*.
 
 ![Live processing view: overall progress, queue of evidence sources, throughput, items and data processed, problem items.](img/p-live.jpg)
 
@@ -344,7 +344,7 @@ and **Processing log**; the header offers *Add evidence*, *Export processing rep
 
 ### The exception report
 
-*Tools › Exception report…* in Case Examiner (and the processing report in Case Processor) produces the formal
+*Tools › Exception report…* in MIRA Examine (and the processing report in MIRA Process) produces the formal
 accounting of every item that was not fully processed, in CSV, Excel, HTML or PDF, with a **reconciliation**: per
 evidence and for the case, the top-level files found at scan = processed OK + processed with exceptions + problem items
 by status + not processed + excluded + other, computed independently by count and by bytes and compared. Every
@@ -361,4 +361,4 @@ byte-identical files.
 
 ![Re-process dialog: runs the analysis again on material already in the case; item ids, findings, tags and coding are kept.](img/p-reprocess.jpg)
 
-When processing is finished, *Open in Case Examiner* opens the case for examination.
+When processing is finished, *Open in MIRA Examine* opens the case for examination.

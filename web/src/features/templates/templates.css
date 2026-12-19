@@ -52,7 +52,7 @@ button.tp-change:hover { background: var(--fill); }
 .tp-q__text { font-size: var(--fs-body); color: var(--ink); line-height: 1.4; flex: 1 1 260px; display: inline-flex; gap: 6px; align-items: flex-start; }
 .tp-q--not_applicable .tp-q__text { color: var(--ink-2); text-decoration: line-through; }
 .tp-ok { color: var(--lime-text); flex: none; margin-top: 2px; }
-/* new-case wizard picker (Case Processor) */
+/* new-case wizard picker (MIRA Process) */
 .tp-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .tp-pick__opt { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
 .tp-pick__opt:hover { background: var(--fill); }

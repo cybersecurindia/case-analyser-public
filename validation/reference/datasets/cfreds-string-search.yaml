@@ -4,11 +4,11 @@ title: 'NIST CFTT string search test images'
 family: NIST CFTT / CFReDS
 publisher: 'NIST, Computer Forensics Tool Testing (CFTT) program / CFReDS'
 page: https://cfreds.nist.gov/   # search the portal for "string search"
-licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Case Analyser.'
+licence: 'NIST test data; check the terms shown on the CFReDS portal page before use. Not redistributed with Arcanix MIRA.'
 status: answer-key-pending
 answer_key: 'The expected hits (strings, encodings, locations) are published with the images (verify on the portal).'
 description: 'Images with strings in several encodings (ASCII, UTF-8, UTF-16), in files, deleted files, slack and unallocated space, and in compressed/encoded containers.'
-limitations: 'Case Analyser searches extracted text (files, deleted files, streams, carved files); hits the key places in slack / unallocated sectors are N/A for indexed search (see dftt-02-fat-keyword).'
+limitations: 'Arcanix MIRA searches extracted text (files, deleted files, streams, carved files); hits the key places in slack / unallocated sectors are N/A for indexed search (see dftt-02-fat-keyword).'
 downloads: []
 images:
   main:

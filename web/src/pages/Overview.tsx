@@ -166,7 +166,7 @@ function Hero({ o, cs, cid }: { o: OverviewData; cs?: CaseDetail; cid: string })
             {canRetry && (
               <button type="button" className="ov-link ov-status__retry" onClick={() => shell.openProcessor(cs?.path)}
                 title={`${fmtNum(retryable)} item${retryable === 1 ? '' : 's'} stopped at a safety limit or failed — re-process them with other limits or tools`}>
-                Retry problem items in Case Processor ↗
+                Retry problem items in MIRA Process ↗
               </button>
             )}
           </div>
@@ -451,7 +451,7 @@ function SourcesCard({ cs, cid }: { cs?: CaseDetail; cid: string }) {
         <button type="button" className="ov-link ov-more" onClick={() => setMore((m) => !m)}>{more ? 'Show fewer' : `Show all ${ev.length} sources`}</button>
       )}
       {!ev.some((e) => e.custodian) && (
-        <p className="ov-note"><Info size={13} strokeWidth={1.8} aria-hidden="true" />No custodian was recorded for this evidence. Custodians are set when evidence is added in Case Processor.</p>
+        <p className="ov-note"><Info size={13} strokeWidth={1.8} aria-hidden="true" />No custodian was recorded for this evidence. Custodians are set when evidence is added in MIRA Process.</p>
       )}
     </Card>
   );
@@ -703,8 +703,8 @@ export default function Overview() {
         <h1 className="ui-display-xl ov-title">{cs?.name ?? 'Case'}</h1>
         <Card className="ov-empty">
           <EmptyState icon={<HardDrive size={22} />} title="This case has no processed evidence yet"
-            description="Evidence folders are added and processed in Case Processor. When processing finishes, press F5 here to refresh."
-            actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={() => shell.openProcessor(wb?.caseInfo?.path)}>Add evidence in Case Processor</Button>} />
+            description="Evidence folders are added and processed in MIRA Process. When processing finishes, press F5 here to refresh."
+            actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={() => shell.openProcessor(wb?.caseInfo?.path)}>Add evidence in MIRA Process</Button>} />
         </Card>
       </div>
     );

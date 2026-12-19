@@ -1,5 +1,5 @@
 # =====================================================================================
-#  Case Analyser - install / repair for Windows 10/11 (64-bit). No administrator rights needed.
+#  Arcanix MIRA - install / repair for Windows 10/11 (64-bit). No administrator rights needed.
 #
 #  Normally run by CaseAnalyserSetup.exe / CaseExaminerSetup.exe (see docs/INSTALLER.md), or with ONE line
 #  in PowerShell (Start menu -> type "PowerShell" -> Enter):
@@ -19,7 +19,7 @@
 #    7. shortcuts, uninstall entry, automatic updates (unless pinned), edition.txt
 #
 #  Parameters (-File mode) and the matching environment variables (for "irm | iex"):
-#    -Edition full|reader   CA_EDITION        full = Case Processor + Case Examiner, reader = free Case Examiner
+#    -Edition full|reader   CA_EDITION        full = MIRA Process + MIRA Examine, reader = free MIRA Examine
 #    -InstallDir <folder>   CA_DIR            default C:\CaseAnalyser
 #    -Ref <ref>             CA_REF            branch, tag or commit to install; given explicitly = pinned
 #    -PayloadDir <folder>   CA_PAYLOAD        pre-downloaded files (offline bundle)
@@ -286,7 +286,7 @@ function Install-SourceZip([string]$zip, [string]$dir, [string[]]$previous) {
     if (-not (Test-Path -LiteralPath (Join-Path $root 'analyser')) -or
         -not (Test-Path -LiteralPath (Join-Path $root 'requirements.txt'))) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
-        throw 'the downloaded archive is not a Case Analyser source archive'
+        throw 'the downloaded archive is not an Arcanix MIRA source archive'
     }
     $new = @(Get-ChildItem -LiteralPath $root -Force | Where-Object { $CA_Keep -notcontains $_.Name })
     $newNames = @($new | ForEach-Object { $_.Name })
@@ -311,7 +311,7 @@ function Install-SourceZip([string]$zip, [string]$dir, [string[]]$previous) {
         foreach ($n in $moved)  { Move-Item -LiteralPath (Join-Path $old $n) -Destination (Join-Path $dir $n) -ErrorAction SilentlyContinue }
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
-        throw "could not replace the application files (close Case Processor / Case Examiner and try again): $reason"
+        throw "could not replace the application files (close MIRA Process / MIRA Examine and try again): $reason"
     }
     Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
@@ -504,13 +504,13 @@ function Invoke-Setup {
     if ($CA_Dir -notmatch '^([A-Za-z]:\\|\\\\).+') { Fail "The install folder must be a full path such as C:\CaseAnalyser (got $CA_Dir)." }
 
     Write-Host ''
-    Write-Host '  Case Analyser - installer' -ForegroundColor White
+    Write-Host '  Arcanix MIRA - installer' -ForegroundColor White
     Write-Host "  Folder: $CA_Dir" -ForegroundColor Gray
     Set-Location $env:USERPROFILE
 
     # -------------------------------------------------------------- 1. prepare
     Step 1 2 'Preparing'
-    if (-not [Environment]::Is64BitOperatingSystem) { Fail 'Case Analyser needs 64-bit Windows 10 or 11.' }
+    if (-not [Environment]::Is64BitOperatingSystem) { Fail 'Arcanix MIRA needs 64-bit Windows 10 or 11.' }
     $script:CA_Versions = $null
     $vfiles = @($env:CA_VERSIONS)
     if ($PSScriptRoot) { $vfiles += (Join-Path $PSScriptRoot 'versions.json') }
@@ -545,10 +545,10 @@ function Invoke-Setup {
     elseif ($wasInstalled) { $prevEdition = 'full' }
     $ed = $Edition
     if ($ed -eq 'reader' -and $prevEdition -eq 'full') {
-        Info 'the full Case Analyser is already installed here - keeping it (it includes Case Examiner)'
+        Info 'the full Arcanix MIRA is already installed here - keeping it (it includes MIRA Examine)'
         $ed = 'full'
     }
-    $product = if ($ed -eq 'reader') { 'Case Examiner (free reader)' } else { 'Case Analyser' }
+    $product = if ($ed -eq 'reader') { 'Arcanix MIRA Examine (free reader)' } else { 'Arcanix MIRA' }
     Ok "edition: $ed ($product)   version to install: $Ref"
 
     # -------------------------------------------------------------- 2. application files
@@ -566,7 +566,7 @@ function Invoke-Setup {
         $rc = Invoke-Tool $git @('-C', $CA_Dir, 'fetch', '-q', 'origin', $Ref)
         if ($rc) { Fail "Could not download version '$Ref' from GitHub - check the internet connection and the version name." }
         $rc = Invoke-Tool $git @('-C', $CA_Dir, 'reset', '-q', '--hard', 'FETCH_HEAD')
-        if ($rc) { Fail 'Could not update the application files. Close Case Processor / Case Examiner and run setup again.' }
+        if ($rc) { Fail 'Could not update the application files. Close MIRA Process / MIRA Examine and run setup again.' }
         $sha = Get-ToolOutput $git @('-C', $CA_Dir, 'rev-parse', 'HEAD')
         $rev = Get-ToolOutput $git @('-C', $CA_Dir, 'log', '-1', '--format=%h %s')
         Write-SourceInfo $CA_Dir 'git' $CA_Repo $Ref $sha @()
@@ -698,12 +698,13 @@ function Invoke-Setup {
     $pyw = Join-Path $venv 'Scripts\pythonw.exe'
     if (-not (Test-Path -LiteralPath $pyw)) { $pyw = $venvPy }
     $launch  = Join-Path $CA_Dir 'windows\launch.pyw'
-    $icons   = Join-Path $CA_Dir 'packaging\icons'
-    $procIcon = First-Existing @((Join-Path $icons 'processor.ico'))
-    $examIcon = First-Existing @((Join-Path $icons 'examiner.ico'))
-    $setupIcon = First-Existing @((Join-Path $icons 'setup.ico'))
+    $icons   = Join-Path $CA_Dir 'packaging\branding'
+    $legacyIcons = Join-Path $CA_Dir 'packaging\icons'
+    $procIcon = First-Existing @((Join-Path $icons 'mira-process.ico'), (Join-Path $legacyIcons 'processor.ico'))
+    $examIcon = First-Existing @((Join-Path $icons 'mira-examine.ico'), (Join-Path $legacyIcons 'examiner.ico'))
+    $setupIcon = First-Existing @((Join-Path $icons 'mira-setup.ico'), (Join-Path $legacyIcons 'setup.ico'))
     $shell   = New-Object -ComObject WScript.Shell
-    $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Case Analyser'
+    $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Arcanix MIRA'
     New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
     $desktop = [Environment]::GetFolderPath('Desktop')
     $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -720,23 +721,37 @@ function Invoke-Setup {
     if (-not $CA_NoShortcuts) { $dirs += $desktop }
     foreach ($dir in $dirs) {
         if ($ed -eq 'full') {
-            New-Link (Join-Path $dir 'Case Processor.lnk') $pyw "`"$launch`" processor" $procIcon 'Create cases and process evidence'
+            New-Link (Join-Path $dir 'Arcanix MIRA Process.lnk') $pyw "`"$launch`" processor" $procIcon 'Create cases and process evidence'
         }
-        New-Link (Join-Path $dir 'Case Examiner.lnk')  $pyw "`"$launch`" examiner"  $examIcon 'Examine and analyse cases'
+        New-Link (Join-Path $dir 'Arcanix MIRA Examine.lnk')  $pyw "`"$launch`" examiner"  $examIcon 'Examine and analyse cases'
     }
-    New-Link (Join-Path $startMenu 'Update Case Analyser now.lnk') $psExe `
+    New-Link (Join-Path $startMenu 'Update Arcanix MIRA now.lnk') $psExe `
         "-NoProfile -ExecutionPolicy Bypass -File `"$CA_Dir\windows\update.ps1`" -Show" $setupIcon 'Download and install the latest version now'
-    New-Link (Join-Path $startMenu 'Uninstall Case Analyser.lnk') $psExe `
-        "-NoProfile -ExecutionPolicy Bypass -File `"$CA_Dir\windows\uninstall.ps1`"" $setupIcon 'Remove Case Analyser from this computer (cases are kept)'
-    New-Link (Join-Path $startMenu 'Case Analyser folder.lnk') $CA_Dir '' $null 'Open the Case Analyser folder'
-    Ok 'shortcuts created (Start menu > Case Analyser)'
+    New-Link (Join-Path $startMenu 'Uninstall Arcanix MIRA.lnk') $psExe `
+        "-NoProfile -ExecutionPolicy Bypass -File `"$CA_Dir\windows\uninstall.ps1`"" $setupIcon 'Remove Arcanix MIRA from this computer (cases are kept)'
+    New-Link (Join-Path $startMenu 'Arcanix MIRA folder.lnk') $CA_Dir '' $null 'Open the Arcanix MIRA folder'
+    # shortcuts of the former product name (Case Processor / Case Examiner, Start menu folder "Case Analyser")
+    # that point at THIS installation are replaced by the ones above
+    $oldMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Case Analyser'
+    foreach ($old in @((Join-Path $desktop 'Case Processor.lnk'), (Join-Path $desktop 'Case Examiner.lnk'))) {
+        if (Test-Path -LiteralPath $old) {
+            try {
+                $o = $shell.CreateShortcut($old)
+                if (("$($o.TargetPath) $($o.Arguments)").IndexOf($CA_Dir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    Remove-Item -LiteralPath $old -Force -ErrorAction Stop
+                }
+            } catch {}
+        }
+    }
+    if (Test-Path -LiteralPath $oldMenu) { Remove-Item -LiteralPath $oldMenu -Recurse -Force -ErrorAction SilentlyContinue }
+    Ok 'shortcuts created (Start menu > Arcanix MIRA)'
 
     try {
         $uk = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CaseAnalyser'
         New-Item -Path $uk -Force | Out-Null
         $un = "`"$psExe`" -NoProfile -ExecutionPolicy Bypass -File `"$CA_Dir\windows\uninstall.ps1`""
         $vals = [ordered]@{
-            DisplayName = $product; DisplayVersion = $rev; Publisher = 'Case Analyser'
+            DisplayName = $product; DisplayVersion = $rev; Publisher = 'Arcanix'
             InstallLocation = $CA_Dir; UninstallString = $un; QuietUninstallString = "$un -Quiet"
             InstallDate = (Get-Date -Format 'yyyyMMdd'); URLInfoAbout = $CA_Repo
         }
@@ -771,7 +786,7 @@ function Invoke-Setup {
                             -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
             $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
             Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($atLogon, $every) -Settings $settings `
-                -Principal $principal -Description 'Keeps Case Analyser up to date from GitHub.' -Force | Out-Null
+                -Principal $principal -Description 'Keeps Arcanix MIRA up to date from GitHub.' -Force | Out-Null
             $registered = $true
             Ok 'automatic updates: every 15 minutes and at sign-in'
         } catch {
@@ -779,7 +794,7 @@ function Invoke-Setup {
         }
         if (-not $registered) {
             Invoke-Tool 'schtasks.exe' @('/Create', '/F', '/TN', $taskName, '/SC', 'MINUTE', '/MO', '15', '/TR', "wscript.exe `"$vbs`"") -Silent | Out-Null
-            New-Link $startupLink 'wscript.exe' "`"$vbs`"" $null 'Update Case Analyser at sign-in'
+            New-Link $startupLink 'wscript.exe' "`"$vbs`"" $null 'Update Arcanix MIRA at sign-in'
             Ok 'automatic updates: every 15 minutes + at sign-in (fallback mode)'
         }
     }
@@ -798,13 +813,13 @@ function Invoke-Setup {
     Write-Host ''
     Write-Host ("[{0}/{0} 100%] Done" -f $CA_Steps) -ForegroundColor Cyan
     Write-Host "  $product is installed in $CA_Dir" -ForegroundColor Green
-    if ($ed -eq 'full') { Write-Host '  Open "Case Processor" or "Case Examiner" from the desktop or Start menu.' -ForegroundColor Green }
-    else { Write-Host '  Open "Case Examiner" from the desktop or Start menu.' -ForegroundColor Green }
+    if ($ed -eq 'full') { Write-Host '  Open "Arcanix MIRA Process" or "Arcanix MIRA Examine" from the desktop or Start menu.' -ForegroundColor Green }
+    else { Write-Host '  Open "Arcanix MIRA Examine" from the desktop or Start menu.' -ForegroundColor Green }
     if ($CA_Launch) {
         $app = if ($ed -eq 'full') { 'processor' } else { 'examiner' }
         try {
             Start-Process -FilePath $pyw -ArgumentList "`"$launch`" $app" -WorkingDirectory $CA_Dir
-            Info "starting Case $($app.Substring(0,1).ToUpper() + $app.Substring(1))..."
+            Info "starting Arcanix MIRA $(if ($app -eq 'processor') { 'Process' } else { 'Examine' })..."
         } catch { Warn "could not start the application ($($_.Exception.Message)) - use the shortcut" }
     }
     Write-Host ''
@@ -824,4 +839,4 @@ catch {
 try { Set-Location $env:USERPROFILE } catch {}
 try { Stop-Transcript | Out-Null } catch {}
 if ($CA_FileMode) { exit $CA_ExitCode }
-if ($CA_ExitCode) { throw "Case Analyser setup stopped: $CA_Error" }
+if ($CA_ExitCode) { throw "Arcanix MIRA setup stopped: $CA_Error" }

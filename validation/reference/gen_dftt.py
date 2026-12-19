@@ -70,7 +70,7 @@ PUB_MD5 = {  # as printed in each page's Download section
 }
 LIC = ("GPL - the dataset page states the image 'is released under the GPL, so anyone can use it' (a copy of the GNU "
        "GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT "
-       "redistributed with or linked into Case Analyser.")
+       "redistributed with or linked into Arcanix MIRA.")
 
 def header(n, did, title, files, desc, extra="", processing=None, limitations=None):
     z, zs = IMG[n]
@@ -96,9 +96,9 @@ def header(n, did, title, files, desc, extra="", processing=None, limitations=No
             L += [f"    published: {{md5: {PUB_MD5[fn]}}}",
                   f"    published_source: 'dataset page, Download section (MD5 of the image)'"]
         L += [f"    sha256: {sha}",
-              f"    sha256_source: 'computed {RET} by the Case Analyser team from a download whose MD5 equalled the published MD5'"
+              f"    sha256_source: 'computed {RET} by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'"
               if fn in PUB_MD5 else
-              f"    sha256_source: 'computed {RET} by the Case Analyser team (the page publishes no hash for this image)'"]
+              f"    sha256_source: 'computed {RET} by the Arcanix MIRA team (the page publishes no hash for this image)'"]
     L.append("processing: " + (processing or "{image_profile: full_carve}"))
     L.append("checks:")
     return L
@@ -245,7 +245,7 @@ SCOPES = {"in dentry - file name": "directory_entry", "crosses two allocated fil
 r = rows(2)
 L = header(2, "dftt-02-fat-keyword", "DFTT #2 FAT Keyword Search Test", [("main", "fat-img-kw.dd")],
            "FAT file system with ASCII strings placed in files, across file boundaries, in slack, in unallocated space, in a deleted file and in a directory entry; plus case-insensitive and grep regular-expression variations.",
-           limitations="The page itself says not every string will be found by every tool and that this is acceptable when the tool documents its behaviour. Case Analyser's keyword engine searches the extracted text of files (allocated, deleted, streams, carved) and their names; strings the answer key places in slack, unallocated space, across two files or in raw directory entries are reported N/A (outside the documented scope) with whatever the tool found. Regular expressions are grep (POSIX) syntax: [[:alpha:]]/[[:space:]] are translated to Python re syntax; the translation is shown in the report.")
+           limitations="The page itself says not every string will be found by every tool and that this is acceptable when the tool documents its behaviour. Arcanix MIRA's keyword engine searches the extracted text of files (allocated, deleted, streams, carved) and their names; strings the answer key places in slack, unallocated space, across two files or in raw directory entries are reported N/A (outside the documented scope) with whatever the tool found. Regular expressions are grep (POSIX) syntax: [[:alpha:]]/[[:space:]] are translated to Python re syntax; the translation is shown in the report.")
 std = [x for x in r if len(x) == 6 and x[1] != "String"]
 std.append(["11", "deleted", "276", "230", "file5.dat (deleted)", "deleted file"])   # row 11: malformed </TD. on the page; values from its source line 102
 
@@ -335,7 +335,7 @@ write("dftt-04-ext3-keyword", L)
 r = rows(1)
 L = header(1, "dftt-01-extended-partition", "DFTT #1 Extended DOS Partition Test", [("main", "ext-part-test-2.dd")],
            "150 MB raw disk image whose extended partition table has a hand-made third entry; a tool should show all six FAT16 partitions.",
-           limitations="The page publishes no image hash; the SHA-256 recorded here was computed by the Case Analyser team on first download and only proves that later runs use the same file.")
+           limitations="The page publishes no image hash; the SHA-256 recorded here was computed by the Arcanix MIRA team on first download and only proves that later runs use the same file.")
 fat = [x for x in r if len(x) == 5 and "FAT16" in x[4]]
 L += ["  - id: P01", "    type: volumes", "    title: 'All six FAT16 partitions are shown, at the published start sectors'",
       "    requirement: partition table interpretation", "    expected:"]

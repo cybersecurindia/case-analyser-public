@@ -20,7 +20,7 @@ Feature: `analyser/features/qa_review.py` (+ `schema_qa_review.sql`); UI `web/sr
 * Report: annex "Peer review (quality assurance)" — included automatically when the case has a review
   (report option `qa_review`: null = automatic, true/false = force).
 * Audit: `qa.open`, `qa.checklist`, `qa.finding`, `qa.signoff`, `qa.verify` (hash-chained).
-* Reader edition: works for the reviewer in the free Case Examiner on cases that are not read-only; even if
+* Reader edition: works for the reviewer in the free MIRA Examine on cases that are not read-only; even if
   `READER_CAN_ANNOTATE` is set to False, the `/qa/reviews…` write endpoints stay allowed (edition.py
   `READER_REVIEW_ALLOWED`). Read-only portable cases cannot be reviewed in place (they cannot be changed).
 

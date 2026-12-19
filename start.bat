@@ -1,5 +1,5 @@
 @echo off
-REM Case Analyser - start the analyser (UI at http://127.0.0.1:8765)
+REM Arcanix MIRA - start the analyser (UI at http://127.0.0.1:8765)
 cd /d %~dp0
 call .venv\Scripts\activate.bat
 if not exist cases mkdir cases

@@ -1,4 +1,4 @@
-"""Case Examiner: open a case (.case folder or its case.db) and analyse it.
+"""MIRA Examine: open a case (.case folder or its case.db) and analyse it.
 
     python -m analyser.desktop.examiner [CASE] [--debug]
 """

@@ -42,7 +42,7 @@ def _body_working(out_dir):
 
 def _body_done(out_dir, stats):
     return (f"<h2>Demo data ready</h2><p>{stats.get('files', 0)} files ({stats.get('bytes', 0) / 1e6:.1f} MB) in "
-            f"<code>{html.escape(out_dir)}</code></p><p>In Case Processor: create a case, then add each folder in "
+            f"<code>{html.escape(out_dir)}</code></p><p>In MIRA Process: create a case, then add each folder in "
             f"it as evidence. Password of the encrypted archive: <code>Harbour2024!</code></p>"
             f"<button onclick='pywebview.api.open_folder()'>Show folder</button>"
             f"<button class='alt' onclick='pywebview.api.close()'>Close</button>")
@@ -84,7 +84,7 @@ def run_demo(out_dir: str, gui: str | None = None) -> int:
     try:
         import webview
         api = _Api(out_dir)
-        win = webview.create_window("Case Analyser \u2014 demo data", html=PAGE.format(body=_body_working(out_dir)),
+        win = webview.create_window("Arcanix MIRA \u2014 demo data", html=PAGE.format(body=_body_working(out_dir)),
                                     js_api=api, width=600, height=330, resizable=False, background_color="#0f172a",
                                     text_select=True)
         api._window = win

@@ -53,6 +53,7 @@ KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "iban": ("IBAN", ("iban",)), "card": ("Card number", ("card",)), "aadhaar": ("Aadhaar", ("aadhaar", "aadhaar_vid")),
     "pan": ("PAN", ("pan",)), "serial": ("Device / USB serial", ("device_serial", "usb_serial")),
     "ip": ("IP address", ("ip",)),
+    "remote_id": ("Remote-access ID (AnyDesk, TeamViewer ...)", ("remote_id",)),
     "keyword": ("Keyword", ()), "regex": ("Regular expression", ()),
 }
 HASHED_KINDS = {"card", "aadhaar"}
@@ -135,6 +136,11 @@ def normalise(kind: str, value: str) -> tuple[str, str, str | None, str]:
         return up, up, None, "pan"
     if kind == "serial":
         return v.lower(), v, None, "serial"
+    if kind == "remote_id":      # AnyDesk "123 456 789" = "123456789"; aliases (name@ad) lower-cased
+        rid = re.sub(r"[\s-]", "", v).lower()
+        if len(rid) < 4:
+            raise ValueError("Remote-access ID too short")
+        return rid, v, None, "remote_id"
     if kind == "ip":
         import ipaddress
         try:

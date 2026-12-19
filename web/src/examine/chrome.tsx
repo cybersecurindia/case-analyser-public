@@ -1,9 +1,9 @@
-// Case Examiner window chrome (docs/DESIGN.md "App chrome"): ref1 dark icon rail on the left, quiet top bar with the
+// MIRA Examine window chrome (docs/DESIGN.md "App chrome"): ref1 dark icon rail on the left, quiet top bar with the
 // menu bar, case title, pill search, theme toggle and examiner avatar, and the slim status bar.
 import { useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Boxes, Briefcase, Ellipsis, FolderOpen, House, Lock, Moon, ScanSearch, Settings, Sun, TriangleAlert, UserRound } from 'lucide-react';
+import { Boxes, Briefcase, Ellipsis, FolderOpen, House, Lock, Moon, Settings, Sun, TriangleAlert, UserRound } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseDetail } from '../api/types';
 import { fmtNum } from '../lib/format';
@@ -12,14 +12,14 @@ import { useReviewed, unreviewedCount } from '../lib/reviewed';
 import { analyseHref } from '../lib/searchState';
 import { MenuBar, useContextMenu, type MenuItem, type TopMenu } from '../components/Menu';
 import QueryHelp from '../components/QueryHelp';
-import { Avatar, Badge, IconButton, IconRail, SearchField, Tooltip, type RailItem } from '../ui';
+import { Avatar, Badge, BrandTile, IconButton, IconRail, SearchField, Tooltip, type RailItem } from '../ui';
 import { ALL_VIEWS, useHistoryNav, viewDef } from './menus';
 import { useShell } from './shell';
 import { useAppFinderNew } from '../features/appfinder/api';
 
 /** Views on the rail, in rail order (DESIGN.md); the rest sit behind "More views". */
 export const RAIL_VIEWS = ['overview', 'analyse', 'tree', 'pictures', 'review', 'findings', 'key-evidence', 'conversations', 'entities', 'connections', 'communications', 'timeline', 'keywords', 'locations', 'hashsets', 'reports'];
-export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'devices', 'socials', 'intel', 'watchlists', 'faces', 'tar', 'search-terms', 'automation', 'templates', 'portable', 'diary', 'qa', 'signing', 'evidence', 'audit', 'persons', 'colocation', 'tag-stats', 'key-evidence', 'app-finder', 'threat', 'raw-search', 'plugins', 'provenance', 'super-timeline', 'doc-activity', 'media-artifacts', 'crypto'];
+export const MORE_VIEWS = ['artifacts', 'tags', 'takeout', 'windows', 'phone', 'devices', 'socials', 'intel', 'watchlists', 'faces', 'tar', 'search-terms', 'automation', 'templates', 'portable', 'diary', 'qa', 'signing', 'evidence', 'audit', 'persons', 'colocation', 'tag-stats', 'key-evidence', 'app-finder', 'threat', 'raw-search', 'plugins', 'provenance', 'super-timeline', 'doc-activity', 'media-artifacts', 'crypto', 'remote-access'];
 
 const railLabel = (to: string) => {
   const v = viewDef(to);
@@ -27,7 +27,7 @@ const railLabel = (to: string) => {
 };
 
 const Logo = () => (
-  <span className="ex-logo" title="Case Examiner"><ScanSearch size={26} strokeWidth={2.3} aria-hidden="true" /></span>
+  <span className="ex-logo" title="Arcanix MIRA Examine"><BrandTile app="examine" size={30} /></span>
 );
 
 /** Count dots: unreviewed Overview insights, known-bad hash hits (only when the hash-set backend answers). */
@@ -86,13 +86,13 @@ export function StartRail() {
   return (
     <IconRail
       className="ex-rail"
-      aria-label="Case Examiner"
+      aria-label="MIRA Examine"
       logo={<Logo />}
       value="home"
       items={[
         { id: 'home', icon: <House />, label: 'Start' },
         { id: 'open', icon: <FolderOpen />, label: 'Open case… (Ctrl+O)' },
-        { id: 'processor', icon: <Boxes />, label: 'Case Processor' },
+        { id: 'processor', icon: <Boxes />, label: 'MIRA Process' },
       ]}
       bottomItems={[{ id: 'settings', icon: <Settings />, label: 'Options' }]}
       onChange={(id) => {
@@ -190,7 +190,7 @@ export function CaseTopBar({ cs, cid, menus, view }: { cs?: CaseDetail; cid: str
       <span className="ex-topbar__spacer" />
       {view !== 'analyse' && <TopSearch cid={cid} />}
       <div className="ex-topbar__tools">
-        <IconButton variant="ghost" size="sm" label="Add evidence in Case Processor" icon={<Boxes size={17} strokeWidth={1.8} aria-hidden="true" />} onClick={() => shell.openProcessor(cs?.path)} />
+        <IconButton variant="ghost" size="sm" label="Add evidence in MIRA Process" icon={<Boxes size={17} strokeWidth={1.8} aria-hidden="true" />} onClick={() => shell.openProcessor(cs?.path)} />
         <ThemeToggle />
         <ExaminerButton />
       </div>

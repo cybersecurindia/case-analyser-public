@@ -1,4 +1,4 @@
-"""Desktop (Case Examiner) helpers: write a native item or an HTML report straight to a path the examiner
+"""Desktop (MIRA Examine) helpers: write a native item or an HTML report straight to a path the examiner
 chose in the native Save dialog. The UI runs inside a pywebview window, where browser downloads are not
 available, and natives live in the case store (CAS) rather than as plain files the shell could copy."""
 from __future__ import annotations

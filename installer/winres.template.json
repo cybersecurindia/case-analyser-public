@@ -1,5 +1,5 @@
 {
-  "RT_GROUP_ICON": { "APP": { "0000": "../../packaging/icons/setup.ico" } },
+  "RT_GROUP_ICON": { "APP": { "0000": "../../packaging/branding/@ICON@" } },
   "RT_MANIFEST": {
     "#1": {
       "0409": {
@@ -29,11 +29,11 @@
         "info": {
           "0409": {
             "Comments": "Downloads and installs @PRODUCT@ for the current user. No administrator rights needed.",
-            "CompanyName": "Case Analyser",
+            "CompanyName": "Arcanix",
             "FileDescription": "@PRODUCT@ Setup",
             "FileVersion": "@VERSION@",
             "InternalName": "@EXENAME@",
-            "LegalCopyright": "",
+            "LegalCopyright": "\u00a9 Arcanix",
             "OriginalFilename": "@EXENAME@.exe",
             "ProductName": "@PRODUCT@",
             "ProductVersion": "@VERSION@"

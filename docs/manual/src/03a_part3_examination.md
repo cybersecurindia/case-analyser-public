@@ -1,22 +1,22 @@
 # Examination
 
-Working in Case Examiner: searching and filtering, viewing items, browsing the evidence, timelines, conversations, locations, persons, devices and apps, operating-system, media, document and credential artifacts, pictures, raw search, recovery, threat analysis, provenance, dashboards, intelligence and the optional AI assistant. Each chapter states what the function shows and the limits documented for it.
+Working in MIRA Examine: searching and filtering, viewing items, browsing the evidence, timelines, conversations, locations, persons, devices and apps, operating-system, media, document and credential artifacts, pictures, raw search, recovery, threat analysis, provenance, dashboards, intelligence and the optional AI assistant. Each chapter states what the function shows and the limits documented for it.
 
-## Case Examiner at a glance
+## MIRA Examine at a glance
 
-Start **Case Examiner** from its shortcut, from *Open in Case Examiner* in Case Processor, by double-clicking a case's
-`case.db`, or with the Explorer verb **Open in Case Examiner** on a `.case` folder. The start page lists the cases
+Start **MIRA Examine** from its shortcut, from *Open in MIRA Examine* in MIRA Process, by double-clicking a case's
+`case.db`, or with the Explorer verb **Open in MIRA Examine** on a `.case` folder. The start page lists the cases
 known on this computer and repeats the three promises of the examiner: **read-only** (source evidence is never
 modified), **audited** (views, exports and reports are logged) and **verifiable** (every native is SHA-256 hashed).
 
-![Case Examiner start page.](img/e-start.jpg)
+![MIRA Examine start page.](img/e-start.jpg)
 
 ### Window layout
 
 | Element | Content |
 |---|---|
 | Menu bar | **File** (open, recent cases, close, open item in new window, save native, export, generate report, court report builder, export portable case, exit), **Edit** (search, add to findings, tag, copy name / path / SHA-256), **View** (core views, feature views, back/forward, refresh, dark theme, timestamps, density, zoom), **Tools** (all tools and court functions), **Help** (query syntax, keyboard shortcuts, about) |
-| Title area | back / forward, case name, current view, item count, the pill search box (Ctrl+F), Case Processor button, theme switch, examiner avatar |
+| Title area | back / forward, case name, current view, item count, the pill search box (Ctrl+F), MIRA Process button, theme switch, examiner avatar |
 | Left rail | Overview, Analyse, File Tree, Pictures, Review, Findings, Key evidence, Conversations, Entities, Connections, Communications, Timeline, Keywords, Locations, Hash sets, Reports, and **More views** (…) |
 | Status bar | case name and path, item count, active filters, selection, job status, *Evidence read-only* marker, examiner name, display time zone |
 
@@ -352,7 +352,7 @@ sharing a strong identifier, duplicates). For the *origin* of a single file see 
 
 **Phone extractions** shows Cellebrite UFDR reader reports: device profile, decoded records (messages, calls,
 contacts, apps, accounts, Wi-Fi networks, locations), per-contact call counts, conversations, and a **hash check** of
-every file the report lists against the hash Case Analyser computed (`match`, `mismatch`, `not_stored`, `missing`).
+every file the report lists against the hash Arcanix MIRA computed (`match`, `mismatch`, `not_stored`, `missing`).
 Message attachments are linked to the extracted files.
 
 ### Social accounts and Google Takeout

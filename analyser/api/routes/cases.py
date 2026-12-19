@@ -166,7 +166,7 @@ def spawn_ingest(case_path: str, job_id: int) -> int:
 
 @router.post("/cases/{c}/evidence")
 def add_evidence_ep(c: str, body: EvidenceIn, request: Request):
-    if not licence_ok():          # licensing hook (analyser/edition.py) - ingest is a Case Processor function
+    if not licence_ok():          # licensing hook (analyser/edition.py) - ingest is a MIRA Process function
         raise HTTPException(403, LICENCE_MESSAGE)
     st = state_of(request)
     path = os.path.abspath(os.path.expanduser((body.path or "").strip().strip('"')))

@@ -1,6 +1,6 @@
 # OS artifacts: Windows additions, macOS, Linux
 
-This document covers the OS artifact parsers added to bring Case Analyser closer to AXIOM, X-Ways, EnCase and FTK.
+This document covers the OS artifact parsers added to bring Arcanix MIRA closer to AXIOM, X-Ways, EnCase and FTK.
 It describes what each parser reads, how it reads it, how times are handled, and what still needs testing on real
 data. All tests use synthetic inputs that the tests generate from the documented formats. No real logs or personal
 data are committed.
@@ -117,7 +117,7 @@ Gaps still open:
 
 ## Coverage against AXIOM categories (OS artifacts)
 
-| AXIOM category / artifact | Case Analyser |
+| AXIOM category / artifact | Arcanix MIRA |
 |---|---|
 | Windows: AutoRun items, Installed programs, Prefetch, Amcache, ShimCache, UserAssist, BAM, SRUM, Jump Lists, LNK, ShellBags, MRU (Recent / OpenSave / LastVisited / Run / TypedPaths / WordWheel / Office), Recycle Bin, USB devices, Network profiles, Timeline, Scheduled tasks, Event logs, PowerShell, Defender, RDP, Notifications, Bluetooth | yes |
 | Windows: Windows Search index, Thumbcache, Sysmon (curated) | no (gap) |

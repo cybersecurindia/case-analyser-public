@@ -317,7 +317,7 @@ def test_html_content(built):
         "http://www.w3.org", "")
     photo_sha = _sha(_jpeg(640, 480))
     for s in ("Operation Silver Harbour", "CR-2024/0417", "Cyber Crime Cell", "Insp. Priya Sharma",
-              f"Case Analyser {TOOL_VERSION}", "R-0001", "CONFIDENTIAL \u2014 LAW ENFORCEMENT SENSITIVE",
+              f"Arcanix MIRA {TOOL_VERSION}", "R-0001", "CONFIDENTIAL \u2014 LAW ENFORCEMENT SENSITIVE",
               "2024-04-08 16:00:00 UTC", "2024-04-08 21:30:00 UTC+05:30 (Asia/Kolkata)", HINDI, photo_sha, "data:image/jpeg;base64,",
               "Matches the hash recorded when the finding was created.", "Project VIC 2026-11",
               "Hindi report file", "Photo shows the storage unit &lt;B-12&gt;.", "MD5, SHA-1 and SHA-256",
@@ -545,7 +545,7 @@ def test_pdf_text_hashes_and_hindi(built):
     assert not re.search(r"\[U\+(?!2705\])", txt)    # every fixture character is covered by the fonts
     assert "8 Apr 2024, 21:30 UTC+05:30" in txt       # footer: generation time in the display zone
     assert r.metadata.title.startswith("Forensic examination report")
-    assert r.metadata.creator == f"Case Analyser {TOOL_VERSION}"
+    assert r.metadata.creator == f"Arcanix MIRA {TOOL_VERSION}"
     assert PASSWORD not in txt and "EXCLUDED-LINK-LABEL" not in txt
 
 

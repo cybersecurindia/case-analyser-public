@@ -39,7 +39,7 @@ export interface ItemLike {
 export function openItemWindow(cid: string, id: number, name?: string) {
   const url = examineUrl({ case: cid, item: id, popout: 1 });
   const b = bridge();
-  if (b?.open_window) { b.open_window(url, name ? `${name} — Case Examiner` : 'Case Examiner').catch((e) => toast('error', 'Could not open window', (e as Error).message)); return; }
+  if (b?.open_window) { b.open_window(url, name ? `${name} — MIRA Examine` : 'MIRA Examine').catch((e) => toast('error', 'Could not open window', (e as Error).message)); return; }
   const w = window.open(url, '_blank', 'popup=yes,width=1100,height=820');
   if (!w) toast('info', 'Pop-up blocked', 'Allow pop-ups for this page to open items in a new window.');
 }

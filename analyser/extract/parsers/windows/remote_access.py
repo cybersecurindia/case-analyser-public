@@ -11,6 +11,10 @@
              bcache*.bmc: presence + tile count - tiles are not rendered); Terminal Server Client MRU and per-server
              UsernameHint in NTUSER.DAT (``add_from_ntuser``). Server-side RDP evidence (EVTX 1149 / 21 / 24 / 25 /
              4624 type 10) is curated by evtx.py.
+
+remote-access module: the cross-platform parsers in analyser/extract/parsers/remote build on these functions (they
+still produce the win.remote_access artifacts above) and add remote.session / remote.file_transfer / remote.tool
+artifacts; ``add_from_ntuser`` / ``add_from_software`` also emit the remote.* registry facts.
 """
 from __future__ import annotations
 
@@ -241,3 +245,15 @@ def add_from_ntuser(h, c) -> None:
                "cert_hash": sk.val("CertHash").hex() if isinstance(sk.val("CertHash"), bytes) else None,
                "key_last_written": iso(sk.last_written), "ts_basis": "key last written"},
               base + "\\Servers\\" + sk.name)
+    try:   # remote-access: the same entries as remote.session (outgoing, no session time)
+        from ..remote import rdp as _rdp
+        _rdp.mru_sessions(h, c)
+    except Exception as e:  # noqa: BLE001
+        c.meta.setdefault("extra_errors", {})["remote_mru"] = f"{type(e).__name__}: {str(e)[:200]}"
+
+
+def add_from_software(h, c) -> None:
+    """SOFTWARE hive: TeamViewer ClientID / version (remote.tool). Installed remote tools (Uninstall) are derived
+    from win.program.installed by parsers/remote/derived.py."""
+    from ..remote import teamviewer as _tv
+    _tv.add_registry(h, c)

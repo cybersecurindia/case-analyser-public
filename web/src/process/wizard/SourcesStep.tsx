@@ -12,6 +12,7 @@ import { newKey } from '../queue';
 import { IMAGE_FILTER, ImageEvidenceStep, imgApi, isImagePath, newImageDraft, volumeName } from '../../features/images';
 import type { SourceDraft } from './Wizard';
 import DuplicateDialog, { dupSummary } from './DuplicateDialog';
+import { SourceScope } from '../../features/targeted';
 import { MOBILE_FILTER, MobileChips, MobileDetail, mobileMetrics, mobileProblem, mobileWarning } from './MobileSource';
 
 const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
@@ -376,6 +377,7 @@ export default function SourcesStep({ cid, sources, setSources, existing, proble
             </Field>
           </div>
           {warnings(cur).map((x) => <Note key={x} tone="warn" icon={<TriangleAlert size={15} />}>{x}</Note>)}
+          <SourceScope value={cur.targeted} onChange={(v) => patch(cur.key, { targeted: v })} />
           {cid && (
             <div className="pp-srcmode">
               <span className="pp-field__label">Add</span>

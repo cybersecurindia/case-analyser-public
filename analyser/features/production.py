@@ -76,7 +76,7 @@ DEFAULT_SETTINGS = {
     "apply_redactions": True, "include_text": True, "coding_fields": None, "volume": "VOL001", "sort": "id",
 }
 DEFAULT_SOURCE = {"type": "coding", "coding": {"relevance": ["Relevant"]}}
-DERIVED_NOTE = ("Derived rendition typeset by Case Analyser from the extracted text of the item. It is not a "
+DERIVED_NOTE = ("Derived rendition typeset by Arcanix MIRA from the extracted text of the item. It is not a "
                 "facsimile of the original file; the original is unchanged in the case.")
 _RL_LOCK = threading.RLock()
 

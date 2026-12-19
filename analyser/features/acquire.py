@@ -1,4 +1,4 @@
-"""Forensic imaging (Case Processor only) - docs/validation/acquisition.md, engine in analyser/acquire/.
+"""Forensic imaging (MIRA Process only) - docs/validation/acquisition.md, engine in analyser/acquire/.
 
   GET  /api/acquire/sources            drives + volumes on this computer, privilege status (elevated?)
   POST /api/acquire/check              request -> {source size, warnings, blocking problems}; nothing is written

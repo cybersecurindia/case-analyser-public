@@ -1,5 +1,5 @@
 /*
- * Case Analyser — shared app CSS on top of the v2 design system (web/src/ui, docs/DESIGN.md).
+ * Arcanix MIRA — shared app CSS on top of the v2 design system (web/src/ui, docs/DESIGN.md).
  *
  * Load order (examine/main.tsx, process/main.tsx):  import '../ui'  →  import '../styles.css'  →  screen CSS.
  *

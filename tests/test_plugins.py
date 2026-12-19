@@ -52,7 +52,7 @@ def test_api_version_compatibility():
     ok, why = M.api_compatible("2.0")
     assert not ok and "major" in why
     ok, why = M.api_compatible(f"1.{P.API_MINOR + 1}")
-    assert not ok and "update Case Analyser" in why
+    assert not ok and "update Arcanix MIRA" in why
     assert not M.api_compatible("x")[0]
 
 

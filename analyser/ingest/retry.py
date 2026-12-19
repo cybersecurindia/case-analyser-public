@@ -1,4 +1,4 @@
-"""Retry problem items in place (Case Processor "Retry with new settings").
+"""Retry problem items in place (MIRA Process "Retry with new settings").
 
 A retry is an ingest job (jobs.kind='ingest', params.retry={...}) for one evidence source, queued and run
 exactly like an ingest (one writer per case). It does NOT purge or re-scan the evidence. It:

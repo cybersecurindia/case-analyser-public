@@ -1,4 +1,4 @@
-// Playwright checks for adding mobile extractions as evidence in the Case Processor wizard
+// Playwright checks for adding mobile extractions as evidence in the MIRA Process wizard
 // (web/src/process/wizard/{SourcesStep,MobileSource}.tsx, analyser/ingest/file_evidence.py). Real backend, built UI:
 //   .venv/bin/python tests/ui/mobile_evidence_seed.py /tmp/mob_ws
 //   (cd web && npm run build)

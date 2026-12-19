@@ -281,7 +281,7 @@ one-page HTML **case report** (Tags & export) and a **search term report** remai
 
 The **technical details of exhibits** document describes each evidence source in the spirit of the X-Ways
 "Technical Details Report" and an FSL exhibit description, built only from data the case already holds. Open it from
-*Evidence › Technical details…*, from an evidence's context menu, from Case Processor's evidence panel, or include it
+*Evidence › Technical details…*, from an evidence's context menu, from MIRA Process's evidence panel, or include it
 in the court report.
 
 | Section | Contents and source |
@@ -446,7 +446,7 @@ on hover, record id and deleted/recovered markers; every row traces back to its 
 **Portable case** (*File › Export portable case…*) hands over a **new, read-only case folder** holding only the
 material chosen - findings (all or chosen folders), tagged items, a search, or the whole case - optionally with family
 members, linked items and reports already generated. It needs neither the original case nor the source media and
-opens in any Case Examiner, including the free reader.
+opens in any MIRA Examine, including the free reader.
 
 * Item ids, virtual paths and hashes are preserved, so findings and report references stay valid.
 * Natives are copied chunk-wise as stored and their SHA-256 is re-computed while copying.

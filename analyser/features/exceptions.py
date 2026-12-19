@@ -39,6 +39,7 @@ from fastapi.responses import Response
 from analyser.api.state import actor_of, state_of
 from analyser.core.case import TOOL_NAME, TOOL_VERSION
 from analyser.ingest.problems import classify, describe
+from analyser.ingest.targeted import REASON as TARGETED_REASON
 
 router = APIRouter()
 
@@ -98,6 +99,13 @@ EXTRA_REASONS = {
         "Scanned pages not OCR'd (OCR disabled)",
         "The item contains scanned pages; OCR was switched off in the processing settings.",
         "Retry processing with OCR enabled if the scanned text is needed."),
+    "excluded:targeted": (
+        "Not selected by targeted processing",
+        "Targeted processing analysed only the files the selected module needs (analyser/ingest/targeted.py). This "
+        "file was recorded with its file-system metadata (name, path, size, times); its content was not analysed. "
+        "Loose files and files inside a disk image were not read or hashed; files extracted from a container were "
+        "hashed and stored.",
+        "Use \u201cProcess fully\u201d on the evidence to analyse the remaining files (nothing processed is redone)."),
 }
 
 
@@ -120,11 +128,12 @@ _COLS = ("i.id, i.evidence_id, i.parent_id, i.custodian_id, i.vpath, i.name, i.e
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.ocr_skipped') END, "
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.scanned_pages') END, "
          "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.retry_history') END, "
-         "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.mail_reconciliation') END")
+         "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.mail_reconciliation') END, "
+         "CASE WHEN json_valid(i.meta) THEN json_extract(i.meta, '$.listed_reason') END")
 _KEYS = ("id", "evidence_id", "parent_id", "custodian_id", "vpath", "name", "ext", "category", "is_dir",
          "is_container", "depth", "size", "md5", "sha1", "sha256", "stored", "status", "detail", "text_len",
          "support_level", "support_note", "ocr_error", "ocr_unavailable", "ocr_skipped", "scanned_pages",
-         "retry_history", "mail_recon")
+         "retry_history", "mail_recon", "listed_reason")
 
 
 def item_flags(r: dict) -> list[str]:
@@ -134,6 +143,8 @@ def item_flags(r: dict) -> list[str]:
         return [classify(st, r["detail"])]
     if r["is_dir"]:
         return []
+    if r.get("listed_reason") == TARGETED_REASON:   # targeted processing: excluded by the examiner's selection
+        return ["excluded:targeted"]
     if r["category"] is None:
         return ["pending:not_processed"]
     out = []
@@ -163,6 +174,8 @@ def outcome_class(r: dict, flags: list[str]) -> str:
         return st if st in PROBLEM_STATUSES else "other"
     if flags and flags[0] == "pending:not_processed":
         return "pending"
+    if flags and flags[0].startswith("excluded:"):
+        return "excluded"
     return "exceptions" if flags else "ok"
 
 
@@ -362,6 +375,14 @@ def compute(case) -> dict:
             continue
         key = flags[0]
         info = reason_info(key)
+        if key == "excluded:targeted":   # grouped (counts / bytes) - not one row per file (can be millions)
+            g = by_reason.get(key)
+            if g is None:
+                g = by_reason[key] = {**info, "count": 0, "bytes": 0}
+            g["count"] += 1
+            g["bytes"] += r["size"] or 0
+            by_status["excluded"] = by_status.get("excluded", 0) + 1
+            continue
         n_retry, retry_txt, last_retry = retry_summary(r["retry_history"])
         evr = evmap.get(ev) or {}
         cname = cust.get(r["custodian_id"]) or cust.get(evr.get("custodian_id")) or ""
@@ -528,9 +549,10 @@ def compute(case) -> dict:
         "by_custodian": sorted(by_cust.values(), key=lambda g: (-g["count"], g["custodian"])),
         "by_evidence": by_ev,
         "by_type": sorted(by_type.values(), key=lambda g: (-g["count"], g["category"], g["ext"])),
-        "excluded_note": "This version applies no exclusion rules: every file found at scan was submitted for "
+        "excluded_note": _targeted_note(con) or "This version applies no exclusion rules: every file found at scan was submitted for "
                          "processing.",
         "decoder_limits": decoder_limits(evs),
+        "targeted": _targeted_scopes(con),
     }
     try:   # signature analysis, deleted-file status, refine runs (analyser/features/recovery.py)
         from .recovery import exception_summary
@@ -542,6 +564,25 @@ def compute(case) -> dict:
 
 _CACHE: dict[str, tuple] = {}
 _CACHE_LOCK = threading.Lock()
+
+
+def _targeted_scopes(con) -> list[dict]:
+    """Evidence processed with targeted processing (analyser/ingest/targeted.py)."""
+    try:
+        from analyser.ingest.targeted import evidence_scopes
+        return evidence_scopes(con)
+    except Exception:  # noqa: BLE001 - optional section
+        return []
+
+
+def _targeted_note(con) -> str | None:
+    rows = [r for r in _targeted_scopes(con) if r["targeted"]]
+    if not rows:
+        return None
+    return ("Targeted processing is an exclusion rule chosen by the examiner: files of the evidence below that the "
+            "selected module does not need were recorded with their metadata and are counted as \u201cExcluded by a "
+            "processing rule\u201d (grouped under \u201cNot selected by targeted processing\u201d, not listed one by "
+            "one). No other exclusion rules are applied.")
 
 
 def decoder_limits(evs) -> list[dict]:
@@ -798,6 +839,11 @@ def summary_blocks(data: dict, *, full_list: bool, list_cap: int, ref_note: str 
             f"{_n(tot['container_discrepancies'])} container(s) hold a different number of recorded members than "
             "their own index declares; they are listed below with the recorded container status.")})
     blocks.append({"t": "p", "text": s["excluded_note"], "style": "muted"})
+    for d in s.get("targeted") or []:
+        blocks.append({"t": "note", "tone": "warn", "text": (
+            f"Evidence #{d['evidence_id']} ({d['label']}): {d['text']}" + (
+                f" \u2014 {d['listed']:,} file(s) not selected (metadata only)." if d.get("targeted") else ".")
+            + (f" {d['history']}." if d.get("history") and d.get("targeted") else ""))})
     for d in s.get("decoder_limits") or []:
         blocks.append({"t": "note", "tone": "warn", "text": (
             f"Evidence #{d['evidence_id']} ({d['label']}): {d['text']}. Files of other apps were indexed (text, "

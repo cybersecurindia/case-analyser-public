@@ -1,15 +1,15 @@
-; Case Analyser - Inno Setup 6.3+ script (built by build.bat)
+; Arcanix MIRA - Inno Setup 6.3+ script (built by build.bat)
 ;
 ;   ISCC /DAppVersion=0.1.0 /DSourceDir=<...>\build\pyinstaller\dist\CaseAnalyser /DRedistDir=<...>\build\redist
 ;        /DOutputDir=<...>\dist packaging\installer.iss
 ;
 ; Per-machine install to "C:\Program Files\Case Analyser" (CaseProcessor.exe, CaseExaminer.exe, _internal\, tools\).
-; Start menu: Case Processor, Case Examiner, Generate demo data (-> Documents\CaseAnalyser Demo of the user who
+; Start menu (folder "Arcanix MIRA"): Arcanix MIRA Process, Arcanix MIRA Examine, Generate demo data (-> Documents\CaseAnalyser Demo of the user who
 ; runs it). Optional desktop icons. Explorer integration (Windows cannot associate a folder by its name ending,
 ; and "case.db" is not an extension):
-;   * right-click any folder            -> "Open in Case Examiner"   (a *.case folder, or a folder holding one)
-;   * right-click inside a folder        -> "Open in Case Examiner"   (background of an opened *.case folder)
-;   * right-click a .db file (case.db)   -> "Open in Case Examiner"   (extra verb only; the default .db handler is kept)
+;   * right-click any folder            -> "Open in Arcanix MIRA Examine"   (a *.case folder, or a folder holding one)
+;   * right-click inside a folder        -> "Open in Arcanix MIRA Examine"   (background of an opened *.case folder)
+;   * right-click a .db file (case.db)   -> "Open in Arcanix MIRA Examine"   (extra verb only; the default .db handler is kept)
 ; Cases (Documents\Cases or wherever they were created) and per-user data (%LOCALAPPDATA%\CaseAnalyser) are never
 ; removed by the uninstaller.
 
@@ -29,7 +29,11 @@
   #error Inno Setup 6.3 or newer is required (winget install -e --id JRSoftware.InnoSetup)
 #endif
 
-#define AppName "Case Analyser"
+#define AppName "Arcanix MIRA"
+#define AppPublisherName "Arcanix"
+; install folder and AppId are unchanged from the former product name "Case Analyser": upgrades find the existing
+; installation (same AppId), and existing shortcuts / scripts that point at the folder keep working
+#define InstallFolder "Case Analyser"
 #define ExamVerb "CaseAnalyser.OpenInExaminer"
 
 [Setup]
@@ -37,11 +41,13 @@ AppId={{6B0E5C1A-3F5E-4C55-9A57-2C3F7A0D9E41}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Case Analyser
+AppPublisher={#AppPublisherName}
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription={#AppName} Setup
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={autopf}\{#InstallFolder}
 DefaultGroupName={#AppName}
+; upgrades from "Case Analyser": use the new Start menu folder (the old one is removed in [InstallDelete])
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=admin
@@ -50,7 +56,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
 OutputBaseFilename=CaseAnalyser-Setup-{#AppVersion}
-SetupIconFile=icons\setup.ico
+SetupIconFile=branding\mira-setup.ico
 UninstallDisplayIcon={app}\CaseExaminer.exe
 UninstallDisplayName={#AppName} {#AppVersion}
 WizardStyle=modern
@@ -67,15 +73,19 @@ CloseApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-SetupAppRunningError=Case Processor, Case Examiner or a processing job is still running.%n%nClose the applications (and wait for running processing jobs to finish or cancel them in Case Processor), then click OK to continue.
+SetupAppRunningError=MIRA Process, MIRA Examine or a processing job is still running.%n%nClose the applications (and wait for running processing jobs to finish or cancel them in MIRA Process), then click OK to continue.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create &desktop icons"; GroupDescription: "Additional icons:"; Flags: unchecked
-Name: "explorer"; Description: "Add ""Open in Case Examiner"" to the Explorer context menu of folders and case.db"; GroupDescription: "Explorer integration:"
+Name: "explorer"; Description: "Add ""Open in Arcanix MIRA Examine"" to the Explorer context menu of folders and case.db"; GroupDescription: "Explorer integration:"
 
 [InstallDelete]
 ; a clean runtime folder on upgrade (no stale modules from an older version)
 Type: filesandordirs; Name: "{app}\_internal"
+; shortcuts of the former product name (Case Analyser: Case Processor / Case Examiner) - replaced by [Icons]
+Type: filesandordirs; Name: "{autoprograms}\Case Analyser"
+Type: files; Name: "{autodesktop}\Case Processor.lnk"
+Type: files; Name: "{autodesktop}\Case Examiner.lnk"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -84,31 +94,31 @@ Source: "{#RedistDir}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: 
 #endif
 
 [Icons]
-Name: "{group}\Case Processor"; Filename: "{app}\CaseProcessor.exe"; WorkingDir: "{app}"; Comment: "Create cases, add evidence and run processing"
-Name: "{group}\Case Examiner"; Filename: "{app}\CaseExaminer.exe"; WorkingDir: "{app}"; Comment: "Open and analyse a case"
+Name: "{group}\Arcanix MIRA Process"; Filename: "{app}\CaseProcessor.exe"; WorkingDir: "{app}"; Comment: "Create cases, add evidence and run processing"
+Name: "{group}\Arcanix MIRA Examine"; Filename: "{app}\CaseExaminer.exe"; WorkingDir: "{app}"; Comment: "Open and analyse a case"
 Name: "{group}\Generate demo data"; Filename: "{app}\CaseProcessor.exe"; Parameters: "--demo-data"; WorkingDir: "{app}"; Comment: "Write the fictional Operation Silver Harbour dataset to Documents\CaseAnalyser Demo"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Case Processor"; Filename: "{app}\CaseProcessor.exe"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{autodesktop}\Case Examiner"; Filename: "{app}\CaseExaminer.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\Arcanix MIRA Process"; Filename: "{app}\CaseProcessor.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\Arcanix MIRA Examine"; Filename: "{app}\CaseExaminer.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
 ; Win+R "CaseExaminer" / "CaseProcessor"
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\CaseExaminer.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\CaseExaminer.exe"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\CaseProcessor.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\CaseProcessor.exe"; Flags: uninsdeletekey
 ; folders
-Root: HKA; Subkey: "Software\Classes\Directory\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Case Examiner"; Flags: uninsdeletekey; Tasks: explorer
+Root: HKA; Subkey: "Software\Classes\Directory\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Arcanix MIRA Examine"; Flags: uninsdeletekey; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\Directory\shell\{#ExamVerb}"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\CaseExaminer.exe"",0"; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\Directory\shell\{#ExamVerb}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CaseExaminer.exe"" ""%1"""; Tasks: explorer
 ; inside an opened folder (background)
-Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Case Examiner"; Flags: uninsdeletekey; Tasks: explorer
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Arcanix MIRA Examine"; Flags: uninsdeletekey; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#ExamVerb}"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\CaseExaminer.exe"",0"; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\{#ExamVerb}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CaseExaminer.exe"" ""%V"""; Tasks: explorer
 ; case.db (extra verb on .db files; does not take over the default .db handler)
-Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.db\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Case Examiner"; Flags: uninsdeletekey; Tasks: explorer
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.db\shell\{#ExamVerb}"; ValueType: string; ValueName: ""; ValueData: "Open in Arcanix MIRA Examine"; Flags: uninsdeletekey; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.db\shell\{#ExamVerb}"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\CaseExaminer.exe"",0"; Tasks: explorer
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.db\shell\{#ExamVerb}\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CaseExaminer.exe"" ""%1"""; Tasks: explorer
 ; "Open with" list entry for case.db
-Root: HKA; Subkey: "Software\Classes\Applications\CaseExaminer.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Case Examiner"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\CaseExaminer.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Arcanix MIRA Examine"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\CaseExaminer.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CaseExaminer.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Applications\CaseExaminer.exe\SupportedTypes"; ValueType: string; ValueName: ".db"; ValueData: ""
 
@@ -116,7 +126,7 @@ Root: HKA; Subkey: "Software\Classes\Applications\CaseExaminer.exe\SupportedType
 #ifexist AddBackslash(RedistDir) + "MicrosoftEdgeWebview2Setup.exe"
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing the Microsoft Edge WebView2 Runtime..."; Flags: waituntilterminated; Check: NeedsWebView2
 #endif
-Filename: "{app}\CaseProcessor.exe"; Description: "Start Case Processor"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\CaseProcessor.exe"; Description: "Start Arcanix MIRA Process"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallDelete]
 ; only what the applications create inside the program folder; cases and %LOCALAPPDATA%\CaseAnalyser are kept

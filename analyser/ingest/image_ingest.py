@@ -449,6 +449,8 @@ class ImageIngestor(Ingestor):
         if self.profile == "triage":       # user files: index only (no OCR, no thumbnails)
             self.opts = {**self.opts, "ocr": False, "ocr_images": False, "thumbnails": False}
         self.hash_listed = bool(self.opts["hash_system_files"] or self.opts["store_natives_profile"] == "all")
+        if self.targeted is not None:      # targeted processing (targeted.py): no profile decisions, no carving
+            self.profile = "targeted"
         self.resumed = False
         self.counts = {"files": 0, "folders": 0, "deleted": 0, "orphans": 0, "ads": 0, "listed_only": 0,
                        "processed": 0, "volumes": 0, "reused": 0}
@@ -486,6 +488,10 @@ class ImageIngestor(Ingestor):
         if self.params.get("refine") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
             from .recovery_ingest import refine_scan       # "Refine volume snapshot" job: no re-walk
             return refine_scan(self)
+        if self.params.get("targeted_upgrade") is not None and "scan_complete" in self.img_row.keys() \
+                and self.img_row["scan_complete"]:
+            from .targeted import upgrade_image_scan       # "Process fully" after targeted processing: no re-walk
+            return upgrade_image_scan(self)
         if self.params.get("carve") and "scan_complete" in self.img_row.keys() and self.img_row["scan_complete"]:
             from .carve_ingest import carve_only_scan     # on-demand carve job: no re-walk
             return carve_only_scan(self)
@@ -687,7 +693,7 @@ class ImageIngestor(Ingestor):
         # decision
         listed_reason = None
         if not is_dir:
-            cls = classify(path)
+            cls = classify(path) if self.targeted is None else "targeted"   # targeted: decided below (faster)
             if cls == "bulk":
                 listed_reason = path_reason(path) or "operating-system file"
             elif cls == "system" and self.profile in ("triage", "user_first"):
@@ -696,6 +702,9 @@ class ImageIngestor(Ingestor):
                 listed_reason = "deleted entry (triage profile)"
             if link:
                 listed_reason = None
+            if self.targeted is not None:  # targeted processing: module path patterns decide (targeted.py)
+                from .targeted import image_listed_reason
+                listed_reason = image_listed_reason(self, path, ctx.get("fs_type"), cls, link)
         vpath, n = base_vp, 1
         while True:
             if self.resumed:
@@ -740,6 +749,8 @@ class ImageIngestor(Ingestor):
             if listed_reason:
                 c["listed_only"] += 1
                 meta = {"processing": "listed_only", "listed_reason": listed_reason, "profile": self.profile}
+                if self.targeted is not None:
+                    meta.update(content_hashed=False, hash_note="content not read or hashed (targeted processing)")
                 if self.opts["store_natives_profile"] != "all":
                     meta["native_source"] = "image"
                 self.db.execute("UPDATE items SET meta=? WHERE id=?", (json.dumps(meta), iid))
@@ -800,6 +811,7 @@ class ImageIngestor(Ingestor):
         self._rollback_partial()
         rows = db.execute(
             "SELECT i.id, i.name, i.vpath, i.size, i.sha256, i.status, json_extract(i.meta, '$.processing') AS proc, "
+            "json_extract(i.meta, '$.listed_reason') AS lreason, "
             "f.locator, f.note FROM items i JOIN fs_meta f ON f.item_id=i.id WHERE i.evidence_id=? AND i.archive_depth=0 "
             "AND i.is_dir=0 AND f.locator IS NOT NULL AND i.sha256 IS NULL AND i.status='ok' ORDER BY i.id",
             (self.ev_id,)).fetchall()
@@ -808,6 +820,8 @@ class ImageIngestor(Ingestor):
             listed = r["proc"] == "listed_only"
             if listed and not self.hash_listed:
                 continue
+            if listed and self.targeted is not None and r["lreason"] == "targeted processing: not selected":
+                continue                                  # targeted processing: content not read (targeted.py)
             loc = json.loads(r["locator"])
             job = self._new_task(r["id"], r["name"], r["vpath"], 0, real=True)
             t = job["task"]

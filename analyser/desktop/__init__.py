@@ -1,4 +1,4 @@
-"""Desktop applications Case Processor and Case Examiner (pywebview shell around analyser.api).
+"""Desktop applications MIRA Process and MIRA Examine (pywebview shell around analyser.api).
 
 Run from source:  python -m analyser processor | python -m analyser examiner [CASE]
                   python -m analyser.desktop.processor | python -m analyser.desktop.examiner [CASE]

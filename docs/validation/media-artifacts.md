@@ -30,7 +30,7 @@ still needs testing on real data. All tests use synthetic inputs generated from 
 
 ## AXIOM "Media" category coverage
 
-| AXIOM artifact (Media / related)              | Case Analyser                                                        | Status |
+| AXIOM artifact (Media / related)              | Arcanix MIRA                                                        | Status |
 |-----------------------------------------------|----------------------------------------------------------------------|--------|
 | Pictures / Videos (file system, EXIF, GPS)    | existing picture pipeline (EXIF, GPS, thumbnails, fingerprints)      | existing |
 | Windows thumbnail cache (thumbcache_*.db)     | Vista, 7, 8, 8.1, 10/11 layouts; thumbnails as child pictures        | new |

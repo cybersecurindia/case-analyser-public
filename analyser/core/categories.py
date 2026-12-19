@@ -168,6 +168,12 @@ ARTIFACT_TYPES = {
     "crypto.browser_login": "Web History",     # Chromium saved login (origin / username / dates)
     "crypto.tool": "Executable",               # encryption / anti-forensics tool presence or execution
     # --- end crypto-credentials ---
+    # --- remote-access --- (parsers: analyser/extract/parsers/remote/*, parsers/mobile/{android,ios}/remote_apps.py;
+    # correlation: analyser/features/remote_access.py; docs/validation/remote-access.md)
+    "remote.session": "Log",              # one remote-control session (AnyDesk, TeamViewer, RDP, AirDroid, ...)
+    "remote.file_transfer": "Log",        # one file sent / received through a remote tool (inferred=true for RDP)
+    "remote.tool": "Executable",          # presence / installation / configuration of a remote tool
+    # --- end remote-access ---
 }
 
 ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person",

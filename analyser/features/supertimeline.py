@@ -152,7 +152,7 @@ def _tz_stamp(con) -> str:
 
 def status(con) -> dict:
     if not _has_tables(con):
-        return {"built": False, "stale": True, "reason": "event table missing (open the case once in Case Processor)"}
+        return {"built": False, "stale": True, "reason": "event table missing (open the case once in MIRA Process)"}
     st = _state(con)
     built = st.get("version") == EVENT_VERSION
     item_max, art_max = int(st.get("item_max") or 0), int(st.get("art_max") or 0)

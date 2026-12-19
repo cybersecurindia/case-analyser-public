@@ -1,4 +1,4 @@
-"""PyInstaller entry point of Case Examiner (see case_analyser.spec). Keep it minimal: runtime.boot() must run
+"""PyInstaller entry point of MIRA Examine (see case_analyser.spec). Keep it minimal: runtime.boot() must run
 before anything else so that multiprocessing workers (--multiprocessing-fork) and the detached ingest process
 (--ingest-job CASE JOB) are dispatched without starting a GUI."""
 from analyser import runtime

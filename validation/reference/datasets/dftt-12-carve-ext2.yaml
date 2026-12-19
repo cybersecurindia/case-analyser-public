@@ -6,7 +6,7 @@ title: 'DFTT #12 Basic Data Carving Test #2 (EXT2 indirect blocks)'
 family: DFTT (Digital Forensics Tool Testing images)
 publisher: 'Brian Carrier / Nick Mikus, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
 page: https://dftt.sourceforge.net/test12/index.html
-licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Arcanix MIRA.'
 status: answer-key-transcribed
 answer_key:
   url: https://dftt.sourceforge.net/test12/index.html
@@ -25,7 +25,7 @@ images:
     published: {md5: 6cbd2c5248fa7030d699eb6cde051623}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: ffeb78b6cf8eed64c241212fb5cd1f3d226dcd58e16b67192f465e4a3ec46342
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
 processing: {image_profile: full_carve}
 checks:
   - id: C01

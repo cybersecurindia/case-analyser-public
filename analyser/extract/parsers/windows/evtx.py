@@ -391,6 +391,32 @@ def h_process(eid, d, s):
              "pid": _v(d, "NewProcessId"), "parent_pid": _v(d, "ProcessId"), "token_elevation": _v(d, "TokenElevationType")})
 
 
+# --- remote-access (parsers/remote/derived.py turns these into remote.session / remote.file_transfer)
+def h_screenconnect(eid, d, s):
+    """ScreenConnect / ConnectWise Control client (guest) Application events: participant connected /
+    disconnected, 'Transferred files with action ...' (Sigma: win_app_remote_access_tools_screenconnect_file_transfer)."""
+    msg = "\n".join(x for x in s if x and x != "-") or "\n".join(v for v in d.values() if isinstance(v, str))
+    if not msg.strip():
+        return None
+    first = msg.strip().splitlines()[0][:160]
+    return f"ScreenConnect: {first}", "screenconnect", {"message": msg[:4000]}
+
+
+CRD_EVENTS = {1: "client connected", 2: "client disconnected", 3: "access denied for client",
+              4: "client channel IP", 5: "host started for user"}
+
+
+def h_chromoting(eid, d, s):
+    """Chrome Remote Desktop host (event source 'chromoting'; message ids per Chromium remoting/host/win)."""
+    who = s[0] if s else None
+    extra = {"client": who}
+    if eid == 4 and len(s) >= 2:
+        extra.update(ip=_ip((s[1] or "").rsplit(":", 1)[0].strip("[]")), address=s[1],
+                     host_address=s[2] if len(s) > 2 else None, channel=s[3] if len(s) > 3 else None,
+                     connection=s[4] if len(s) > 4 else None)
+    return f"Chrome Remote Desktop: {CRD_EVENTS.get(eid, eid)}: {who or '?'}", "chromoting", extra
+
+
 # (event id, provider substring (lower) or None) -> handler
 CURATED = {
     (4624, "security-auditing"): h_logon, (4625, "security-auditing"): h_failed,
@@ -421,6 +447,9 @@ CURATED = {
     (1024, "terminalservices-clientactivexcore"): h_rdp_client, (1102, "terminalservices-clientactivexcore"): h_rdp_client,
     (4778, "security-auditing"): h_session, (4779, "security-auditing"): h_session,
     (4688, "security-auditing"): h_process,
+    # --- remote-access
+    **{(e, "screenconnect"): h_screenconnect for e in (0, 1, 2, 3, 4, 100, 101, 102, 103, 200, 201, 202, 203)},
+    **{(e, "chromoting"): h_chromoting for e in CRD_EVENTS},
 }
 CURATED_IDS = {k[0] for k in CURATED}
 

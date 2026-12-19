@@ -273,7 +273,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   await new Promise((r) => setTimeout(r, 60 + Math.random() * 120)); // realistic latency
   let m: RegExpMatchArray | null;
 
-  if (path === '/health') return send(res, 200, { ok: true, tool: 'Case Analyser (mock)', version: 'mock', workspace: 'C:\\Cases' });
+  if (path === '/health') return send(res, 200, { ok: true, tool: 'Arcanix MIRA (mock)', version: 'mock', workspace: 'C:\\Cases' });
   if (path === '/cases' && method === 'GET') return send(res, 200, cases);
   if (path === '/cases/open' && method === 'POST') {
     const b = await readBody(req);
@@ -437,7 +437,7 @@ export function mockApiPlugin(): Plugin {
         handle(req, res).catch((e) => send(res, 500, { detail: String(e) }));
       });
       // eslint-disable-next-line no-console
-      console.log('\n  ▸ Case Analyser MOCK API enabled (in-memory fixtures)\n');
+      console.log('\n  ▸ Arcanix MIRA MOCK API enabled (in-memory fixtures)\n');
     },
   };
 }

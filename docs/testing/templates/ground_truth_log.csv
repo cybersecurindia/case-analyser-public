@@ -1,0 +1,2 @@
+step_id,scenario_id,date_local,time_local,time_zone,utc_datetime,actor,device_id,device_model,os_version,app,app_version,account,action,exact_content,counterparty,expected_artifact,expected_location_or_table,screen_photo_ref,notes
+SC01-001,SC-01,2027-01-10,10:15:00,Asia/Kolkata,2027-01-10T04:45:00Z,Tester A,PH-03,Redmi Note 12,Android 14,WhatsApp,2.24.x,+91XXXXXXXX01 (test SIM),send message,"Bhai payment kab karoge?",+91XXXXXXXX02 (test SIM),chat.message outgoing,msgstore.db message table,IMG_0001.jpg,

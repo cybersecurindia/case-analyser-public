@@ -1,4 +1,4 @@
-"""Forensic imaging (Case Processor only) - docs/validation/acquisition.md.
+"""Forensic imaging (MIRA Process only) - docs/validation/acquisition.md.
 
 engine.py     acquire(source, request) -> record: read-only source reads with retry / zero-fill, MD5+SHA-1+SHA-256
               while reading, E01 or raw (split) output, verification by re-reading; write_record() -> TXT/PDF/JSON log

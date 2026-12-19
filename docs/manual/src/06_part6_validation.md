@@ -5,7 +5,7 @@ How the tool is tested, the published reference results, and - collected in one 
 ## Validation approach
 
 Courts and approval committees ask whether a tool was tested on data whose correct result is known, and whether it
-gave that result. Case Analyser's validation is described in `docs/validation/validation-plan.md`, which follows the
+gave that result. Arcanix MIRA's validation is described in `docs/validation/validation-plan.md`, which follows the
 structure of common tool-validation practice (NIST CFTT methodology, SWGDE recommendations, ISO/IEC 17025 clause 7.2.2
 method validation): define requirements for the intended use; define test cases with ground truth; state expected
 results and acceptance criteria before running; record actual results, environment and tool version; show
@@ -62,7 +62,7 @@ python tools/validate.py --ocr                              # include OCR (resul
 python tools/validate.py --components                       # regenerate the third-party component list
 ```
 
-or *Tools › Court readiness › Validation* in Case Examiner. The run produces `validation/reports/validation-report-
+or *Tools › Court readiness › Validation* in MIRA Examine. The run produces `validation/reports/validation-report-
 <stamp>.pdf` and `.json`; the report records the operating system, Python, SQLite, every installed library with the
 SHA-256 of its RECORD file, the OCR engine and the tool version with its git commit, every test case, the known
 limitations and a sign-off block. OCR is off by default so results do not depend on the installed OCR engine.
@@ -103,7 +103,7 @@ within 2 s), partition table and volume offsets, media size and hash, acquisitio
 ## Public reference images (DFTT)
 
 The internal suites use data the project generated. `tools/validate_reference.py` adds **third-party reference
-images** and compares Case Analyser's results with the **publisher's own answer key**
+images** and compares Arcanix MIRA's results with the **publisher's own answer key**
 (`docs/validation/reference-datasets.md`). The images are not in the repository; the examiner downloads them (or lets
 the tool download them) on their own machine. The harness verifies the image MD5 against the published value and stops
 if it differs.
@@ -147,7 +147,7 @@ against the code of this documentation build:
 | #12 ext2 carving | indirect blocks between data blocks | **PASS** 13, INFO 1 - all 10 files byte-identical |
 
 **Summary: 10 of 12 DFTT images pass; the two exceptions (#6 and #11) are documented and explained above.** DFTT #13
-(memory images) is not included because Case Analyser does no memory analysis.
+(memory images) is not included because Arcanix MIRA does no memory analysis.
 
 ![First page of a reference validation report (DFTT #11, an earlier run): dataset provenance, published and computed hashes, tool version, settings, machine and timing.](img/v-refreport.jpg){width=70%}
 

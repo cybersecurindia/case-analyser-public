@@ -94,6 +94,11 @@ def insights(con, totals: dict, by_cat: dict) -> list[dict]:
         recovery_insights(con, add)
     except Exception:  # noqa: BLE001 - an optional feature must not break the overview
         pass
+    try:   # remote-access sessions / file transfers / fraud leads (analyser/features/remote_access.py)
+        from analyser.features.remote_access import remote_access_insights
+        remote_access_insights(con, add)
+    except Exception:  # noqa: BLE001 - an optional feature must not break the overview
+        pass
     try:   # YARA / Sigma / IOC / entropy hits (analyser/features/threat.py)
         from analyser.features.threat import threat_insights
         threat_insights(con, add)

@@ -461,6 +461,7 @@ def parse_software(h: Hive, c: Ctx) -> None:
 
     _extra("tasks", "add_from_software", h, c)
     _extra("usbextra", "add_from_software", h, c)
+    _extra("remote_access", "add_from_software", h, c)   # remote-access: TeamViewer ClientID / version
 
 
 def _run_key(k: Optional[Key], base: str, c: Ctx) -> None:

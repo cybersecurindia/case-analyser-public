@@ -7,7 +7,7 @@ categories and entity types to emphasise, report sections (finding folders = rep
 investigative questions. Templates are versioned JSON data files; the examiner can import, copy, edit and export
 them (workstation library <data_dir>/templates/).
 
-Applying a template to a case (at case creation in Case Processor, or later from Templates in Case Examiner):
+Applying a template to a case (at case creation in MIRA Process, or later from Templates in MIRA Examine):
 
 * each keyword pack and each pattern becomes a keyword list named '<template>: <pack>' (an existing list with that
   name is reused, never changed); literal Indic-script terms become regular expressions with script-aware word

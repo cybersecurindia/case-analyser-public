@@ -385,7 +385,7 @@ def test_case_definition_save_test_run_rerun(env):
     r = cl.post(f"/api/cases/{cid}/custom-artifacts", json={"definition": d, "scope": "case"}, headers=H)
     assert r.status_code == 200, r.text
     saved = r.json()["definition"]
-    assert saved["version"] == 1 and saved["author"] == "Case Analyser (example)" and saved["sha256"]
+    assert saved["version"] == 1 and saved["author"] == "Arcanix MIRA (example)" and saved["sha256"]
     # candidates + live test on an item from the case
     cand = cl.post(f"/api/cases/{cid}/custom-artifacts/candidates", json={"definition": saved}).json()["items"]
     item = next(i for i in cand if i["name"].startswith("sms-"))

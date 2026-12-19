@@ -1,8 +1,8 @@
-// App-level state for Case Examiner: opening/closing cases, recent cases, app info, app dialogs.
+// App-level state for MIRA Examine: opening/closing cases, recent cases, app info, app dialogs.
 import { Fragment, createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, FolderOpen, Keyboard, ScanSearch } from 'lucide-react';
+import { Briefcase, FolderOpen, Keyboard } from 'lucide-react';
 import { api } from '../api/client';
 import type { CaseSummary } from '../api/types';
 import { bridge, useDesktop, whenBridge, type AppInfo } from '../lib/desktop';
@@ -12,7 +12,7 @@ import { setZoom, useZoom, ZOOM_STEPS } from '../lib/zoom';
 import { useDensity, type Density } from '../lib/density';
 import { QueryHelpTable } from '../components/QueryHelp';
 import { Modal, toast } from '../components/ui';
-import { Badge, ListRow, PillTabs } from '../ui';
+import { Badge, BrandTile, ListRow, PillTabs } from '../ui';
 
 export interface RecentEntry { path: string | null; name: string; opened_at: string | null; id?: string; items?: number; bytes?: number; error?: string }
 type AppDialog = 'open' | 'about' | 'options' | 'shortcuts' | 'query' | null;
@@ -100,14 +100,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const closeCase = useCallback(() => {
     nav('/');
-    bridge()?.set_title('Case Examiner').catch(() => {});
+    bridge()?.set_title('Arcanix MIRA Examine').catch(() => {});
   }, [nav]);
 
   const openProcessor = useCallback((casePath?: string | null) => {
     const b = bridge();
-    if (b) { b.open_processor(casePath || undefined).catch((e) => toast('error', 'Could not start Case Processor', (e as Error).message)); return; }
+    if (b) { b.open_processor(casePath || undefined).catch((e) => toast('error', 'Could not start MIRA Process', (e as Error).message)); return; }
     const w = window.open(`/process/${casePath ? `?case=${encodeURIComponent(casePath)}` : ''}`, '_blank');
-    if (!w) toast('info', 'Case Processor', 'Open /process/ in a new browser tab to add evidence.');
+    if (!w) toast('info', 'MIRA Process', 'Open /process/ in a new browser tab to add evidence.');
   }, []);
 
   const exitApp = useCallback(() => {
@@ -171,13 +171,15 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
   const { data: info } = useAppInfo();
   const { status } = useDesktop();
   return (
-    <Modal title="About Case Examiner" onClose={onClose} width={460} footer={<button className="btn primary" onClick={onClose}>OK</button>}>
+    <Modal title="About Arcanix MIRA Examine" onClose={onClose} width={460} footer={<button className="btn primary" onClick={onClose}>OK</button>}>
       <div className="ex-about">
-        <span className="brand-logo"><ScanSearch size={28} strokeWidth={2.3} /></span>
+        <BrandTile app="examine" size={56} />
         <div className="col" style={{ gap: 2 }}>
-          <span className="ui-title">Case Examiner</span>
+          <span className="ui-title">Arcanix MIRA Examine</span>
+          <span className="muted small">MIRA — Multi-source Investigation &amp; Review Analyzer</span>
           <span className="muted">Version {info?.version ?? '…'}</span>
-          <span className="muted small">Part of Case Analyser — review, search and report on processed cases.</span>
+          <span className="muted small">Part of Arcanix MIRA — review, search and report on processed cases.</span>
+          <span className="muted small">© Arcanix</span>
         </div>
       </div>
       <div className="ex-kv">

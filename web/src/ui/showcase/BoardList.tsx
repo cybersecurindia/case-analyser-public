@@ -35,7 +35,7 @@ export function BoardList() {
         <aside className="sc-b3__side">
           <div className="sc-b3__brand">
             <span className="sc-b3__logo" aria-hidden="true"><ScanSearch size={20} strokeWidth={2.4} /></span>
-            Case Analyser
+            Arcanix MIRA
           </div>
           <SearchField variant="soft" placeholder="Search" label="Search navigation" />
           <NavTree

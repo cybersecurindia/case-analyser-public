@@ -6,7 +6,7 @@ title: 'DFTT #9 FAT Volume Label Test #1'
 family: DFTT (Digital Forensics Tool Testing images)
 publisher: 'Brian Carrier, Digital Forensics Tool Testing Images (dftt.sourceforge.net)'
 page: https://dftt.sourceforge.net/test9/index.html
-licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Case Analyser.'
+licence: 'GPL - the dataset page states the image ''is released under the GPL, so anyone can use it'' (a copy of the GNU GPL text, COPYING-GNU.txt, is inside the zip). Test data only: it is downloaded by the user and is NOT redistributed with or linked into Arcanix MIRA.'
 status: answer-key-transcribed
 answer_key:
   url: https://dftt.sourceforge.net/test9/index.html
@@ -25,7 +25,7 @@ images:
     published: {md5: aa834dca822918de45792f4e115516b9}
     published_source: 'dataset page, Download section (MD5 of the image)'
     sha256: ca312b0582c78e1b379eca318aa7a9d7fc4a809bfcfd25be093f5298e72a81ab
-    sha256_source: 'computed 2026-12-18 by the Case Analyser team from a download whose MD5 equalled the published MD5'
+    sha256_source: 'computed 2026-12-18 by the Arcanix MIRA team from a download whose MD5 equalled the published MD5'
 processing: {image_profile: full_carve}
 checks:
   - id: L01

@@ -969,7 +969,7 @@ def components_markdown() -> str:
           "| analyser/data/gazetteers/in_states.csv, in_places_hi.csv (Natural Earth) | Public domain | "
           "analyser/data/gazetteers/LICENCES.txt |",
           "| analyser/data/gazetteers/ifsc_banks.csv (razorpay/ifsc) | MIT | analyser/data/gazetteers/LICENCES.txt |",
-          "| analyser/data/gazetteers/upi_handles.txt | compiled for Case Analyser - see LICENCES.txt | "
+          "| analyser/data/gazetteers/upi_handles.txt | compiled for Arcanix MIRA - see LICENCES.txt | "
           "analyser/data/gazetteers/LICENCES.txt |",
           "| tests/corpus (test data, not needed at run time) | Apache-2.0 / MIT / BSD-2-Clause / CC0-1.0 per file | "
           "tests/corpus/manifest.json, tests/corpus/README.md |", ""]

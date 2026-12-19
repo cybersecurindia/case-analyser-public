@@ -1,5 +1,5 @@
 # =====================================================================================
-#  Case Analyser - prepare an OFFLINE bundle for computers without internet (air-gapped labs).
+#  Arcanix MIRA - prepare an OFFLINE bundle for computers without internet (air-gapped labs).
 #
 #  Run on a Windows 10/11 64-bit computer WITH internet:
 #

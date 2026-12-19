@@ -54,6 +54,9 @@ def candidate(name: str, ti, opts) -> bool:
     p = _path(opts).lower()
     if any(f in p for f in PATH_FRAGS):
         return True
+    from . import remote   # remote-access tool logs / configs (parsers/remote)
+    if remote.candidate(_base(name), _path(opts)):
+        return True
     # crypto-credentials (analyser/extract/parsers/windows/credentials.py, recovery_keys.py, macos/keychain.py)
     if low in ("login data", "local state") or low.endswith((".bek", ".vcrd", ".vpol", ".keychain", ".keychain-db")):
         return True
@@ -221,17 +224,13 @@ def _textual(opener, base, low, path, plow, size, ti, head, limit, opts) -> Opti
         return tasks.parse_xml(read_all(opener, 8 * 1024 * 1024), base, path or None)
     if defender.is_mplog(low, head):
         return defender.mplog(_text(opener), base, limit)
-    if remote_access.is_anydesk_trace(low, head):
-        return remote_access.anydesk_trace(_text(opener), base, limit)
-    if low == "connection_trace.txt":
-        return remote_access.anydesk_connections(_text(opener), base, limit)
-    if remote_access.is_teamviewer_conn(low):
-        return remote_access.teamviewer_connections(_text(opener), base, limit)
-    if remote_access.is_teamviewer_log(low):
-        return remote_access.teamviewer_log(_text(opener), base, limit)
-    if low.endswith(".rdp"):
-        t = _text(opener, 4 * 1024 * 1024)
-        return remote_access.rdp_file(t, base) if remote_access.is_rdp_file(low, t[:4096]) else None
+    # remote-access tools (parsers/remote: AnyDesk, TeamViewer, RDP files, RustDesk, UltraViewer, Splashtop, VNC ...;
+    # keeps the win.remote_access artifacts of windows/remote_access.py and adds remote.* artifacts)
+    from . import remote
+    if remote.candidate(base, path):
+        r = remote.run_text(opener, base, low, path, head, limit, lambda cap=MAX_TEXT_FILE: _text(opener, cap))
+        if r is not None or low.endswith(".rdp") or remote_access.is_teamviewer_conn(low):
+            return r
     if usbextra.is_setupapi(low, head):
         return usbextra.setupapi(_text(opener), base, limit)
     if pshistory.is_ps_history(low):

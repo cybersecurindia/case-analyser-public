@@ -139,7 +139,7 @@ def case_identifiers(con, include_ip: bool = False, item_ids: bool = False) -> d
         arts = con.execute(
             f"SELECT a.type, a.data, a.item_id, COALESCE(a.ts, {DATE_SQL}), c.name FROM artifacts a "
             f"JOIN items i ON i.id = a.item_id LEFT JOIN custodians c ON c.id = i.custodian_id "
-            f"WHERE a.type IN ('phone.device', 'win.usb')").fetchall()
+            f"WHERE a.type IN ('phone.device', 'win.usb', 'remote.session', 'remote.tool')").fetchall()
     except sqlite3.OperationalError:
         arts = []
     from analyser.extract.entities import norm_phone
@@ -149,7 +149,11 @@ def case_identifiers(con, include_ip: bool = False, item_ids: bool = False) -> d
         except ValueError:
             continue
         found: list[tuple[str, str, str]] = []
-        if atype == "win.usb":
+        if atype in ("remote.session", "remote.tool"):
+            # remote-access tool IDs (AnyDesk / TeamViewer / RustDesk ...) and remote IPs (analyser/features/remote_access.py)
+            from .remote_access import intel_identifiers
+            found.extend(intel_identifiers(d, include_ip=include_ip))
+        elif atype == "win.usb":
             s = _norm_serial(d.get("serial"))
             if len(s) >= 6 and not s.startswith("&"):
                 found.append(("usb_serial", s, str(d.get("serial"))))

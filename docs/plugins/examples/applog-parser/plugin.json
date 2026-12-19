@@ -2,7 +2,7 @@
   "id": "example-applog-parser",
   "name": "Example: FictChat app JSON log",
   "version": "1.0.0",
-  "author": "Case Analyser examples",
+  "author": "Arcanix MIRA examples",
   "description": "Parses the JSON log of the fictional 'FictChat' app (JSON Lines or a JSON array of events): messages become chat records with sender / recipients, logins become login events. Shows how a parser plugin matches files, reads the stream and returns records, communications and text.",
   "api_version": "1.0",
   "kind": "parser",

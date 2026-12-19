@@ -1,4 +1,4 @@
--- Case Analyser — case database schema (SQLite, WAL mode).
+-- Arcanix MIRA — case database schema (SQLite, WAL mode).
 -- All timestamps are REAL unix epoch seconds, UTC. NULL = unknown.
 -- Single-writer rule: only the ingest process (or an API job holding the
 -- case write lock) writes. Readers may run concurrently (WAL).

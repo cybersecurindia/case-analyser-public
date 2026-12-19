@@ -73,7 +73,7 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
               <ListChecks size={15} aria-hidden="true" />
               {lists.length || existingLists.length
                 ? <span>{[...lists.map((l) => `${l.name.trim()} (${l.terms.split(/\r?\n/).filter((x) => x.trim()).length})`), ...existingLists.map((l) => `${l.name} (existing)`)].join(' · ')}</span>
-                : <span className="ui-muted">No keyword lists — they can also be run later in Case Examiner.</span>}
+                : <span className="ui-muted">No keyword lists — they can also be run later in MIRA Examine.</span>}
             </div>
           </section>
         </div>
@@ -92,7 +92,8 @@ export default function ReviewStep({ mode, st, caseName, casePath, existingLists
                 : s.kind === 'image' && s.image?.probe ? [s.image.probe.format.toUpperCase(), fmtBytes(s.image.probe.size), IMAGE_PROFILES.find((p) => p.id === s.image!.options.image_profile)?.name || '', s.image.options.verify_image ? 'verify' : 'no verify']
                 : s.scan ? [`${fmtNum(s.scan.files)}${s.scan.partial ? '+' : ''} files`, fmtBytes(s.scan.bytes), `${fmtNum(s.scan.containers.total)} containers`] : ['—']}
               secondary={<span className="ui-mono pp-path" title={s.path}>{s.path}</span>}
-              tertiary={s.kind === 'mobile' && s.mobile ? <MobileChips p={s.mobile} /> : s.notes ? <span className="ui-muted" title={s.notes}>{s.notes}</span> : undefined}
+              tertiary={s.targeted?.length ? <span className="pp-chips"><Chip tone="lavender" size="sm">Targeted: Remote access only — other files listed with metadata</Chip></span>
+                : s.kind === 'mobile' && s.mobile ? <MobileChips p={s.mobile} /> : s.notes ? <span className="ui-muted" title={s.notes}>{s.notes}</span> : undefined}
               status={s.custodian || 'No custodian'}
             />
           ))}

@@ -4,8 +4,8 @@ Two Windows desktop applications share one engine (analyser/*) and one installer
 
 | App | Exe | Purpose |
 |---|---|---|
-| **Case Processor** | `CaseProcessor.exe` | create cases anywhere on disk, add evidence folders (native folder picker), choose processing options, run/monitor/cancel processing, then "Open in Case Examiner" |
-| **Case Examiner** | `CaseExaminer.exe` | open a case (`.case` folder / double-click `case.db` / file association), full analysis UI. Read-only w.r.t. evidence (tags, notes, keyword lists, exports still allowed) |
+| **MIRA Process** | `CaseProcessor.exe` | create cases anywhere on disk, add evidence folders (native folder picker), choose processing options, run/monitor/cancel processing, then "Open in MIRA Examine" |
+| **MIRA Examine** | `CaseExaminer.exe` | open a case (`.case` folder / double-click `case.db` / file association), full analysis UI. Read-only w.r.t. evidence (tags, notes, keyword lists, exports still allowed) |
 
 Both are real desktop windows (pywebview → Microsoft Edge WebView2 on Windows; GTK/Qt on Linux for dev).
 No browser, no visible console, no fixed port.
@@ -40,11 +40,11 @@ No browser, no visible console, no fixed port.
   `window.caseExaminer.openCase(path)` when the page defines it (state kept), otherwise registers the case and
   loads `/examine/?case=<id>`; the window is restored and brought to the front.
 * **Window:** 1440×900 default (clamped to the screen), min 1100×700, size/position/maximised remembered (reset if
-  the saved position is off every monitor); title `Case Examiner — <case name>` (`set_title(name)` adds the app
+  the saved position is off every monitor); title `MIRA Examine — <case name>` (`set_title(name)` adds the app
   prefix); text selection and zoom enabled; `ALLOW_DOWNLOADS` on (plain `<a download>` shows a Save dialog). An
   injected guard routes same-origin `target=_blank`/`window.open` links: `/api/...` → `open_external`, app pages →
   `open_window`, `blob:` → download (the system browser would have no session cookie).
-* **Closing:** Case Processor asks before closing while jobs are queued/running ("processing continues in the
+* **Closing:** MIRA Process asks before closing while jobs are queued/running ("processing continues in the
   background" — ingest processes are detached: new process group, `CREATE_NO_WINDOW`, breakaway from the parent's
   job object when allowed, output in `<case>\logs\ingest-<job>.log`); both apps warn when in-process tasks
   (export/verify/keyword rescan threads) would be interrupted. Closing the main window closes its pop-outs.
@@ -60,10 +60,10 @@ No browser, no visible console, no fixed port.
   `case_analyser.spec` — one Analysis, two windowed EXEs (`CaseProcessor.exe`, `CaseExaminer.exe`, icons + version
   resources) in one onedir `CaseAnalyser\` (`_internal\` shared; UI, schema.sql, demo/ included; RapidOCR/numpy
   excluded). `installer.iss` (Inno Setup ≥ 6.3) — per-machine install to `Program Files\Case Analyser`, Start menu
-  *Case Processor*, *Case Examiner*, *Generate demo data* (`CaseProcessor.exe --demo-data` →
+  *MIRA Process*, *MIRA Examine*, *Generate demo data* (`CaseProcessor.exe --demo-data` →
   `Documents\CaseAnalyser Demo`), optional desktop icons, WebView2 runtime bootstrapper when missing, `AppMutex`
   (apps and running ingest jobs block upgrades), clean `_internal` on upgrade, App Paths. Explorer integration
-  (Windows cannot associate folders by name suffix, and `case.db` is not an extension): **"Open in Case Examiner"**
+  (Windows cannot associate folders by name suffix, and `case.db` is not an extension): **"Open in MIRA Examine"**
   on every folder (a `*.case` folder or a folder holding exactly one), on the background of an opened folder, and
   as an extra verb on `.db` files (the default `.db` handler is untouched) + *Open with* entry. Inside the apps:
   File › Open case… (`pick_case`) and the recent list. The uninstaller never touches cases or the data dir.
@@ -78,7 +78,7 @@ pick_case(): Promise<string | null>                  // choose a .case folder (o
 save_file(default_name: string, filter?: string): Promise<string | null>   // filter: 'HTML report (*.html)' or 'zip'
 copy_file(src: string, dst: string): Promise<boolean>   // src: local file, or an app URL path '/api/...' (downloaded)
 reveal(path: string): Promise<void>                  // open Explorer with the file selected
-open_examiner(case_path: string): Promise<void>      // launch/forward to Case Examiner
+open_examiner(case_path: string): Promise<void>      // launch/forward to MIRA Examine
 open_processor(case_path?: string): Promise<void>
 recent_cases(): Promise<{path: string, name: string, opened_at: string}[]>
 add_recent(path: string): Promise<void>

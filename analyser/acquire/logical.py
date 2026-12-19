@@ -129,7 +129,7 @@ def acquire_logical(paths: list[str], req: dict, *, progress: Callable[[dict], N
     meta = {k: (req.get("metadata") or {}).get(k) or "" for k in
             ("case_number", "evidence_number", "examiner", "description", "notes")}
     started = clock()
-    rec: dict = {"record_version": 1, "tool": "Case Analyser - Case Processor", "tool_version": tool_version(),
+    rec: dict = {"record_version": 1, "tool": "Arcanix MIRA Process", "tool_version": tool_version(),
                  "module": "analyser.acquire 1.0 (logical)", "os": os_name(), "format": "zip",
                  "source": {"kind": "logical", "path": "; ".join(os.path.abspath(p) for p in paths),
                             "paths": [os.path.abspath(p) for p in paths],

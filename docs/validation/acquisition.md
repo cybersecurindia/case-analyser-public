@@ -1,6 +1,6 @@
 # Forensic imaging (acquisition) - validation notes
 
-Case Processor > **Acquire image…** (start screen and sidebar). The free Case Examiner (reader edition) cannot
+MIRA Process > **Acquire image…** (start screen and sidebar). The free MIRA Examine (reader edition) cannot
 acquire: every `/api/acquire/*` endpoint answers 403 (`analyser/edition.py` `READER_BLOCKED` plus a check in the
 endpoints, GET included).
 

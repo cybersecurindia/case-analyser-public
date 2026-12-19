@@ -1,4 +1,4 @@
-# Case Analyser plugin SDK (plugin API 1.0)
+# Arcanix MIRA plugin SDK (plugin API 1.0)
 
 Plugins let an examiner add **parsers**, **enrichers**, **report sections** and **actions** in Python without
 changing the product — like EnScript, X-Ways X-Tensions or Physical Analyzer Python scripts.
@@ -224,7 +224,7 @@ Settings can be changed per case on the plugin's page (recorded in the audit tra
 
 ## Editions
 
-Installing, enabling and running plugins is **processing**: available in Case Processor only. The free Case Examiner
+Installing, enabling and running plugins is **processing**: available in MIRA Process only. The free MIRA Examine
 (reader edition) refuses every plugin write / run request — **including report and action plugins** (decided
 conservatively: a report plugin is still third-party code running against the case). It can list installed plugins
 and read the run log. Read-only (portable) cases refuse plugin runs in every edition.

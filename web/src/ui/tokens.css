@@ -1,5 +1,5 @@
 /*
- * Case Analyser UI v2 — design tokens (docs/DESIGN.md).
+ * Arcanix MIRA UI v2 — design tokens (docs/DESIGN.md).
  * Light is the default theme; set `document.documentElement.dataset.theme = 'dark' | 'light'` to switch.
  *
  * Import order: fonts.css → tokens.css → components (index.ts does this for you).

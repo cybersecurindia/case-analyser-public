@@ -1,4 +1,4 @@
-/* Acquire image wizard (Case Processor) - tokens only, light + dark. */
+/* Acquire image wizard (MIRA Process) - tokens only, light + dark. */
 .acq .acq-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
 .acq .acq-kind {
   display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px;

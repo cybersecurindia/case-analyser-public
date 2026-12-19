@@ -2,7 +2,7 @@
 
 Feature `templates` — `analyser/features/templates.py` (API, apply / remove), `templates_store.py` (library,
 validation, term conversion), `templates_eval.py` (hit-rate review), data in `analyser/data/templates/*.json`,
-UI in `web/src/features/templates/` (Case Examiner › More views / Tools › Case templates; Case Processor new-case
+UI in `web/src/features/templates/` (MIRA Examine › More views / Tools › Case templates; MIRA Process new-case
 wizard, step 1).
 
 ## What it does
@@ -16,7 +16,7 @@ A case template is a versioned JSON data file that bundles, for one crime type:
 | priority-review rules | automation rules `[<template>] <rule>` (tag or finding folder) that run after processing |
 | report sections | top-level finding folders (the court report outline) |
 | investigative checklist | `tpl_checklist` rows the examiner answers (status + note) |
-| processing preset | merged into Case Processor's options in the new-case wizard (examiner reviews it); never changes evidence already processed |
+| processing preset | merged into MIRA Process's options in the new-case wizard (examiner reviews it); never changes evidence already processed |
 | artifact categories / entity types to look at first, processing notes, hash-set guidance, handling note | shown on the applied template card with links |
 
 Bundled templates (all version 1.0.0, status **starter**):
@@ -118,7 +118,7 @@ anything; examiners should run it on a closed, unrelated case from their own reg
   locally. Possession of material is not proof of membership or intent.
 * Patterns are not validated beyond their shape (TRON addresses are not checksum-verified; UTR / RRN numbers are
   only recognised next to their label).
-* The processing preset only reaches Case Processor through the new-case wizard; for "add evidence" or
+* The processing preset only reaches MIRA Process through the new-case wizard; for "add evidence" or
   reprocessing the examiner sets options by hand (the applied card lists the recommendations).
 * Hit rates on synthetic text say little about recall; recall must be measured on real, annotated case data.
 

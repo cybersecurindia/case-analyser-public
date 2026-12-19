@@ -21,6 +21,7 @@ import { CourtPage } from '../features/court';
 import { WindowsArtifactsPage } from '../features/windows';
 import { DocActivityPage } from '../features/docactivity';
 import { CryptoPage } from '../features/crypto';
+import { RemoteAccessPage } from '../features/remoteaccess';
 import { MediaArtifactsPage } from '../features/media';
 import { PhonePage } from '../features/phone';
 import { SocialsPage } from '../features/socials';
@@ -134,6 +135,7 @@ export default function App() {
           <Route path="windows" element={<WindowsArtifactsPage />} />
           <Route path="doc-activity" element={<DocActivityPage />} />
           <Route path="crypto" element={<CryptoPage />} />
+          <Route path="remote-access" element={<RemoteAccessPage />} />
           <Route path="media-artifacts" element={<MediaArtifactsPage />} />
           <Route path="phone" element={<PhonePage />} />
           <Route path="socials" element={<SocialsPage />} />

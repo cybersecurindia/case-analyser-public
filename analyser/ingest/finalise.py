@@ -50,8 +50,12 @@ def finalise(ing) -> dict:
     # feature hooks (hash-set matching, automation rules ...) - docs/FEATURES_B1.md
     try:
         from analyser.features import finalise_hooks
+        from .targeted import allowed_hook
         for hook in finalise_hooks():
             name = f"{hook.__module__.rsplit('.', 1)[-1]}"
+            if not allowed_hook(ing, name):   # targeted processing: only the modules' features + mandatory steps
+                stats.setdefault("targeted_skipped_hooks", []).append(name)
+                continue
             ing.progress(force=True, message=f"running {name}")
             t_hook = time.monotonic()
             try:
@@ -67,6 +71,12 @@ def finalise(ing) -> dict:
                 prof.step(f"hook:{name}", time.monotonic() - t_hook)
     except Exception:  # noqa: BLE001
         pass
+    try:   # targeted processing bookkeeping / "Process fully" completion (analyser/ingest/targeted.py)
+        from .targeted import after_finalise
+        after_finalise(ing, stats)
+        db.commit()
+    except Exception as e:  # noqa: BLE001
+        stats["targeted_error"] = f"{type(e).__name__}: {e}"
     step(4, "optimising index")
     try:
         db.commit()

@@ -1,5 +1,5 @@
 # =====================================================================================
-#  Case Analyser - uninstall (Settings > Apps > Case Analyser, or Start menu > Case Analyser > Uninstall)
+#  Arcanix MIRA - uninstall (Settings > Apps > Arcanix MIRA, or Start menu > Arcanix MIRA > Uninstall)
 #
 #  Removes: shortcuts, the auto-update task, the uninstall entry, the application folder
 #           (program files, private Python, libraries, portable 7-Zip / Tesseract) and the setup
@@ -27,10 +27,10 @@ function Finish($code) {
 if (-not $InstallDir) { $InstallDir = Split-Path -Parent $PSScriptRoot }
 $Dir = $InstallDir.TrimEnd('\')
 
-# safety: only ever delete a folder that really is a Case Analyser installation
+# safety: only ever delete a folder that really is an Arcanix MIRA installation
 $looksRight = (Test-Path -LiteralPath (Join-Path $Dir 'windows\launch.pyw')) -and (Test-Path -LiteralPath (Join-Path $Dir 'analyser'))
 if (-not $looksRight -or $Dir.Length -le 3 -or $Dir -eq $env:USERPROFILE -or $Dir -eq $env:SystemRoot) {
-    Say "ERROR: $Dir is not a Case Analyser installation - nothing was removed."
+    Say "ERROR: $Dir is not an Arcanix MIRA installation - nothing was removed."
     Finish 1
 }
 
@@ -38,7 +38,7 @@ if (-not $looksRight -or $Dir.Length -le 3 -or $Dir -eq $env:USERPROFILE -or $Di
 if (-not $Stage2) {
     if (-not $Quiet) {
         Write-Host ''
-        Write-Host "  This removes Case Analyser from $Dir"
+        Write-Host "  This removes Arcanix MIRA from $Dir"
         if ($RemoveCases) { Write-Host '  INCLUDING the cases and demo data stored inside that folder.' -ForegroundColor Yellow }
         else { Write-Host '  Your cases are kept.' }
         Write-Host ''
@@ -57,7 +57,7 @@ if (-not $Stage2) {
 }
 
 Set-Location $env:TEMP
-Say "uninstalling Case Analyser from $Dir"
+Say "uninstalling Arcanix MIRA from $Dir"
 
 # 1. stop the running application and updater (only processes started from this folder)
 try {
@@ -76,14 +76,20 @@ try { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction Stop
 & schtasks.exe /Delete /F /TN $task 2>&1 | Out-Null
 
 # 3. shortcuts
+# current names (Arcanix MIRA) and the former ones (Case Processor / Case Examiner, folder "Case Analyser")
+$desk = [Environment]::GetFolderPath('Desktop')
 $links = @(
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Case Processor.lnk'),
-    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Case Examiner.lnk'),
+    (Join-Path $desk 'Arcanix MIRA Process.lnk'),
+    (Join-Path $desk 'Arcanix MIRA Examine.lnk'),
+    (Join-Path $desk 'Case Processor.lnk'),
+    (Join-Path $desk 'Case Examiner.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Startup')) 'Case Analyser Auto-Update.lnk')
 )
 foreach ($l in $links) { if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue } }
-$sm = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Case Analyser'
-if (Test-Path -LiteralPath $sm) { Remove-Item -LiteralPath $sm -Recurse -Force -ErrorAction SilentlyContinue }
+foreach ($name in @('Arcanix MIRA', 'Case Analyser')) {
+    $sm = Join-Path $env:APPDATA ('Microsoft\Windows\Start Menu\Programs\' + $name)
+    if (Test-Path -LiteralPath $sm) { Remove-Item -LiteralPath $sm -Recurse -Force -ErrorAction SilentlyContinue }
+}
 Say '  removed shortcuts'
 
 # 4. application folder
@@ -114,7 +120,7 @@ foreach ($f in 'install-status.json', 'update-status.json', 'pending-deps') {
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
 }
 
-Say 'Case Analyser was removed. Cases in your Documents folder were not touched.'
+Say 'Arcanix MIRA was removed. Cases in your Documents folder were not touched.'
 Say "Log: $Log"
 if ($failed.Count) { Finish 1 }
 Finish 0

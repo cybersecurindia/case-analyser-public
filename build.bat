@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 REM ==========================================================================================
-REM  Case Analyser - build the Windows desktop applications and installer
+REM  Arcanix MIRA - build the Windows desktop applications and installer
 REM
 REM    build.bat [/noui] [/noinstaller] [/clean]
 REM
@@ -49,7 +49,7 @@ for /f "tokens=2 delims==" %%v in ('findstr /b /c:"TOOL_VERSION" analyser\core\c
 set "VERSION=%VERSION: =%"
 set "VERSION=%VERSION:"=%"
 echo.
-echo ==================== Case Analyser %VERSION% - Windows build ====================
+echo ==================== Arcanix MIRA %VERSION% - Windows build ====================
 
 if defined OPT_CLEAN (
   echo Removing previous build output...
@@ -98,13 +98,13 @@ if errorlevel 1 goto :fail
 
 REM ---------------------------------------------------------------- 2. icons
 echo.
-echo [2/9] Icons
-if exist packaging\icons\processor.ico if exist packaging\icons\examiner.ico if exist packaging\icons\setup.ico goto :iconsok
-set "STEP=icon generation failed"
-"%VPY%" packaging\icons\make_icons.py
+echo [2/9] Icons and launch splash (Arcanix MIRA branding)
+if exist packaging\branding\mira-process.ico if exist packaging\branding\mira-examine.ico if exist packaging\branding\mira-setup.ico if exist packaging\branding\splash-process.png if exist packaging\branding\splash-examine.png goto :iconsok
+set "STEP=branding generation failed"
+"%VPY%" tools\branding\make_branding.py
 if errorlevel 1 goto :fail
 :iconsok
-echo   packaging\icons OK
+echo   packaging\branding OK
 
 REM ---------------------------------------------------------------- 3. web UI
 echo.
@@ -131,7 +131,7 @@ echo   skipped (/noui) - using analyser\api\static
 :uicheck
 set "STEP=the web UI is not built: analyser\api\static\examine.html missing - install Node.js LTS (winget install -e --id OpenJS.NodeJS.LTS) and re-run"
 if not exist analyser\api\static\examine.html if not exist analyser\api\static\index.html goto :fail
-if not exist analyser\api\static\process.html echo   WARNING: analyser\api\static\process.html missing - Case Processor UI not built
+if not exist analyser\api\static\process.html echo   WARNING: analyser\api\static\process.html missing - MIRA Process UI not built
 
 REM ---------------------------------------------------------------- 4. Tesseract
 echo.

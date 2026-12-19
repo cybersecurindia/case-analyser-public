@@ -187,5 +187,5 @@ def render_pdf(text: str, path: str, title: str = "Acquisition log") -> None:
         mk, _ = markup(line or " ", base=MONO)
         story.append(Paragraph(mk or "&nbsp;", st))
     doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm,
-                            bottomMargin=14 * mm, title=title, author="Case Analyser", invariant=1)
+                            bottomMargin=14 * mm, title=title, author="Arcanix MIRA", invariant=1)
     doc.build(story)

@@ -37,7 +37,7 @@ Conversion (reproducible with analyser/data/_build_places.py)
   SHA-256 of the resulting places.csv (UTF-8, LF line endings):
                08311fcba5a3d14e86b781fbe2fcd9b2b93eeef3edfbf674dae57a4d53de517e
 
-How Case Analyser uses it
+How Arcanix MIRA uses it
   For each GPS fix the nearest populated place is computed (great-circle / haversine distance,
   mean Earth radius 6371.0088 km) and reported together with its distance in km (rounded to
   0.1 km). This is a derived, approximate orientation aid only: the gazetteer lists ~7,300 towns

@@ -1,6 +1,6 @@
 // Route /cases/:caseId/portable — self-contained status (with Verify) and the portable-case export wizard.
 // A portable case is a new, read-only case folder with only the selected material; it opens in the free
-// Case Examiner (reader edition). Backend: analyser/features/portable.py.
+// MIRA Examine (reader edition). Backend: analyser/features/portable.py.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, FolderOpen, FolderSearch, Lock, PackageCheck, ShieldCheck } from 'lucide-react';
@@ -189,11 +189,11 @@ function ResultCard({ res, onAgain }: { res: PortableResult; onAgain: () => void
       {res.warnings?.length > 0 && <ul className="pc-notes pc-notes--warn" style={{ marginTop: 12 }}>{res.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
       {res.notes?.length > 0 && <ul className="pc-notes" style={{ marginTop: 12 }}>{res.notes.map((w) => <li key={w}>{w}</li>)}</ul>}
       <p className="pc-help" style={{ marginTop: 12 }}>
-        Record the manifest SHA-256 on the handover form: it identifies exactly this copy. The folder contains a README with opening instructions for the free Case Examiner.
+        Record the manifest SHA-256 on the handover form: it identifies exactly this copy. The folder contains a README with opening instructions for the free MIRA Examine.
       </p>
       <div className="pc-actions" style={{ marginTop: 16 }}>
         {b?.reveal && <Button variant="primary" leadingIcon={<FolderOpen size={15} aria-hidden="true" />} onClick={() => { void b.reveal(res.manifest); }}>Show in folder</Button>}
-        {b?.open_examiner && <Button variant="secondary" onClick={() => { void b.open_examiner(res.path); }}>Open in Case Examiner</Button>}
+        {b?.open_examiner && <Button variant="secondary" onClick={() => { void b.open_examiner(res.path); }}>Open in MIRA Examine</Button>}
         <Button variant="ghost" onClick={onAgain}>Create another</Button>
       </div>
     </Card>
@@ -280,7 +280,7 @@ function ExportWizard({ cid, caseName }: { cid: string; caseName: string }) {
   const working = isActive(job) || (jobId != null && !job);
   const sc = SCOPES.find((s) => s.id === scope)!;
   return (
-    <Card title="Create a portable case" subtitle="A new read-only case folder with only the material you choose. It needs neither this case nor the source media, and opens in the free Case Examiner.">
+    <Card title="Create a portable case" subtitle="A new read-only case folder with only the material you choose. It needs neither this case nor the source media, and opens in the free MIRA Examine.">
       <div className="pc-section">
         <div className="pc-section__title"><span className="pc-section__num">1</span> What goes in</div>
         <PillTabs aria-label="What goes into the portable case" items={SCOPES.map((s) => ({ id: s.id, label: s.label }))} value={scope} onChange={(id) => setScope(id as PortableScope)} size="sm" />
@@ -384,7 +384,7 @@ export function PortableCasePage(): ReactNode {
           <div className="pc-col">
             {canExport
               ? <ExportWizard cid={cid} caseName={detail.data?.name ?? ''} />
-              : <EmptyState variant="card" icon={<Lock size={22} aria-hidden="true" />} title="Export is not available in this edition" description="Creating portable cases requires the full Case Analyser installation." />}
+              : <EmptyState variant="card" icon={<Lock size={22} aria-hidden="true" />} title="Export is not available in this edition" description="Creating portable cases requires the full Arcanix MIRA installation." />}
           </div>
         </div>
       )}

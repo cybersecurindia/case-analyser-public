@@ -15,6 +15,7 @@ import {
 } from '../options';
 import { newKey } from '../queue';
 import { SpeedOptions } from '../../features/speed';
+import { ScopeCard } from '../../features/targeted';
 import type { KwDraft, WizardState } from './Wizard';
 
 type Update = <K extends keyof WizardState>(k: K, v: WizardState[K] | ((p: WizardState[K]) => WizardState[K])) => void;
@@ -155,6 +156,7 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
           <MobileAppsCard apps={o.mobile_apps} decoders={mdec.data?.decoders} loading={mdec.isLoading} onChange={(v) => set('mobile_apps', v)} />
         </div>
       )}
+      <ScopeCard value={o.targeted_modules ?? null} onChange={(v) => set('targeted_modules', v)} perSource={st.sources.filter((x) => x.targeted?.length).length} />
       <Card padding="md" className="pp-profiles">
         <div className="pp-profiles__row">
           <span className="ui-micro ui-muted">Profile</span>
@@ -217,11 +219,11 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
           <OptCard icon={<AudioLines size={17} />} title="Speech & translation" subtitle="Offline models, run after processing">
             <div className="pp-checkopt">
               <Checkbox label="Transcribe audio & video (speech-to-text)" checked={o.transcribe} onChange={(v) => set('transcribe', v)} />
-              <div className="pp-field__hint">Slow (roughly real-time per CPU core). Needs the speech model downloaded first (Case Examiner → an audio/video item → Transcript tab); without it the step is skipped. Transcripts are labelled “automatic — verify against the audio”.</div>
+              <div className="pp-field__hint">Slow (roughly real-time per CPU core). Needs the speech model downloaded first (MIRA Examine → an audio/video item → Transcript tab); without it the step is skipped. Transcripts are labelled “automatic — verify against the audio”.</div>
             </div>
             <div className="pp-checkopt">
               <Checkbox label="Translate foreign-language text to English" checked={o.translate} onChange={(v) => set('translate', v)} />
-              <div className="pp-field__hint">Slow. Needs the translation engine and a language model downloaded first (Case Examiner → an item → Translation tab); without them the step is skipped. Machine translations are labelled and kept next to the original text.</div>
+              <div className="pp-field__hint">Slow. Needs the translation engine and a language model downloaded first (MIRA Examine → an item → Translation tab); without them the step is skipped. Machine translations are labelled and kept next to the original text.</div>
             </div>
           </OptCard>
 
@@ -303,7 +305,7 @@ export default function OptionsStep({ st, update, existingLists }: { st: WizardS
           </OptCard>
         </div>
 
-        <OptCard className="pp-span2" icon={<ListChecks size={17} />} title="Keyword lists" subtitle="Searched during processing; hits appear in Case Examiner → Keywords"
+        <OptCard className="pp-span2" icon={<ListChecks size={17} />} title="Keyword lists" subtitle="Searched during processing; hits appear in MIRA Examine → Keywords"
           action={<>
             <input ref={fileRef} type="file" accept=".txt,.csv,text/plain" multiple hidden onChange={(e) => loadFiles(e.target.files)} />
             <Button variant="secondary" size="sm" leadingIcon={<FileUp size={14} />} onClick={() => fileRef.current?.click()}>Load from .txt…</Button>

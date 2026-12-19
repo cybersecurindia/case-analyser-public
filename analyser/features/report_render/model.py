@@ -48,7 +48,8 @@ INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence"
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
                     "exceptions": True, "chronology": False, "qa_review": None, "diary": False,
                     "tar": False, "tags": False, "tagged_messages": False,
-                    "key_evidence": False, "connections": False, "supertimeline": False, "exhibit": True}
+                    "key_evidence": False, "connections": False, "supertimeline": False, "exhibit": True,
+                    "remote_access": False}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -1597,6 +1598,12 @@ class _Builder:
         from analyser.features.supertimeline import report_section as st_section
         return st_section(self, self.annex.get("supertimeline"))
 
+    def remote_access_annex(self):
+        """Annex "Remote access and file transfers" (analyser/features/remote_access.py; include option
+        ``remote_access``)."""
+        from analyser.features.remote_access import report_section as ra_section
+        return ra_section(self, self.annex.get("remote-access"))
+
     def exhibit_annex(self):
         """Annex "Technical details of exhibits" (analyser/features/exhibit.py; include option ``exhibit``, on by
         default): device identity, image, volume layout and processing summary per evidence source."""
@@ -1632,7 +1639,8 @@ class _Builder:
                     "tar": "Technology-assisted review", "tags": "Tag summary",
                     "tagged-messages": "Tagged messages and records", "key-evidence": "Key evidence",
                     "connections": "File provenance (connections)", "supertimeline": "Super timeline",
-                    "exhibit": "Technical details of exhibits"}
+                    "exhibit": "Technical details of exhibits",
+                    "remote-access": "Remote access and file transfers"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1656,6 +1664,7 @@ class _Builder:
             ("key-evidence", bool(inc.get("key_evidence"))),
             ("connections", bool(inc.get("connections"))),
             ("supertimeline", bool(inc.get("supertimeline"))),
+            ("remote-access", bool(inc.get("remote_access"))),
             # settings stored before the option existed have no "exhibit" key: those reports stay as they were
             ("exhibit", bool(inc.get("exhibit", False)))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
@@ -1706,7 +1715,7 @@ class _Builder:
             "tar": self.tar_annex, "tags": self.tags_annex,
             "tagged-messages": self.tagged_messages_annex, "key-evidence": self.key_evidence_annex,
             "connections": self.connections_annex, "supertimeline": self.supertimeline_annex,
-            "exhibit": self.exhibit_annex}
+            "exhibit": self.exhibit_annex, "remote-access": self.remote_access_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

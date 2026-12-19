@@ -6,9 +6,9 @@ until an examiner enables them; "Run on case" can use them at any time.
 """
 from __future__ import annotations
 
-AUTHOR = "Case Analyser (example)"
+AUTHOR = "Arcanix MIRA (example)"
 CREATED = "2026-12-01T00:00:00Z"
-NOTE = ("EXAMPLE definition shipped with Case Analyser. Verify it against your data with the live test before "
+NOTE = ("EXAMPLE definition shipped with Arcanix MIRA. Verify it against your data with the live test before "
         "relying on it; app schemas differ between versions.")
 
 _UPI_VPA = r"(?:(?=.*?\b(?P<vpa>[a-z0-9][a-z0-9.\-_]{1,63}@[a-z][a-z0-9]{1,31})(?![\w@]|\.\w)))?"

@@ -4,7 +4,7 @@ Status: proposal for a decision. Nothing in this document exists in the code yet
 
 ## 1. Goal and non-goals
 
-Goal: let one Case Processor use the idle CPUs (and GPUs) of other PCs on the same forensic-lab LAN to process
+Goal: let one MIRA Process use the idle CPUs (and GPUs) of other PCs on the same forensic-lab LAN to process
 one large evidence source faster - typically 2-6 station PCs, each 8-16 cores, Gigabit Ethernet, Windows.
 
 Non-goals: Internet / cloud processing, processing across sites, sharing one case database between examiners
@@ -22,9 +22,9 @@ at ~3 ms/item the writer handles ~300 items/s, i.e. a corpus of mostly tiny e-ma
 ## 3. Architecture
 
 ```
-            Case Processor PC (coordinator)                        Station PCs (workers)
+            MIRA Process PC (coordinator)                        Station PCs (workers)
   +-------------------------------------------------+        +--------------------------------+
-  | Ingestor (existing)                              |        | "Case Analyser Worker" service |
+  | Ingestor (existing)                              |        | "Arcanix MIRA Worker" service |
   |  scan -> task queue -> [local pool] + [remote]   |  TLS   |  same build/version            |
   |  single DB writer (case.db), CAS store           |<------>|  process_task() (existing)     |
   |  RemotePool: lease tasks, collect results        |  LAN   |  local temp dir only           |
@@ -86,7 +86,7 @@ at ~3 ms/item the writer handles ~300 items/s, i.e. a corpus of mostly tiny e-ma
 * Everything a worker did is in the coordinator's audit trail (task counts, bytes, worker fingerprint), so the
   chain of custody shows which machines handled which evidence. The lab SOP must list worker PCs as forensic
   workstations (same physical security as the processing PC).
-* Case Examiner (reader edition) never acts as coordinator or worker.
+* MIRA Examine (reader edition) never acts as coordinator or worker.
 
 ## 6. Failure handling
 

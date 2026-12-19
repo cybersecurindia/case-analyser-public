@@ -54,7 +54,7 @@ locations) as facts used for testing:
 
 * **DFTT - Digital Forensics Tool Testing images** (Brian Carrier; carving tests #11/#12 by Nick Mikus),
   https://dftt.sourceforge.net. Each page states that the image "is released under the GPL, so anyone can use it".
-  The images are test data only. They are never redistributed with, embedded in or linked into Case Analyser, so the
+  The images are test data only. They are never redistributed with, embedded in or linked into Arcanix MIRA, so the
   GPL does not apply to the application. Users download them from SourceForge.
 * **NIST CFReDS / CFTT**, **DFRWS forensic challenges**, and **Joshua Hickman's public mobile images** (Digital
   Corpora): referenced only, with the answer key not transcribed yet. Their terms must be checked on the
@@ -126,7 +126,7 @@ Not shipped with the code; downloaded on demand (pinned SHA-256), see docs/valid
 No new dependency. When the user's machine has an NVIDIA GPU, the already-used CTranslate2 (MIT) runs
 speech-to-text / translation on CUDA, and ONNX picture models use the CUDA provider if the user installed
 **onnxruntime-gpu** (MIT) instead of onnxruntime. The NVIDIA driver, CUDA runtime and cuDNN are NVIDIA proprietary
-(NVIDIA EULA / cuDNN SLA) and are NOT shipped with Case Analyser; they come from the user's own driver /
+(NVIDIA EULA / cuDNN SLA) and are NOT shipped with Arcanix MIRA; they come from the user's own driver /
 CUDA installation. Without them everything runs on the CPU.
 
 ## Huawei HiSuite / KoBackup backups (analyser/ingest/logical/huawei_backup.py)
