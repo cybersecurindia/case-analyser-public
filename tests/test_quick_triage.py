@@ -255,6 +255,38 @@ def test_quick_reports_state_listing(tmp_path, engine):
         case.close()
 
 
+def test_folder_backfill_updates_rows_by_id_not_by_path_scan(tmp_path, engine, monkeypatch):
+    """Regression (real 932 GB C: drive, 2.2M entries): after the listing, the folder chain of every match got its
+    metadata with one ``UPDATE fs_index ... WHERE path=?`` per folder - a full scan of the un-indexed listing each
+    time, so the scan sat for minutes to hours with a frozen progress line. Rows are now updated by primary key, with
+    progress and cancel checks."""
+    statements: list[str] = []
+    orig = T._backfill_dirs
+
+    def traced(ing, ctx, paths):
+        ing.db.set_trace_callback(statements.append)
+        try:
+            return orig(ing, ctx, paths)
+        finally:
+            ing.db.set_trace_callback(None)
+    monkeypatch.setattr(T, "_backfill_dirs", traced)
+    cq, evq, _ = _run(tmp_path, "quick", _fake_img(tmp_path), "quick")
+    upd = [s for s in statements if s.lstrip().upper().startswith("UPDATE FS_INDEX")]
+    assert upd, "the folder chain of the matches was back-filled"
+    assert not any(re.search(r"\bpath\s*=", s, re.I) for s in upd), upd[:3]
+    con = _con(cq)
+    try:
+        # every folder created for a match is linked from its fs_index row and has its file-system metadata
+        rows = con.execute("SELECT x.path, x.item_id, m.note FROM fs_index x JOIN fs_meta m ON m.item_id=x.item_id "
+                           "WHERE x.evidence_id=? AND x.is_dir=1", (evq,)).fetchall()
+        paths = {r["path"] for r in rows}
+        assert {"/ProgramData", "/ProgramData/AnyDesk"} <= paths
+        assert all(r["note"] == "folder metadata from the quick-triage listing" for r in rows
+                   if r["path"] in ("/ProgramData", "/ProgramData/AnyDesk"))
+    finally:
+        con.close()
+
+
 def test_process_fully_after_quick_triage(tmp_path, engine):
     img = _fake_img(tmp_path)
     cq, evq, _ = _run(tmp_path, "quick", img, "quick")

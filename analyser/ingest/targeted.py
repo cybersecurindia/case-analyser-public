@@ -508,7 +508,13 @@ def _quick_listing(ing, fs, ctx) -> dict:
             ing.progress(message=f"{words}\u2026 {n:,} entries ({rate:,.0f}/s); {n_items:,} matching files")
     flush()
     src = (getattr(fs, "info", None) or {}).get("walk") or src     # 'mft' | 'libfsntfs (MFT walk failed: ...)'
+    ing.done = ing.total = n
+    ing.progress(force=True, message=f"Finishing the file listing\u2026 {n:,} entries listed; {n_items:,} matching "
+                                     f"files; folder metadata")
+    ing.commit(force=True)                 # progress visible; Cancel honoured
     _backfill_dirs(ing, ctx, created_dirs)
+    ing.progress(force=True, message=f"Finishing the file listing\u2026 indexing {n:,} entries for name look-ups")
+    ing.commit(force=True)
     db.execute("CREATE INDEX IF NOT EXISTS ix_fs_index_name ON fs_index(name_lower)")
     dt = time.monotonic() - t0
     sel.counts["indexed"] += n
@@ -536,20 +542,29 @@ def _backfill_dirs(ing, ctx, paths: set[str]) -> None:
         return
     db = ing.db
     dirs = ctx["dirs"]
-    for path, deleted, ct, mt, at, bt, fbt, ref, seq, pref in db.execute(
-            "SELECT path, deleted, ctime, mtime, atime, btime, fn_btime, mft_ref, mft_seq, parent_ref FROM fs_index "
-            "WHERE evidence_id=? AND volume=? AND is_dir=1", (ing.ev_id, ctx["volume_id"])).fetchall():
-        iid = dirs.get(path) if path in paths else None
-        if iid is None:
-            continue
+    # every row is updated by its primary key: fs_index has no path index (bulk-loaded), and an UPDATE ... WHERE
+    # path=? per folder scanned the whole listing each time (minutes to hours on a multi-million-entry volume)
+    todo = []
+    for row in db.execute(
+            "SELECT id, path, deleted, ctime, mtime, atime, btime, fn_btime, mft_ref, mft_seq, parent_ref FROM fs_index "
+            "WHERE evidence_id=? AND volume=? AND is_dir=1", (ing.ev_id, ctx["volume_id"])):
+        if row[1] in paths:
+            iid = dirs.get(row[1])
+            if iid is not None:
+                todo.append((iid, row))
+    last = time.monotonic()
+    for k, (iid, (rid, path, deleted, ct, mt, at, bt, fbt, ref, seq, pref)) in enumerate(todo, 1):
         db.execute("UPDATE items SET ctime=?, mtime=?, atime=? WHERE id=?", (bt, mt, at, iid))
         db.execute("INSERT OR REPLACE INTO fs_meta(item_id, volume_id, fs_type, allocated, deleted, mft_entry, "
                    "mft_sequence, inode, parent_ref, fn_created, changed, fs_path, note) VALUES "
                    "(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (iid, ctx["volume_id"], ctx["fs_type"], int(not deleted), int(deleted), ref, seq, None, pref, fbt,
                     ct, path, "folder metadata from the quick-triage listing"))
-        db.execute("UPDATE fs_index SET item_id=? WHERE evidence_id=? AND volume=? AND path=? AND is_dir=1",
-                   (iid, ing.ev_id, ctx["volume_id"], path))
+        db.execute("UPDATE fs_index SET item_id=? WHERE id=?", (iid, rid))
+        if time.monotonic() - last >= 2.0:
+            last = time.monotonic()
+            ing.progress(force=True, message=f"Finishing the file listing\u2026 folder metadata {k:,} of {len(todo):,}")
+            ing.commit(force=True)         # progress visible; Cancel honoured
 
 
 def index_only_count(con, ev_id: int) -> int:
