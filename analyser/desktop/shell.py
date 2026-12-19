@@ -19,7 +19,7 @@ import urllib.parse
 from analyser import runtime
 
 from . import bridge as br
-from . import instance, splash
+from . import instance, splash, winicon
 from .common import (
     APPS,
     DEFAULT_SIZE,
@@ -213,6 +213,7 @@ class Shell:
             width=geom["width"], height=geom["height"], x=geom.get("x"), y=geom.get("y"),
             min_size=MIN_SIZE, maximized=bool(geom.get("maximized")), text_select=True, zoomable=True,
             background_color="#0f172a")
+        winicon.attach_icon(self.window, icon_path(self.kind))
         ev = self.window.events
         ev.closing += self._on_closing
         ev.resized += self._on_resized
@@ -262,6 +263,7 @@ class Shell:
                                   width=1200, height=860, min_size=(640, 480), text_select=True, zoomable=True,
                                   background_color="#0f172a")
         api._window = w
+        winicon.attach_icon(w, icon_path(self.kind))
         self.popouts.append(w)
         w.events.loaded += lambda: self._inject_guard(w)
         w.events.closed += lambda: self.popouts.remove(w) if w in self.popouts else None
@@ -521,4 +523,5 @@ def message_box(title: str, message: str):
 
 
 def main(kind: str, argv: list[str] | None = None) -> int:
+    winicon.set_app_id(kind)        # Windows: own taskbar identity (not "Python") - before any window exists
     return Shell(kind).run(sys.argv[1:] if argv is None else argv)

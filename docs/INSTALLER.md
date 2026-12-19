@@ -171,6 +171,33 @@ and closes when the main window has loaded. Set `CA_NO_SPLASH=1` to skip the in-
 `asInvoker` manifest: they never ask for administrator rights (imaging a physical disk explains how to start the app
 elevated). Version resources: CompanyName *Arcanix*, ProductName *Arcanix MIRA*.
 
+### Taskbar icon (MIRA icon instead of Python)
+
+A source installation runs as `pythonw.exe windows\launch.pyw processor|examiner`, so Windows would group its
+windows under *Python* and show the Python icon on the taskbar. Fixed in three places (all best effort; a failure
+is logged and never stops start-up or setup):
+
+* `analyser/desktop/winicon.py` sets an explicit AppUserModelID before any window exists - `Arcanix.MIRA.Process` /
+  `Arcanix.MIRA.Examine` (also in the frozen exes) - and sends `WM_SETICON` (small + big, `packaging\branding\mira-*.ico`)
+  to the main window, every pop-out window and the splash when they are shown.
+* `install.ps1` writes the same ID into the *Arcanix MIRA Process* / *Examine* shortcuts (property
+  `System.AppUserModel.ID`, block `shortcut-appid`, identical in both scripts), so a pinned shortcut and the running
+  window share one taskbar button.
+* `update.ps1` does the same for existing installations (end of `shortcut-migration`): once per installation folder
+  (marker `%LOCALAPPDATA%\CaseAnalyser\shortcut-appid-v1.txt`), on the first updater run after the update that
+  delivered it - or straight away with *Update Arcanix MIRA now*.
+
+Verify on Windows: (1) run *Update Arcanix MIRA now* (or `install.ps1`); `%LOCALAPPDATA%\CaseAnalyser\update.log`
+shows `taskbar id set on N shortcut(s)`. (2) Unpin any old Python/MIRA taskbar pins, then start *Arcanix MIRA
+Examine* from the Start menu: splash, main window and a pop-out show the MIRA EX icon in the taskbar, title bar
+and Alt+Tab, grouped as one button separate from any other Python program; same for *Process* (PR icon).
+(3) Right-click the taskbar button > *Pin to taskbar*, close, start from the pin: same button, MIRA icon.
+(4) Optional check of a shortcut's ID in PowerShell:
+`(New-Object -ComObject Shell.Application).NameSpace("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Arcanix MIRA").ParseName('Arcanix MIRA Examine.lnk').ExtendedProperty('System.AppUserModel.ID')`
+should print `Arcanix.MIRA.Examine`. Windows caches taskbar icons: if an old Python icon persists after the steps
+above, sign out and in again. Not yet verified on a real Windows machine (unit tests fake the Win32 calls; the
+PowerShell helper is parse- and compile-checked with pwsh on Linux).
+
 ## Uninstall
 
 *Settings > Apps > Arcanix MIRA > Uninstall*, or *Start menu > Arcanix MIRA > Uninstall Arcanix MIRA*, or

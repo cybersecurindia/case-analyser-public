@@ -497,6 +497,61 @@ function Install-WebView2 {
 }
 
 # =====================================================================================
+# >>> shortcut-appid  (identical in install.ps1 and update.ps1; docs/INSTALLER.md "Taskbar icon")
+# Writes System.AppUserModel.ID into a .lnk so a pinned / launched shortcut and the running app window (which sets
+# the same ID: analyser/desktop/winicon.py APP_IDS) share one taskbar button with the MIRA icon instead of being
+# grouped under Python. Best effort: returns $false (never throws) when the property cannot be written.
+function Set-LinkAppId([string]$lnk, [string]$appId) {
+    try {
+        if (-not $appId -or -not (Test-Path -LiteralPath $lnk)) { return $false }
+        if (-not ('MiraLnk.AppId' -as [type])) {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace MiraLnk {
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct PropertyKey { public Guid fmtid; public uint pid; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PropVariant { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p; public IntPtr p2; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+        [PreserveSig] int Commit();
+    }
+    public static class AppId {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr bindCtx, int flags, ref Guid iid,
+            [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+        public static int Set(string path, string id) {
+            Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+            IPropertyStore store;
+            int hr = SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 2 /* GPS_READWRITE */, ref iid, out store);
+            if (hr != 0) return hr;
+            try {
+                PropertyKey key = new PropertyKey();
+                key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); key.pid = 5;   // System.AppUserModel.ID
+                PropVariant v = new PropVariant();
+                v.vt = 31;                                                                 // VT_LPWSTR
+                v.p = Marshal.StringToCoTaskMemUni(id);
+                try {
+                    hr = store.SetValue(ref key, ref v);
+                    if (hr == 0) hr = store.Commit();
+                } finally { Marshal.FreeCoTaskMem(v.p); }
+                return hr;
+            } finally { Marshal.ReleaseComObject(store); }
+        }
+    }
+}
+'@
+        }
+        return ([MiraLnk.AppId]::Set((Resolve-Path -LiteralPath $lnk).ProviderPath, $appId) -eq 0)
+    } catch { return $false }
+}
+# <<< shortcut-appid
+
 function Invoke-Setup {
     if ($Edition -ne 'full' -and $Edition -ne 'reader') { Fail "Unknown edition '$Edition' (use full or reader)." }
     if ($Ref -notmatch '^[A-Za-z0-9][A-Za-z0-9._/\-]{0,99}$' -or $Ref -like '*..*') { Fail "'$Ref' is not a valid branch, tag or commit." }
@@ -708,7 +763,7 @@ function Invoke-Setup {
     New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
     $desktop = [Environment]::GetFolderPath('Desktop')
     $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    function New-Link($path, $target, $arguments, $icon, $desc) {
+    function New-Link($path, $target, $arguments, $icon, $desc, $appId) {
         $s = $shell.CreateShortcut($path)
         $s.TargetPath = $target
         $s.Arguments = $arguments
@@ -716,14 +771,15 @@ function Invoke-Setup {
         $s.Description = $desc
         if ($icon) { $s.IconLocation = $icon }
         $s.Save()
+        if ($appId -and -not (Set-LinkAppId $path $appId)) { Info "taskbar id not set on $path (icon may group under Python)" }
     }
     $dirs = @($startMenu)
     if (-not $CA_NoShortcuts) { $dirs += $desktop }
     foreach ($dir in $dirs) {
         if ($ed -eq 'full') {
-            New-Link (Join-Path $dir 'Arcanix MIRA Process.lnk') $pyw "`"$launch`" processor" $procIcon 'Create cases and process evidence'
+            New-Link (Join-Path $dir 'Arcanix MIRA Process.lnk') $pyw "`"$launch`" processor" $procIcon 'Create cases and process evidence' 'Arcanix.MIRA.Process'
         }
-        New-Link (Join-Path $dir 'Arcanix MIRA Examine.lnk')  $pyw "`"$launch`" examiner"  $examIcon 'Examine and analyse cases'
+        New-Link (Join-Path $dir 'Arcanix MIRA Examine.lnk')  $pyw "`"$launch`" examiner"  $examIcon 'Examine and analyse cases' 'Arcanix.MIRA.Examine'
     }
     New-Link (Join-Path $startMenu 'Update Arcanix MIRA now.lnk') $psExe `
         "-NoProfile -ExecutionPolicy Bypass -File `"$CA_Dir\windows\update.ps1`" -Show" $setupIcon 'Download and install the latest version now'

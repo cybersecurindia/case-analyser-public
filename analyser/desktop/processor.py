@@ -19,6 +19,8 @@ def blocked_reason() -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from analyser.desktop.winicon import set_app_id
+    set_app_id("processor")               # Windows taskbar identity, also for the message box below
     reason = blocked_reason()
     if reason:
         import sys

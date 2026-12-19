@@ -177,6 +177,61 @@ function Get-LatestReleaseTag([string]$repo, [string]$gitExe) {
 }
 # <<< update-channel
 
+# >>> shortcut-appid  (identical in install.ps1 and update.ps1; docs/INSTALLER.md "Taskbar icon")
+# Writes System.AppUserModel.ID into a .lnk so a pinned / launched shortcut and the running app window (which sets
+# the same ID: analyser/desktop/winicon.py APP_IDS) share one taskbar button with the MIRA icon instead of being
+# grouped under Python. Best effort: returns $false (never throws) when the property cannot be written.
+function Set-LinkAppId([string]$lnk, [string]$appId) {
+    try {
+        if (-not $appId -or -not (Test-Path -LiteralPath $lnk)) { return $false }
+        if (-not ('MiraLnk.AppId' -as [type])) {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace MiraLnk {
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct PropertyKey { public Guid fmtid; public uint pid; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PropVariant { public ushort vt; public ushort r1; public ushort r2; public ushort r3; public IntPtr p; public IntPtr p2; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
+        [PreserveSig] int Commit();
+    }
+    public static class AppId {
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+        static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr bindCtx, int flags, ref Guid iid,
+            [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+        public static int Set(string path, string id) {
+            Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+            IPropertyStore store;
+            int hr = SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 2 /* GPS_READWRITE */, ref iid, out store);
+            if (hr != 0) return hr;
+            try {
+                PropertyKey key = new PropertyKey();
+                key.fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); key.pid = 5;   // System.AppUserModel.ID
+                PropVariant v = new PropVariant();
+                v.vt = 31;                                                                 // VT_LPWSTR
+                v.p = Marshal.StringToCoTaskMemUni(id);
+                try {
+                    hr = store.SetValue(ref key, ref v);
+                    if (hr == 0) hr = store.Commit();
+                } finally { Marshal.FreeCoTaskMem(v.p); }
+                return hr;
+            } finally { Marshal.ReleaseComObject(store); }
+        }
+    }
+}
+'@
+        }
+        return ([MiraLnk.AppId]::Set((Resolve-Path -LiteralPath $lnk).ProviderPath, $appId) -eq 0)
+    } catch { return $false }
+}
+# <<< shortcut-appid
+
 # >>> shortcut-migration  (product renamed "Case Analyser" -> "Arcanix MIRA"; docs/INSTALLER.md)
 # Replaces shortcuts of the former names that point at THIS installation (desktop + Start menu folder
 # "Case Analyser") with shortcuts of the new names in the Start menu folder "Arcanix MIRA": same target, arguments,
@@ -242,6 +297,27 @@ function Update-LegacyShortcuts([string]$dir) {
             }
         }
         if ($moved) { Log "renamed $moved shortcut(s) to Arcanix MIRA" }
+        # taskbar identity (System.AppUserModel.ID) on this installation's app shortcuts; once per installation
+        # folder (marker in %LOCALAPPDATA%\CaseAnalyser), again whenever a shortcut was just renamed
+        $marker = Join-Path $env:LOCALAPPDATA 'CaseAnalyser\shortcut-appid-v1.txt'
+        $prev = if (Test-Path -LiteralPath $marker) { [string](Get-Content -LiteralPath $marker -Raw -ErrorAction SilentlyContinue) } else { '' }
+        if ($moved -or $prev.Trim() -ine $dir) {
+            $ids = 0; $failed = 0
+            foreach ($folder in @($desktop, $newMenu)) {
+                foreach ($app in @(@('Arcanix MIRA Process', 'Arcanix.MIRA.Process'), @('Arcanix MIRA Examine', 'Arcanix.MIRA.Examine'))) {
+                    $lnk = Join-Path $folder ($app[0] + '.lnk')
+                    if (-not (Test-Path -LiteralPath $lnk)) { continue }
+                    $l = $shell.CreateShortcut($lnk)
+                    if (("$($l.TargetPath) $($l.Arguments)").IndexOf($dir + '\', [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+                    if (Set-LinkAppId $lnk $app[1]) { $ids++ } else { $failed++ }
+                }
+            }
+            if (-not $failed) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $marker) | Out-Null
+                Set-Content -LiteralPath $marker -Value $dir -Encoding UTF8
+            }
+            Log "taskbar id set on $ids shortcut(s)$(if ($failed) { ", $failed failed" })"
+        }
     } catch { Log "shortcut rename skipped: $($_.Exception.Message)" }
 }
 # <<< shortcut-migration

@@ -134,6 +134,12 @@ class Splash:
                 focus=False, background_color="#0d0b1c", text_select=False)
             # hand over from the bootloader splash once ours is on screen (same artwork, same place)
             self.window.events.shown += pyi_close
+            try:                    # Windows taskbar button of the splash: the app icon, not Python's
+                from .common import icon_path
+                from .winicon import attach_icon
+                attach_icon(self.window, icon_path(self.kind))
+            except Exception:  # noqa: BLE001
+                log.debug("splash icon not attached", exc_info=True)
             self.window.events.loaded += pyi_close
         except Exception:  # noqa: BLE001
             log.debug("splash window not available", exc_info=True)
