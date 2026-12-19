@@ -25,6 +25,10 @@ from .worker import placeholder_typeinfo, process_task
 
 COMMIT_EVERY_N = 500
 COMMIT_EVERY_S = 1.0
+# The writer gap (WRITER_GAP_S) after a commit lets short API writes in; taking it after EVERY commit cost ~45 % of a
+# 1M-file walk. It is now taken at most once per GAP_EVERY_S, so API writers still get a window every second while
+# commits (progress visibility, cancel checks, crash-safe batches) stay as frequent as before.
+GAP_EVERY_S = 1.0
 PROGRESS_EVERY_S = 0.5
 LOG_EVERY_S = 2.0
 PARENT_SPILL_AT = 512 * 1024 * 1024   # pending inline child bytes held by the parent
@@ -293,10 +297,13 @@ class Ingestor:
             self.db.commit()
             self._uncommitted = 0
             self.check_cancel()
-            if self._async_gap:
-                self._quiet_until = time.monotonic() + WRITER_GAP_S
-            elif not force:
-                time.sleep(WRITER_GAP_S)
+            if time.monotonic() - getattr(self, "_last_gap", 0.0) >= GAP_EVERY_S:
+                if self._async_gap:
+                    self._quiet_until = time.monotonic() + WRITER_GAP_S
+                    self._last_gap = time.monotonic()
+                elif not force:
+                    time.sleep(WRITER_GAP_S)
+                    self._last_gap = time.monotonic()
             self._last_commit = time.monotonic()
 
     def check_cancel(self):
