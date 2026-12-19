@@ -55,7 +55,9 @@ def _is_legacy(tables: set, conn, ctx) -> bool:
 def parse_notestore(conn, tables: set, limit: int, ctx):
     oc = cols(conn, "ZICCLOUDSYNCINGOBJECT")
     created = [c for c in ("ZCREATIONDATE3", "ZCREATIONDATE1", "ZCREATIONDATE") if c in oc]
-    cexpr = f"COALESCE({', '.join('n.' + c for c in created)})" if created else "NULL"
+    # SQLite's COALESCE needs >= 2 arguments: a single creation-date column is used directly
+    cexpr = (f"COALESCE({', '.join('n.' + c for c in created)})" if len(created) > 1
+             else f"n.{created[0]}" if created else "NULL")
     folder = (f"f.{'ZTITLE2' if 'ZTITLE2' in oc else 'ZTITLE1'}", " LEFT JOIN ZICCLOUDSYNCINGOBJECT f ON f.Z_PK = n.ZFOLDER") \
         if "ZFOLDER" in oc else ("NULL", "")
     q = (f"SELECT d.Z_PK, n.Z_PK, {pick(oc, 'n', 'ZTITLE1', 'ZTITLE')}, {pick(oc, 'n', 'ZSNIPPET')}, {cexpr}, "

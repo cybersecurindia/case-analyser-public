@@ -83,6 +83,18 @@ def detect(name: str, head: bytes, size: int = 0) -> Optional[str]:
 
 def run(opener, name: str, size: int, ti, opts) -> Optional[dict]:
     from .. import os_dispatch   # os-artifacts: new Windows modules + macOS + Linux (parsers/os_dispatch.py)
+    from .. import documents     # document-artifacts (parsers/documents): notes, unsaved buffers, recent docs
+    if documents.candidate(name, ti, opts):
+        with opener() as f:
+            dhead = f.read(HEAD)
+        r = documents.run(opener, name, size, ti, opts, dhead)
+        if r is not None:
+            return r
+    from .. import media_artifacts   # media-artifacts: thumbnail caches, Quick Look, players, browser caches
+    if media_artifacts.candidate(name, ti, opts):
+        r = media_artifacts.run(opener, name, size, ti, opts)
+        if r is not None:
+            return r
     win = candidate(name, ti)
     other = os_dispatch.candidate(name, ti, opts)
     if not (win or other):

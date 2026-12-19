@@ -402,7 +402,30 @@ def _pb_strings(b: bytes, out: list, depth: int = 0) -> None:
             _pb_strings(v, out, depth + 1)
 
 
-def _iwa_text(data: bytes) -> list[str]:
+IWA_TEXT_STORAGE = {2001}     # TSWP.StorageArchive: field 3 = the text of a body / shape / cell storage
+IWA_TABLE_DATALIST = {6005}   # TST.TableDataList: field 3 ListEntry { 3: string } = Numbers / table cell strings
+
+
+def _iwa_precise(typ: int, msg: bytes, out: list) -> None:
+    """Text from the archive types whose schema is known (protobuf definitions published by the obriensp/iWorkFileFormat
+    and SheetJS projects): kept verbatim, including short strings and numbers the heuristic would drop."""
+    try:
+        if typ in IWA_TEXT_STORAGE:
+            for f, wt, v in _pb_fields(msg):
+                if f == 3 and wt == 2:
+                    t = v.decode("utf-8", "replace").replace("\ufffc", "").replace("\u2029", "\n")
+                    out.append(t.replace("\u2028", "\n"))
+        elif typ in IWA_TABLE_DATALIST:
+            for f, wt, v in _pb_fields(msg):
+                if f == 3 and wt == 2:
+                    for f2, wt2, v2 in _pb_fields(v):
+                        if f2 == 3 and wt2 == 2:
+                            out.append(v2.decode("utf-8", "replace"))
+    except (ValueError, IndexError):
+        return
+
+
+def _iwa_text(data: bytes, precise: list | None = None) -> list[str]:
     raw = iwa_decompress(data)
     out: list[str] = []
     p = 0
@@ -412,19 +435,28 @@ def _iwa_text(data: bytes) -> list[str]:
             break
         info = raw[q:q + ln]
         p = q + ln
-        lengths = []
+        infos = []
         try:
             for f, wt, v in _pb_fields(info):
                 if f == 2 and wt == 2:
+                    typ, mlen = 0, None
                     for f2, wt2, v2 in _pb_fields(v):
-                        if f2 == 3 and wt2 == 0:
-                            lengths.append(v2)
+                        if f2 == 1 and wt2 == 0:
+                            typ = v2
+                        elif f2 == 3 and wt2 == 0:
+                            mlen = v2
+                    if mlen is not None:
+                        infos.append((typ, mlen))
         except (ValueError, IndexError):
             break
-        if not lengths:
+        if not infos:
             break
-        for ml in lengths:
-            _pb_strings(raw[p:p + ml], out)
+        for typ, ml in infos:
+            msg = raw[p:p + ml]
+            if precise is not None and typ in IWA_TEXT_STORAGE | IWA_TABLE_DATALIST:
+                _iwa_precise(typ, msg, precise)
+            else:
+                _pb_strings(msg, out)
             p += ml
     return out
 
@@ -451,9 +483,10 @@ def extract_iwork(data: bytes, kind: str, opts) -> dict:
     iwa = [n for n in names if n.endswith(".iwa")]
     order = sorted(iwa, key=lambda n: (0 if n.endswith("Document.iwa") else 1, n))
     seen = set()
+    precise: list[str] = []
     for n in order[:400]:
         try:
-            for s in _iwa_text(z.read(n)):
+            for s in _iwa_text(z.read(n), precise):
                 s = s.strip()
                 if s and s not in seen and not re.fullmatch(r"[\w .()-]+\.(?:iwa|png|jpe?g|pdf|tiff?|mov|m4a)", s) \
                         and not re.fullmatch(r"[A-Za-z0-9_-]{20,}", s) \
@@ -463,6 +496,13 @@ def extract_iwork(data: bytes, kind: str, opts) -> dict:
                     parts.append(s)
         except Exception:  # noqa: BLE001
             continue
+    body = [t for t in (x.strip() for x in precise) if t]
+    if body:
+        parts = body + [x for x in parts if x not in set(body)]
+        meta["iwa_text_storages"] = len(body)
+        level = "text"
+        note = (f"{label}: body / table text decoded from the IWA archives (TSWP storages, table string lists); "
+                "other strings recovered best effort.")
     xml_idx = next((n for n in names if n in ("index.xml", "index.apxl", "index.xml.gz", "index.apxl.gz")), None)
     if xml_idx:
         raw = z.read(xml_idx)

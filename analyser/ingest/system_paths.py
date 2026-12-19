@@ -120,6 +120,31 @@ ARTIFACT: list[tuple[str, str]] = [
     (r"^/var/lib/(dnf|yum/history)/", "dnf / yum transaction history"),
     (r"^/run/log/journal/", "volatile systemd journal"),
     # --- end os-artifacts ---
+    # --- document-artifacts --- (analyser/extract/parsers/documents; docs/validation/document-artifacts.md)
+    (r"/microsoft\.microsoftstickynotes_[^/]+/localstate/plum\.sqlite(-wal|-shm)?$|(^|/)stickynotes\.snt$",
+     "Microsoft Sticky Notes"),
+    (r"/microsoft\.windowsnotepad_[^/]+/localstate/(tabstate|windowstate)/", "Windows 11 Notepad tab state"),
+    (r"/notepad\+\+/(session\.xml|config\.xml|backup/|sessions/)", "Notepad++ session / unsaved backups"),
+    (r"/microsoft/office/unsavedfiles/|/microsoft/office/[^/]+/officefilecache/|\.(asd|wbk|xar)$|(^|/)~\$[^/]+$",
+     "Office unsaved / AutoRecover / upload cache / owner files"),
+    (r"(^|/)registrymodifications\.xcu$", "LibreOffice / OpenOffice recent documents"),
+    (r"/group\.com\.apple\.notes/notestore\.sqlite(-wal|-shm)?$", "Apple Notes (macOS)"),
+    (r"/google/drivefs/[^/]+/(metadata_sqlite_db|mirror_metadata_sqlite(\.db)?)(-wal|-shm)?$",
+     "Google Drive for desktop metadata"),
+    (r"/indexeddb/https_docs\.google\.com_\d+\.indexeddb\.leveldb/", "Google Docs offline (browser IndexedDB)"),
+    # --- end document-artifacts ---
+    # --- media-artifacts --- (analyser/extract/parsers/media_artifacts, parsers/browser_cache)
+    (r"/microsoft/windows/explorer/(thumbcache|iconcache)_[^/]+\.db$", "Windows thumbnail cache"),
+    (r"(^|/)(thumbs|ehthumbs|ehthumbs_vista)\.db$", "Thumbs.db thumbnail cache"),
+    (r"/com\.apple\.quicklook\.thumbnailcache/(index\.sqlite|thumbnails\.data)(-wal|-shm)?$",
+     "macOS Quick Look thumbnail cache"),
+    (r"(^|/)(vlc-qt-interface\.ini|ml\.xspf|mpc-hc(64)?\.ini|mpc-be(64)?\.ini|potplayer(mini)?(64)?\.ini)$",
+     "media-player history files"),
+    (r"/(cache|cache_data|code cache/js|media cache)/(index|data_\d|f_[0-9a-f]{6}|[0-9a-f]{16}_[0s])$",
+     "Chromium disk cache"),
+    (r"/cache2/entries/[0-9a-f]{40}$", "Firefox cache2 entries"),
+    (r"/(cache\.db(-wal|-shm)?|fscacheddata/[^/]+)$", "WebKit / CFNetwork cache"),
+    # --- end media-artifacts ---
 ]
 
 _SYS = [re.compile(p) for p, _ in SYSTEM]

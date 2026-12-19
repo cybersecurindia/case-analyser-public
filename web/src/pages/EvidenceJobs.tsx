@@ -1,8 +1,8 @@
 // Evidence (read-only in Case Examiner): sources, status, manifest hashes and background jobs.
 // Evidence is added and processed in Case Processor.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Download, FileOutput, HardDrive, KeyRound, Lock, Save, ShieldCheck } from 'lucide-react';
+import { Boxes, ClipboardList, Download, FileOutput, HardDrive, KeyRound, Lock, Save, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import type { Evidence, Job } from '../api/types';
 import { fmtBytes, fmtDate, fmtDay, fmtDuration, fmtNum, pct, tzLabel } from '../lib/format';
@@ -24,6 +24,7 @@ import { ImageEvidenceCard } from '../features/images';
 import { useNavigate } from 'react-router-dom';
 import { FolderDown } from 'lucide-react';
 import { dataExportHref } from '../features/dataexport';
+import { ExhibitDialog } from '../features/exhibit';
 
 const STATUS_TONE: Record<string, StatusTone> = {
   ok: 'success', done: 'success', ready: 'success', processed: 'success',
@@ -111,7 +112,7 @@ function JobRow({ j, casePath }: { j: Job; casePath?: string | null }) {
   );
 }
 
-function EvidenceRow({ e }: { e: Evidence }) {
+function EvidenceRow({ e, onDetails }: { e: Evidence; onDetails: (id: number) => void }) {
   const ctx = useContextMenu();
   const cid = useCaseId();
   const nav = useNavigate();
@@ -124,6 +125,7 @@ function EvidenceRow({ e }: { e: Evidence }) {
         copyItem('Copy manifest SHA-256', () => e.manifest_sha256),
         copyItem('Copy label', () => e.label),
         { label: 'Export data…', icon: <FolderDown size={14} />, onClick: () => nav(dataExportHref(cid, { evidence_ids: [e.id] }, e.label)) },
+        { label: 'Technical details…', icon: <ClipboardList size={14} />, onClick: () => onDetails(e.id) },
       ])}
       leading={e.custodian ? <Avatar name={e.custodian} size="md" /> : <span className="evd-drive" aria-hidden="true"><HardDrive size={18} /></span>}
       title={e.label}
@@ -152,12 +154,15 @@ export default function EvidenceJobs() {
   const other = (jobs.data || []).filter((j) => j.kind !== 'ingest');
   const openProcessor = () => shell.openProcessor(cs?.path);
   const custodians = new Set(ev.map((e) => e.custodian).filter(Boolean)).size;
+  const [exh, setExh] = useState<number | null>(null);
 
   return (
     <Page className="evd-page">
       <PageHead title="Evidence" badge={<Badge tone="neutral" variant="outline" icon={<Lock size={11} />}>Read-only</Badge>}
         subtitle="Sources in this case. Evidence is added and processed in Case Processor."
         actions={<>
+          <Button variant="secondary" leadingIcon={<ClipboardList />} disabled={!ev.length} onClick={() => setExh(ev[0]?.id ?? null)}
+            title="Technical details of each exhibit: device identity, image, volume layout, processing summary (PDF / Word / HTML)">Technical details…</Button>
           <Button variant="secondary" leadingIcon={<ShieldCheck />} disabled={!ev.length || verify.isPending} onClick={() => verify.mutate()}>Verify case integrity</Button>
           <Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>
         </>} />
@@ -176,7 +181,7 @@ export default function EvidenceJobs() {
                 description="Case Examiner opens cases read-only. Use Case Processor to add evidence folders and run processing; press F5 here to refresh."
                 actions={<Button variant="primary" leadingIcon={<Boxes />} onClick={openProcessor}>Add evidence in Case Processor</Button>} />
             ) : (
-              <div className="evd-rows">{ev.map((e) => <EvidenceRow key={e.id} e={e} />)}</div>
+              <div className="evd-rows">{ev.map((e) => <EvidenceRow key={e.id} e={e} onDetails={setExh} />)}</div>
             )}
           </Card>
           {ev.map((e) => <ImageEvidenceCard key={`img-${e.id}`} cid={cid} evidence={e} canVerify={!cs?.read_only} />)}
@@ -195,6 +200,7 @@ export default function EvidenceJobs() {
           </Card>
         </div>
       </div>
+      <ExhibitDialog cid={cid} open={exh != null} onClose={() => setExh(null)} initial={exh} evidence={ev.map((e) => ({ id: e.id, label: e.label }))} />
     </Page>
   );
 }

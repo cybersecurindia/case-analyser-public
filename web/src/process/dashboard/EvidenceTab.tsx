@@ -6,6 +6,7 @@ import { isActive, type ProcEvidence, type ProcStatus } from '../api';
 import { ReprocessDialog } from './Reprocess';
 import { ImageEvidenceBadge, ImageEvidenceInfo, looksLikeImage } from '../../features/images';
 import { MobileEvidenceInfo } from '../wizard/MobileSource';
+import { ExhibitDisclosure } from '../../features/exhibit';
 import { KV, RunBadge, STATUS_LABEL, fmtRate, fmtSecs, jobState, phaseNodes, problemCount, type RunState } from '../bits';
 
 const OPT_LABEL: Record<string, (v: unknown) => string | null> = {
@@ -111,6 +112,7 @@ export default function EvidenceTab({ status, onIssues, onLog, onAdd, focus }: {
                       </div>
                     </div>
                   )}
+                  {isOpen && <div className="img-evimage"><ExhibitDisclosure cid={status.case.id} evidenceId={e.id} /></div>}
                 </Fragment>
               );
             })}

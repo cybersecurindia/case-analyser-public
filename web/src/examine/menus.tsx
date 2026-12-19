@@ -18,6 +18,7 @@ import { zoomIn, zoomOut, zoomReset } from '../lib/zoom';
 import { useDensity } from '../lib/density';
 import { SEP, type MenuItem, type TopMenu } from '../components/Menu';
 import { Target } from 'lucide-react';
+import { Clapperboard } from 'lucide-react';
 import { ClipboardList, FileSignature, NotebookPen } from 'lucide-react';
 import { BookTemplate } from 'lucide-react';
 import { Star } from 'lucide-react';
@@ -104,7 +105,19 @@ export const COURT_VIEWS: ViewDef[] = [
   { to: 'signing', label: 'Digital signatures', icon: FileSignature, hint: 'Sign reports and exports with your DSC token; verify signatures' },
 ];
 
-export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2, ...COURT_VIEWS];
+/** Documents activity (features/docactivity): More views only, not the View menu. */
+export const DOC_VIEWS: ViewDef[] = [
+  { to: 'doc-activity', label: 'Documents activity', icon: FileText, hint: 'Recent / opened documents across apps, unsaved buffers, recovered documents, sticky notes and cloud documents' },
+];
+/** Media artifacts (features/media): More views only, not the View menu. */
+export const MEDIA_VIEWS: ViewDef[] = [
+  { to: 'media-artifacts', label: 'Media artifacts', icon: Clapperboard, hint: 'Thumbnail caches (incl. deleted pictures), Live / Motion Photos, media-player history, browser-cache media and web-video fragments' },
+];
+/** Encryption & Credentials (features/crypto_credentials): More views only, not the View menu. */
+export const CRYPTO_VIEWS: ViewDef[] = [
+  { to: 'crypto', label: 'Encryption & credentials', icon: ShieldAlert, hint: 'BitLocker recovery keys, stored credentials, Wi-Fi keys, browser logins, keychains, encryption / anti-forensics tools and encrypted files' },
+];
+export const ALL_VIEWS: ViewDef[] = [...VIEWS, ...FEATURE_VIEWS, ...FEATURE2_VIEWS, ...VIEWS2, ...COURT_VIEWS, ...DOC_VIEWS, ...MEDIA_VIEWS, ...CRYPTO_VIEWS];
 export const viewDef = (to: string) => ALL_VIEWS.find((v) => v.to === to);
 
 /** Back/forward availability for the in-window navigation buttons (no browser chrome on the desktop). */

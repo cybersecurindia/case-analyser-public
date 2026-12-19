@@ -91,6 +91,12 @@ DERIVED_REFS: tuple[tuple[str, str, str], ...] = (
     ("threat_entropy", "item_id", "item"), ("person_items", "item_id", "item"),
     ("prio_scores", "item_id", "item"), ("tar_scores", "item_id", "item"),
     ("rawsearch_hits", "owner_item_id", "item"),
+    # media-artifacts (analyser/features/media_artifacts.py): recomputed at ingest finalise
+    ("media_done", "item_id", "item"), ("media_derived", "source_item_id", "item"),
+    ("media_derived", "linked_item_id", "item"), ("media_thumb_status", "thumb_item_id", "item"),
+    ("media_thumb_status", "best_item_id", "item"), ("media_live_pair", "still_item_id", "item"),
+    ("media_live_pair", "movie_item_id", "item"), ("media_live_pair", "artifact_id", "artifact"),
+    ("media_video_group", "artifact_id", "artifact"),
 )
 # history / snapshots: never deleted here, never hold an item back
 RECORD_TABLES = frozenset({
@@ -98,6 +104,9 @@ RECORD_TABLES = frozenset({
     "assistant_runs", "assistant_notes", "tag_batches", "tag_batch_rows", "artifact_tag_batches",
     "artifact_tag_batch_rows", "data_exports", "sign_records", "evidence_already_present", "refine_runs",
     "custom_artifact_runs", "plugin_runs", "person_decisions",
+    # crypto-credentials: the examiner's audited decision to use a recovery/startup key found in the evidence as a
+    # case BitLocker unlock key — examiner work / history. Never recomputed, never deleted, never holds items back.
+    "crypto_unlock_keys",
 })
 # the tables handled by the purge itself
 OWN_TABLES = frozenset({"items", "artifacts"})

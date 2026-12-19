@@ -1,11 +1,11 @@
 # Case Analyser — architecture & module contracts
 
-Demo tool for law-enforcement analysts: ingest **pre-extracted logical folders**,
-expand everything nested inside them, build a **self-contained case** (natives +
-text + index in one folder), then examine it: keyword search, category analysis,
-entities, communications, timeline, tags, export.
-
-Out of scope: forensic images, file-system parsing, carving, acquisition.
+Forensic tool for law-enforcement analysts: ingest logical folders, forensic disk images and mobile
+extractions, expand everything nested inside them, build a **self-contained case** (natives + text +
+index + audit hash chain in one folder), then examine it. Disk images, file systems, carving and
+acquisition are covered in [IMAGES.md](IMAGES.md); mobile containers and decoders in [MOBILE.md](MOBILE.md);
+the complete feature reference is the manual ([manual/](manual/)). Feature modules live in
+`analyser/features/` (auto-mounted routers + finalise hooks, listed in `KNOWN`).
 
 ## Runtime
 

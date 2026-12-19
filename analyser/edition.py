@@ -69,6 +69,7 @@ READ_ONLY_ALLOWED: tuple[str, ...] = (
     r"/data-export/start",                   # data export: files written outside the case (job + history + audit)
     r"/data-export/jobs/\d+/(cancel|resume)",  # data export job control
     r"/app-finder/candidates/\d+/preview",   # App Finder: decode rows with an edited mapping (computes only)
+    r"/exhibit/export",                      # technical details of exhibits (file under exports/, audited)
 )
 _ALLOWED_RE = re.compile(r"^(?:" + "|".join(READ_ONLY_ALLOWED) + r")/?$")
 

@@ -915,12 +915,28 @@ def sniff(head: bytes, name: str, opener: Optional[Callable[[], BinaryIO]] = Non
         except Exception:  # noqa: BLE001
             pass
     try:
-        return _vendor_post(_sniff(head or b"", ext, name or "", opener), head or b"", name or "", opener)
+        return _media_post(_vendor_post(_sniff(head or b"", ext, name or "", opener), head or b"", name or "", opener),
+                           head or b"", name or "", opener)
     except Exception:
         k = EXT_KIND.get(ext)
         if k and k in TYPES:
             return _mk(k, ext)
         return TypeInfo()
+
+
+def _media_post(ti: TypeInfo, head: bytes, name: str, opener) -> TypeInfo:
+    """Media artifacts (analyser/extract/parsers/media_artifacts): thumbnail caches, browser-cache entries and Motion
+    Photos become containers whose derived objects (thumbnails, cached bodies, embedded videos) are child items."""
+    if not head or ti.container is not None and ti.container != "ole":
+        return ti
+    try:
+        from .parsers.media_artifacts import sniff_hint
+        k = sniff_hint(ti, head, name, opener)
+        if k:
+            ti.container = k
+    except Exception:  # noqa: BLE001 - sniff never raises
+        pass
+    return ti
 
 
 def _vendor_post(ti: TypeInfo, head: bytes, name: str, opener) -> TypeInfo:

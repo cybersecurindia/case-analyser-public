@@ -219,8 +219,39 @@ def extract_image(f, name: str, opts) -> dict:
             meta["_picture_fp"] = fp
     except Exception:
         pass
+    _live_still(f, name, meta, arts, text_lines, doc_time)
     return {"text": "\n".join(text_lines), "meta": meta, "doc_time": doc_time, "artifacts": arts,
             "thumb": thumb}
+
+
+def _live_still(f, name: str, meta: dict, arts: list, text_lines: list, doc_time) -> None:
+    """media-artifacts: Apple Live Photo content identifier (MakerNote) and Motion Photo (embedded MP4) markers
+    (analyser/extract/parsers/media_artifacts/livephoto.py). Never fails the picture."""
+    try:
+        from .parsers.media_artifacts import livephoto
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(0)
+        head = f.read(262144 if name.lower().endswith((".jpg", ".jpeg")) or size > 64 * 1024 * 1024
+                      else min(size, livephoto.MAX_SCAN))
+        cid = livephoto.makernote_content_id(head) if b"Apple iOS\x00" in head else None
+        if cid:
+            meta["apple_content_id"] = cid
+            text_lines.append(f"Live Photo content identifier: {cid}")
+        if head[:3] == b"\xff\xd8\xff" and livephoto.motion_photo_hint(head[:65536]):
+            loc = livephoto.locate_motion_video(f, size, head[:262144])
+            if loc:
+                meta["motion_photo"] = {"video_offset": loc["offset"], "video_length": loc["length"],
+                                        "method": loc["method"]}
+                text_lines.append(f"Motion Photo: embedded video of {loc['length']} bytes ({loc['method']})")
+                arts.append({"type": "media.motion_photo", "category": "Picture", "ts": doc_time,
+                             "title": f"Motion Photo {name}: embedded video {loc['length']} bytes",
+                             "data": {"still": name, "video_offset": loc["offset"], "video_length": loc["length"],
+                                      "method": loc["method"], "xmp": loc.get("xmp"),
+                                      "note": "The embedded video is exported as a child item of this picture."},
+                             "locator": f"jpeg:offset={loc['offset']}"})
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ------------------------------------------------------------------ ISO-BMFF (mp4/mov/m4a/3gp/heic)
@@ -306,6 +337,17 @@ def extract_isobmff(f, size: int, name: str) -> dict:
                 if mm:
                     meta["model"] = mm.group(1).decode("latin-1")
     text = []
+    try:   # media-artifacts: Live Photo movie / HEIC still content identifier (parsers/media_artifacts/livephoto.py)
+        from .parsers.media_artifacts import livephoto
+        cid = livephoto.quicktime_content_id(f, size) if meta.get("brand") not in ("heic", "heix", "mif1") else None
+        if cid is None and meta.get("brand") in ("heic", "heix", "mif1", "hevc"):
+            f.seek(0)
+            cid = livephoto.makernote_content_id(f.read(min(size, livephoto.MAX_SCAN)))
+        if cid:
+            meta["apple_content_id"] = cid
+            text.append(f"Live Photo content identifier: {cid}")
+    except Exception:  # noqa: BLE001
+        pass
     if meta.get("gps"):
         text.append(f"GPS: {meta['gps']['lat']}, {meta['gps']['lon']}")
     if meta.get("model"):

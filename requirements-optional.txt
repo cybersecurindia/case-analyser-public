@@ -21,3 +21,6 @@ opencv-python-headless>=4.8
 # Optional threat analysis (analyser/features/threat*.py): YARA scanning and PE imphash
 yara-python>=4.5      # Apache-2.0 (bundles libyara, BSD-3)
 pefile>=2024.8.26     # MIT
+
+# Optional: decode Brotli-compressed browser-cache bodies (analyser/extract/parsers/browser_cache)
+brotli>=1.1           # MIT

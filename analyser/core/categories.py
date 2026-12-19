@@ -139,6 +139,35 @@ ARTIFACT_TYPES = {
     "privacy.permission": "Data File",
     "user.recent_item": "Data File",
     # --- end os-artifacts ---
+    # --- media-artifacts --- (analyser/extract/parsers/media_artifacts, parsers/browser_cache,
+    # parsers/windows/media_mru.py; analyser/features/media_artifacts.py; docs/validation/media-artifacts.md)
+    "media.thumbnail": "Picture",         # thumbnail cache entry (thumbcache / Thumbs.db / Quick Look)
+    "media.live_photo": "Picture",        # Apple Live Photo still + movie pair (derived at ingest finalise)
+    "media.motion_photo": "Picture",      # Samsung / Google Motion Photo (JPEG with embedded MP4)
+    "media.played": "Video",              # media-player history (VLC, WMP, MPC-HC/BE, PotPlayer, RealPlayer)
+    "web.cache_object": "Web History",    # object present in a browser cache (never "viewed")
+    "web.video_fragment": "Video",        # grouped cached web-video pieces (derived)
+    # --- end media-artifacts ---
+    # --- document-artifacts --- (analyser/extract/parsers/documents, parsers/windows/docmru.py;
+    # docs/validation/document-artifacts.md)
+    "document.note": "Text",            # Sticky Notes (plum.sqlite / StickyNotes.snt)
+    "document.unsaved": "Text",         # unsaved buffers / recovered documents (Notepad TabState, Notepad++ backup,
+                                        # Office AutoRecover / UnsavedFiles)
+    "document.recent": "Data File",     # recent / opened documents (WordPad, Paint, Acrobat, Foxit, LibreOffice,
+                                        # Notepad++, Office Reading Locations ...)
+    "document.owner_file": "Data File", # Office ~$ owner files (who had a document open)
+    "document.cloud": "Data File",      # Google Docs offline / Drive for desktop documents, Office upload cache
+    # --- end document-artifacts ---
+    # --- crypto-credentials --- (analyser/extract/parsers/windows/{credentials,recovery_keys,dpapi}.py,
+    # analyser/extract/parsers/macos/keychain.py, analyser/features/crypto_credentials.py; secrets masked by
+    # default per the include_secrets processing option)
+    "crypto.recovery_key": "Encrypted",        # BitLocker recovery keys / .BEK startup keys found in the evidence
+    "crypto.credential": "Data File",          # Credential Manager / Vault / keychain / Chromium os_crypt key
+    "crypto.dpapi_masterkey": "Data File",     # DPAPI master key (locator for the decryption action)
+    "crypto.wifi": "Log",                      # Wi-Fi profile (SSID / auth / key metadata)
+    "crypto.browser_login": "Web History",     # Chromium saved login (origin / username / dates)
+    "crypto.tool": "Executable",               # encryption / anti-forensics tool presence or execution
+    # --- end crypto-credentials ---
 }
 
 ENTITY_TYPES = ["email", "phone", "url", "domain", "ip", "iban", "card", "btc", "eth", "person",

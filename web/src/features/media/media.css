@@ -1,0 +1,7 @@
+.ma-stats { display: flex; flex-wrap: wrap; gap: calc(28px * var(--dz-s1)); }
+.ma-link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); cursor: pointer; font: inherit; text-align: left; }
+.ma-link:hover { text-decoration-color: currentColor; }
+.ma-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ma-pair { display: inline-flex; align-items: center; gap: 8px; }
+.ma-mini { display: inline-grid; place-items: center; width: 44px; height: 33px; overflow: hidden; border-radius: 4px; background: var(--card-nested); color: var(--ink-3); }
+.ma-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }

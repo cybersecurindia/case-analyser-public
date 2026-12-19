@@ -52,7 +52,18 @@ def candidate(name: str, ti, opts) -> bool:
     if (getattr(ti, "ext", "") or "") in ("json", "ndjson", "txt", "log"):   # log show exports (any name)
         return True
     p = _path(opts).lower()
-    return any(f in p for f in PATH_FRAGS)
+    if any(f in p for f in PATH_FRAGS):
+        return True
+    # crypto-credentials (analyser/extract/parsers/windows/credentials.py, recovery_keys.py, macos/keychain.py)
+    if low in ("login data", "local state") or low.endswith((".bek", ".vcrd", ".vpol", ".keychain", ".keychain-db")):
+        return True
+    if low.endswith("keychain") or "keychain-db" in low:   # login.keychain-db, System.keychain
+        return True
+    return any(f in p for f in CRYPTO_PATH_FRAGS)
+
+
+CRYPTO_PATH_FRAGS = ("/microsoft/credentials/", "/microsoft/protect/", "/microsoft/vault/",
+                     "/wlansvc/profiles/interfaces/")
 
 
 def _text(opener, cap: int = MAX_TEXT_FILE) -> str:
@@ -72,7 +83,9 @@ def run(opener, name: str, size: int, ti, opts, head: bytes) -> Optional[dict]:
     plow = path.lower()
     limit = int(getattr(opts, "max_artifacts", 200_000) or 200_000)
     max_text = int(getattr(opts, "max_text_chars", 5_000_000) or 5_000_000)
-    r = _binary(opener, base, low, path, plow, size, head, limit, max_text, opts)
+    r = _crypto(opener, base, low, path, plow, size, head, limit, opts)
+    if r is None:
+        r = _binary(opener, base, low, path, plow, size, head, limit, max_text, opts)
     if r is None:
         r = _textual(opener, base, low, path, plow, size, ti, head, limit, opts)
     if r is None:
@@ -85,6 +98,41 @@ def run(opener, name: str, size: int, ti, opts, head: bytes) -> Optional[dict]:
         r["text"] = r["text"][:max_text]
         m["text_truncated"] = True
     return r
+
+
+def _crypto(opener, base, low, path, plow, size, head, limit, opts) -> Optional[dict]:
+    """Encryption & credentials artifacts (analyser/extract/parsers/windows/{credentials,recovery_keys}.py).
+    Metadata only; never decrypts (that is an audited examiner action in features/crypto_credentials.py)."""
+    from .os_common import read_all
+    from .windows import credentials as C
+    from .windows import recovery_keys as RK
+    # include_secrets is not on AnalyseOptions in the analyse path: parsers always mask (default-safe). The feature
+    # layer, which has the evidence options, reveals a value only when the examiner enabled include_secrets.
+    inc = bool(getattr(opts, "include_secrets", False))
+    # macOS keychain (login.keychain-db, System.keychain, legacy *.keychain)
+    if head[:4] == b"kych":
+        from .macos import keychain
+        return keychain.parse(read_all(opener, 256 * 1024 * 1024), base, limit)
+    # .BEK external startup key
+    if RK.is_bek(low, head) and size and size < 1024 * 1024:
+        return RK.bek(read_all(opener, 1024 * 1024), base, inc)
+    # DPAPI master key (locator for the decrypt action)
+    if C.is_masterkey_item(path, head):
+        return C.parse_masterkey_item(read_all(opener, 64 * 1024), base, path)
+    # Credential Manager entry
+    if C.is_credential_file(path, head):
+        return C.parse_credential_file(read_all(opener, 1024 * 1024), base, path, inc)
+    # Vault .vcrd / .vpol
+    if C.is_vault_file(path, base):
+        return C.parse_vault(read_all(opener, 1024 * 1024), base, path)
+    # Wi-Fi profile XML
+    if C.is_wifi_profile(path, head):
+        return C.parse_wifi_profile(read_all(opener, 1024 * 1024), base, path, inc)
+    # Chromium Local State (os_crypt key metadata)
+    if low == "local state" and C.is_local_state(base, head):
+        return C.parse_local_state(read_all(opener, 4 * 1024 * 1024), base, path)
+    # Chromium Login Data (SQLite) handled in _sqlite below
+    return None
 
 
 def _binary(opener, base, low, path, plow, size, head, limit, max_text, opts) -> Optional[dict]:
@@ -125,6 +173,22 @@ def _binary(opener, base, low, path, plow, size, head, limit, max_text, opts) ->
 
 
 def _sqlite(opener, base, low, path, plow, size, limit, opts) -> Optional[dict]:
+    if low == "login data":
+        from .os_common import sqlite_conn, tables
+        from .windows import credentials as C
+        with sqlite_conn(opener, opts) as conn:
+            if "logins" not in tables(conn):
+                return None
+            rows = []
+            try:
+                cur = conn.execute("SELECT origin_url, username_value, password_value, date_created, "
+                                   "date_last_used FROM logins LIMIT ?", (limit,))
+                for r in cur:
+                    rows.append({"origin_url": r[0], "username_value": r[1], "password_value": r[2],
+                                 "date_created": r[3], "date_last_used": r[4]})
+            except Exception:  # noqa: BLE001
+                return None
+        return C.login_data_result(rows, base)
     if low == "activitiescache.db":
         from .windows import activities
         return activities.parse(opener, base, size, limit, opts)

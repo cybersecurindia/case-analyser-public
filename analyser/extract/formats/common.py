@@ -213,6 +213,12 @@ def ole_meta(ole) -> tuple[dict, Optional[float]]:
             v = getattr(m, attr, None)
             if v:
                 meta[key] = v.decode("cp1252", "replace") if isinstance(v, bytes) else v
+        te = getattr(m, "total_edit_time", None)    # PIDSI_EDITTIME: 100 ns units (document-artifacts)
+        if isinstance(te, int) and 0 < te < 10 ** 17:
+            meta["total_edit_time_minutes"] = round(te / 1e7 / 60)
+        sec = getattr(m, "security", None)
+        if isinstance(sec, int) and sec:
+            meta["doc_security"] = sec
     except Exception:  # noqa: BLE001
         pass
     return meta, created

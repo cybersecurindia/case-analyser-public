@@ -1,10 +1,15 @@
 # Case Analyser
 
-Index **pre-extracted logical folders** (mailbox exports, user folders, phone-extraction outputs,
-chat exports, USB copies) into a **self-contained case**, then examine it: keyword search,
-category analysis, nested archives, entities, communications graph, timeline, tagging, reports.
+Forensic indexing and examination for law enforcement. Two Windows desktop apps:
+**Case Processor** (create cases, acquire and add evidence, process) and **Case Examiner** (free reader
+edition: review, report). Evidence — logical folders, forensic disk images, mobile extractions and backups —
+is processed into a **self-contained case** (natives + text + index + audit hash chain in one folder) and
+examined offline.
 
-> Demo build. Forensic images, file-system parsing and carving are intentionally out of scope.
+**Full documentation:** [docs/manual/Case_Analyser_Documentation.pdf](docs/manual/Case_Analyser_Documentation.pdf)
+(rebuild with `.venv/bin/python docs/manual/build_manual.py`). Per-feature method, limits and validation
+status: [docs/validation/](docs/validation/). Many features are validated on synthetic data only — see the
+manual's Validation part before relying on a result in court.
 
 ## Quick start
 
@@ -47,6 +52,10 @@ python -m analyser serve --workspace cases
 | Search | Full-text (SQLite FTS5, BM25), phrases, prefix, NEAR, Boolean, field scopes, shortcuts (`ext:` `cat:` `from:` `after:` `size>` …), facets on every result |
 | Analysis | Category tree, keyword lists (+ regex) with keyword × category matrix, entities (email, phone, URL, IP, IBAN✓, card✓, BTC✓, ETH), communications graph, timeline, email threading, exact + near-duplicate detection, language detection, auto-generated insights |
 | Case work | Tags & notes, saved searches, audit log (chain of custody), HTML report, export with hash manifest |
+| Disk images | E01/Ex01/raw/VMDK/VHD(X)/QCOW2/AD1/L01; MBR/GPT, LVM, md RAID, LDM, BitLocker, LUKS, VeraCrypt; NTFS, FAT/exFAT, ext2-4, HFS+, APFS (snapshots), F2FS; deleted files, metadata carving, file carving (~70 types), slack, raw sector search; imaging to E01/raw with verification |
+| Mobile | UFDR, CLBX, UFD/UFDX, iTunes/Finder (incl. encrypted), ADB, Oxygen OFB/OFBX, Huawei HiSuite/KoBackup, Xiaomi .bak, GrayKey/Elcomsoft/ACQUIRE dumps; Android & iOS app decoders, App Finder for unknown apps, SQLite WAL/journal recovery |
+| OS artifacts | Windows (registry, EVTX, LNK/Jump Lists, Prefetch, Amcache, SRUM, ShimCache, USB, tasks, remote access, credentials), macOS and Linux artifacts, media and document artifacts, browser caches |
+| Review & court | Bulk tagging with undo, key evidence, findings, chronology, assisted review (TAR), redaction & productions, peer review, case diary, exhibit details annex, Section 63 draft, DSC signing, data export, portable cases |
 
 ## Layout
 
@@ -57,7 +66,7 @@ analyser/ingest   walker, container expansion, worker pool, finalise (dedup/thre
 analyser/api      FastAPI: search engine, analytics, jobs, export; serves the UI
 web/              React + TypeScript UI (built into analyser/api/static)
 demo/             fictional dataset generator + presenter script
-docs/             ARCHITECTURE.md, API.md
+docs/             ARCHITECTURE.md, API.md, IMAGES.md, MOBILE.md, manual/, validation/
 ```
 
 Case folder (`cases/<name>.case/`): `case.db` (SQLite: items, full-text index, artifacts, entities,

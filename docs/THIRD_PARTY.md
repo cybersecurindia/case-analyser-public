@@ -192,3 +192,40 @@ THE SOFTWARE."
   **libvslvm-python** (pyvslvm, LGPL-3.0-or-later), **mdadm** (GPL-2.0, `--examine`), **cryptsetup** (GPL-2.0,
   `tcryptDump`).
 * Test fixture `tests/fixtures/images/dfvfs/lvm.raw.gz` from dfVFS test data (Apache-2.0, licence copy alongside).
+
+## Document artifacts (analyser/extract/parsers/documents, parsers/windows/docmru.py, features/doc_activity.py)
+
+* No new dependency. Own pure-Python readers written from public format notes (no code copied): Windows 11 Notepad
+  TabState / WindowState layout (public research by J. Hammond and the "ogmini" Notepad notes), Microsoft Sticky Notes
+  plum.sqlite schema, Notepad++ session.xml (GPL-3.0 project; file format only, no code), LibreOffice
+  registrymodifications.xcu (MPL-2.0 project; file format only), LevelDB log / table format (BSD-3-Clause project
+  documentation `doc/log_format.md`, `doc/table_format.md`), V8 ValueSerializer tags (V8 source documentation, BSD-3),
+  iWork IWA protobuf message numbers (obriensp/iWorkFileFormat notes, MIT; SheetJS notes, Apache-2.0).
+* Snappy decoding reuses the existing pure-Python decoder in analyser/extract/formats/misc.py (no python-snappy).
+* OLE reading via the existing **olefile** dependency (BSD-2-Clause).
+
+## Media artifacts (analyser/extract/parsers/media_artifacts, parsers/browser_cache, parsers/windows/media_mru.py, features/media_artifacts.py)
+
+* Own pure-Python readers written from public format descriptions (no code copied): Windows thumbcache_*.db layout
+  (libyal libwtcdb format documentation, LGPL project - documentation only; thumbcache_viewer notes, GPL project -
+  structure notes only, no code), Thumbs.db Catalog layout, macOS Quick Look index.sqlite schema, Chromium disk cache
+  (Simple Cache + blockfile; Chromium source documentation `net/disk_cache/*/disk_format*.h`, BSD-3-Clause), Firefox
+  cache2 entry metadata (Mozilla `CacheFileMetadata`, MPL-2.0 - format only), WebKit / CFNetwork Cache.db schema,
+  Apple MakerNote / QuickTime `com.apple.quicktime.content.identifier`, Google Motion Photo / MicroVideo XMP (Google
+  developer documentation), Samsung `MotionPhoto_Data` marker.
+* OLE via the existing **olefile** (BSD-2-Clause); pictures via the existing **Pillow** (MIT-CMU).
+* Optional: **brotli** (Google's Brotli Python bindings, MIT) - decodes `Content-Encoding: br` cache bodies when
+  installed; without it such bodies are kept as stored and labelled "not decoded". Not yet in requirements*.txt.
+
+## Encryption & Credentials (analyser/features/crypto_credentials.py; crypto-credentials work)
+* **DPAPI** master-key / blob decryption (analyser/extract/parsers/windows/dpapi.py) is a **clean-room**
+  re-implementation from the public MS-DPAPI documentation and published research (Picod & Bursztein; Passcape's
+  "DPAPI primer"). No code was copied from impacket or any other project. impacket (Apache-2.0-style licence) and
+  public papers were consulted for the format only. Crypto primitives come from the existing **cryptography**
+  (Apache-2.0 / BSD-3-Clause) dependency (PBKDF2/HMAC via Python's hashlib/hmac; AES/3DES-CBC via cryptography).
+* **macOS keychain** metadata parsing (analyser/extract/parsers/macos/keychain.py) follows the public CSSM "kych"
+  keychain format description (as also parsed by chainbreaker, MIT — consulted for the format only; no code copied).
+  Password data is not decrypted (reported honestly as unsupported).
+* **Anti-forensics tool catalogue** (analyser/data/antiforensics_tools.json) is an original, versioned data file;
+  tool names are factual references used for correlation only.
+No new pip dependencies.

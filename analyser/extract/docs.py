@@ -194,7 +194,8 @@ def _core_props(z: zipfile.ZipFile) -> tuple[dict, Optional[float]]:
                 meta["author"] = v
             elif k == "lastModifiedBy":
                 meta["last_modified_by"] = v
-            elif k in ("title", "subject", "description", "keywords", "category", "revision"):
+            elif k in ("title", "subject", "description", "keywords", "category", "revision", "contentStatus",
+                       "language", "identifier", "version"):
                 meta[k] = v
             elif k == "created":
                 created = parse_iso(v)
@@ -212,8 +213,11 @@ def _core_props(z: zipfile.ZipFile) -> tuple[dict, Optional[float]]:
             k = _local(el.tag)
             v = (el.text or "").strip()
             if k in ("Application", "Company", "Pages", "Words", "Slides", "TotalTime", "Manager",
-                     "AppVersion") and v:
+                     "AppVersion", "Template", "Characters", "CharactersWithSpaces", "Lines", "Paragraphs",
+                     "Notes", "HiddenSlides", "DocSecurity", "HyperlinkBase") and v:
                 meta[k.lower()] = int(v) if v.isdigit() else v
+                if k == "TotalTime" and v.isdigit():   # document-artifacts: explicit unit for reports
+                    meta["total_edit_time_minutes"] = int(v)
     except Exception:
         pass
     return meta, created

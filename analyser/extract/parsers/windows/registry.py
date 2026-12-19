@@ -674,6 +674,8 @@ def parse_ntuser(h: Hive, c: Ctx) -> None:
             _bags(k, base, [], c, 0)
     _extra("remote_access", "add_from_ntuser", h, c)
     _extra("regextra", "add_from_ntuser", h, c)
+    _extra("docmru", "add_from_ntuser", h, c)      # document-artifacts: WordPad/Paint/Acrobat/Foxit/Reading Locations
+    _extra("media_mru", "add_from_ntuser", h, c)   # media-artifacts: WMP / MPC-HC / MPC-BE / PotPlayer / RealPlayer
 
 
 def parse_usrclass(h: Hive, c: Ctx) -> None:

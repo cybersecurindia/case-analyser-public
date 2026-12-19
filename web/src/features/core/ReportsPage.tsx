@@ -25,7 +25,7 @@ const FMT_LABEL: Record<string, string> = { html: 'HTML', pdf: 'PDF', docx: 'Wor
 const FMT_FILTER: Record<string, string> = { html: 'HTML document (*.html)', pdf: 'PDF document (*.pdf)', docx: 'Word document (*.docx)' };
 
 /** Include options; `exceptions` = annex "Exceptions and reconciliation" (analyser/features/exceptions.py). */
-type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean; supertimeline?: boolean; connections?: number[] | false };
+type Include = ReportInclude & { exceptions?: boolean; chronology?: boolean; qa_review?: boolean | null; diary?: boolean; tags?: boolean | number[]; tagged_messages?: boolean | number[]; key_evidence?: boolean; supertimeline?: boolean; connections?: number[] | false; exhibit?: boolean };
 
 const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'cover', label: 'Cover page', desc: 'Case, examiner, date, tool and version' },
@@ -40,6 +40,7 @@ const SECTIONS: { key: keyof Include; label: string; desc: string }[] = [
   { key: 'hash_hits', label: 'Hash-set hits', desc: 'Appendix of known-bad / alert matches' },
   { key: 'audit_summary', label: 'Audit summary', desc: 'Appendix of examiner actions' },
   { key: 'exceptions', label: 'Include exceptions annex', desc: 'Items not fully processed and the reconciliation of every source file' },
+  { key: 'exhibit', label: 'Include technical details of exhibits', desc: 'Per evidence: device identity, image segments and hashes, volume layout (sectors and bytes), how encrypted volumes were unlocked, processing summary — each value with its source' },
   { key: 'chronology', label: 'Include fact chronology annex', desc: 'Dated facts with status, people and their source findings (Chronology page)' },
   { key: 'qa_review', label: 'Include peer review (QA) annex', desc: 'Checklist, per-finding verdicts and sign-off of each QA review (on by default when the case has a review)' },
   { key: 'diary', label: 'Include case diary annex', desc: 'The contemporaneous examination record with its hash-chain head' },
@@ -74,7 +75,7 @@ export function ReportsPage() {
   const [rows, setRows] = useState<FolderRow[] | null>(null);
   const [inc, setInc] = useState<Include>({
     cover: true, toc: true, case_summary: true, evidence: true, methodology: true, findings: true, linked_data: true,
-    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true, chronology: false, diary: false,
+    excerpts: true, thumbnails: true, search_terms: null, hash_hits: true, audit_summary: true, exceptions: true, chronology: false, diary: false, exhibit: true,
   });
   // File provenance annex (features/connections): item ids queued from the File provenance page ("Add to report")
   const [provIds, setProvIds] = useState(() => { try { return (JSON.parse(localStorage.getItem(`ca.report.provenance.${cid}`) || '[]') as number[]).join(', '); } catch { return ''; } });

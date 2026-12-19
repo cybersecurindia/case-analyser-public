@@ -29,10 +29,16 @@ from email.parser import BytesHeaderParser
 from typing import BinaryIO, Callable
 
 from . import archivetools
-from .options import (INLINE_MAX, INLINE_TOTAL_MAX, MIN_RATIO_ALLOWANCE,
+from .options import (DOC_CONTAINER_KINDS, INLINE_MAX, INLINE_TOTAL_MAX, MIN_RATIO_ALLOWANCE,
                       clean_member_path, safe_name)
 
 READ_CHUNK = 1024 * 1024
+
+# --- media-artifacts --- thumbnail caches, browser-cache entries, Motion Photos: their derived objects (thumbnails,
+# cached bodies, embedded videos) are children of a document-like container (is_container only when children exist).
+MEDIA_KINDS = {"media_thumbcache", "media_thumbsdb", "media_motion_photo", "web_cache_entry", "web_cache_safari"}
+DOC_CONTAINER_KINDS.update(MEDIA_KINDS)
+# --- end media-artifacts ---
 
 
 class LimitReached(Exception):
@@ -1751,5 +1757,8 @@ def expand(kind: str, src: Source, sink: ChildSink, outer_name: str):
     elif kind == "vendor_guide":  # vendor format not readable natively: 'unsupported' + export guidance
         from .logical.vendor_guide import expand_vendor_guide
         expand_vendor_guide(src, sink, outer_name)
+    elif kind in MEDIA_KINDS:   # media artifacts (analyser/extract/parsers/media_artifacts): derived child items
+        from analyser.extract.parsers.media_artifacts import expand as expand_media
+        expand_media(kind, src, sink, outer_name)
     elif kind in CLI_KINDS:
         expand_7zcli(src, sink, outer_name, fmt=_FMT_NAMES.get(kind, kind.upper()))

@@ -48,7 +48,7 @@ INCLUDE_DEFAULTS = {"cover": True, "toc": True, "case_summary": True, "evidence"
                     "search_terms": None, "hash_hits": True, "audit_summary": True, "notes": None,
                     "exceptions": True, "chronology": False, "qa_review": None, "diary": False,
                     "tar": False, "tags": False, "tagged_messages": False,
-                    "key_evidence": False, "connections": False, "supertimeline": False}
+                    "key_evidence": False, "connections": False, "supertimeline": False, "exhibit": True}
 LAYOUTS = ("readable", "detailed")
 MAX_SUMMARY_CHARS = 6000
 BODY_EXCERPT_CHARS = 1200        # main-body cap; the full excerpt is reproduced in the provenance annex
@@ -701,6 +701,10 @@ class _Builder:
                 {"k": "Manifest SHA-256", "v": C.s(ev.get("manifest_sha256")), "mono": True},
                 {"k": "Processed (UTC)", "v": C.fmt_utc(self.ev_done(ev))}]})
             blocks += self.evidence_extra(ev)
+        if self.evidence and "exhibit" in self.annex:
+            blocks.append({"t": "p", "style": "muted", "text": (
+                "Device identity, image segments and hashes, volume layout and the processing summary of each "
+                f"evidence source: Annex {self.annex['exhibit']} \u2014 Technical details of exhibits.")})
         if self.inc["case_summary"]:
             kv = [{"k": "Case name", "v": C.s(info.get("name"))}, {"k": "Case number", "v": C.s(info.get("case_number"))},
                   {"k": "Agency", "v": C.s(info.get("agency"))}, {"k": "Unit", "v": C.s(info.get("unit"))}]
@@ -1593,6 +1597,12 @@ class _Builder:
         from analyser.features.supertimeline import report_section as st_section
         return st_section(self, self.annex.get("supertimeline"))
 
+    def exhibit_annex(self):
+        """Annex "Technical details of exhibits" (analyser/features/exhibit.py; include option ``exhibit``, on by
+        default): device identity, image, volume layout and processing summary per evidence source."""
+        from analyser.features.exhibit import report_section as exhibit_section
+        return exhibit_section(self.case, self.settings)
+
     def file_index(self):
         ids = sorted(self.refs)
         self.load_items(ids)
@@ -1621,7 +1631,8 @@ class _Builder:
                     "qa-review": "Peer review (quality assurance)", "diary": "Examination record (case diary)",
                     "tar": "Technology-assisted review", "tags": "Tag summary",
                     "tagged-messages": "Tagged messages and records", "key-evidence": "Key evidence",
-                    "connections": "File provenance (connections)", "supertimeline": "Super timeline"}
+                    "connections": "File provenance (connections)", "supertimeline": "Super timeline",
+                    "exhibit": "Technical details of exhibits"}
 
     def plan(self):
         """Decide which sections exist (and their numbers / annex letters) before any content is built, so the
@@ -1644,7 +1655,9 @@ class _Builder:
             ("tagged-messages", bool(inc.get("tagged_messages"))),
             ("key-evidence", bool(inc.get("key_evidence"))),
             ("connections", bool(inc.get("connections"))),
-            ("supertimeline", bool(inc.get("supertimeline")))) if on]
+            ("supertimeline", bool(inc.get("supertimeline"))),
+            # settings stored before the option existed have no "exhibit" key: those reports stay as they were
+            ("exhibit", bool(inc.get("exhibit", False)))) if on]
         self.body_no = {k: str(i + 1) for i, k in enumerate(body)}
         self.annex = {k: chr(ord("A") + i) for i, k in enumerate(annex)}
         return body, annex
@@ -1692,7 +1705,8 @@ class _Builder:
             "qa-review": self.qa_review_annex, "diary": self.diary_annex,
             "tar": self.tar_annex, "tags": self.tags_annex,
             "tagged-messages": self.tagged_messages_annex, "key-evidence": self.key_evidence_annex,
-            "connections": self.connections_annex, "supertimeline": self.supertimeline_annex}
+            "connections": self.connections_annex, "supertimeline": self.supertimeline_annex,
+            "exhibit": self.exhibit_annex}
         for k in annex_keys:
             if k != "file-index":
                 content[k] = builders[k]()

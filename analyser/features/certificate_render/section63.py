@@ -190,6 +190,13 @@ def build(case, *, generated_at: float, evidence_ids: list[int] | None = None, s
     info = case.info()
     bi = build_info()
     evs = evidence_rows(con, evidence_ids)
+    exhibit_facts: dict = {}
+    try:   # device identity + acquisition hashes (analyser/features/exhibit.py); never fails the draft
+        from analyser.features.exhibit import certificate_facts
+        for e in evs:
+            exhibit_facts[e["id"]] = certificate_facts(case, e["id"])
+    except Exception:  # noqa: BLE001
+        exhibit_facts = {}
     outs = outputs(case.path, con, exclude_outputs, selected_outputs)
     anchor = audit_chain.anchor(con)
     chain = chain or audit_chain.verify(con, mode="quick")
@@ -273,6 +280,13 @@ def build(case, *, generated_at: float, evidence_ids: list[int] | None = None, s
                          + (f"; computed {', '.join(f'{k.upper()} {v}' for k, v in (vr.get('computed') or {}).items())}"
                             if isinstance(vr.get("computed"), dict) else ""), True])
         B.append({"t": "kv", "rows": rows})
+        ident = exhibit_facts.get(e["id"], {}).get("identity") or []
+        if ident:   # analyser/features/exhibit.py: values the case data records, each with its source
+            B.append({"t": "p", "style": "small", "text": (
+                "Recorded in the case data (technical details of the exhibit) — confirm against the seizure "
+                "and acquisition records before relying on them:")})
+            B.append({"t": "kv", "rows": [[k, f"{v} (source: {src})", k in ("Serial number", "IMEI", "IMSI", "ICCID")]
+                                          for k, v, src in ident]})
         for lbl in ("Make & model", "Colour", "Serial number", "IMEI / UIN / UID / MAC / cloud ID",
                     "Any other relevant information"):
             B.append({"t": "blank", "label": lbl})
@@ -286,6 +300,14 @@ def build(case, *, generated_at: float, evidence_ids: list[int] | None = None, s
               "widths": [0.26, 0.12, 0.5, 0.12], "mono": [2],
               "rows": [[f"#{e['id']} {e['label']}", "SHA-256", e.get("manifest_sha256") or "not recorded",
                         e["top_files"]] for e in evs]})
+    extra = [[f"#{e['id']} {e['label']} — {what}", algo, h, DASH]
+             for e in evs for what, algo, h, _src in exhibit_facts.get(e["id"], {}).get("hashes") or []]
+    if extra:   # acquisition hashes recorded in the case data (image header / mobile acquisition files)
+        B.append({"t": "p", "style": "small", "text": (
+            "Acquisition hash values recorded in the case data (stored in the image at acquisition, or computed by "
+            "this software over the mobile acquisition files):")})
+        B.append({"t": "table", "cols": ["Evidence source / record", "Algorithm", "Hash value", "Files"],
+                  "widths": [0.34, 0.1, 0.5, 0.06], "mono": [2], "rows": extra})
     B.append({"t": "choices", "label": "Algorithm(s) used", "options": HASH_CHOICES, "hint": "tick"})
     B.append({"t": "p", "style": "small", "text": (
         "Hash report enclosed as Annex 1 (and the complete per-file list "
