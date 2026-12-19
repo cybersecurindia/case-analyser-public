@@ -45,6 +45,12 @@ PATH_PATTERNS = [
 LINE = re.compile(r"^\s*(?:info|warning|error|debug|trace|fatal)\s+(?P<t>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)?"
                   r"\s+\S+\s+\d+\s+\d+\s+(?:\d+\s+)?(?P<msg>\S+\s+-\s+.*)$", re.I)
 
+# unquoted file name (no spaces) or absolute path (spaces allowed) ending in .ext (letter first), then optional
+# "(2048 bytes)" / "(size 2048)" / finished-word
+_UNQ = (r"(?P<path>(?:[A-Za-z]:[\\/]|[\\/~])[^'\"\r\n]*?\.[A-Za-z][A-Za-z0-9]{0,9}|"
+        r"[^'\"\s(\\/]+\.[A-Za-z][A-Za-z0-9]{0,9})"
+        r"(?:\s*\((?:size\s*)?(?P<size>\d+)(?:\s*bytes?)?\))?(?:\s+(?:finished|completed|done|started|ok)\b)?\.?\s*$")
+
 PROFILE = engine.Profile(
     app=APP, basis="utc", line_rx=LINE, time_basis_assumed=True, confidence="high",
     basis_note="AnyDesk trace times interpreted as UTC (published DFIR research) - verify against a known event",
@@ -64,6 +70,13 @@ PROFILE = engine.Profile(
           note="AnyDesk app.prepare_task: files prepared for sending from this folder (file names not logged)"),
         R(r"(?:Download|Receiv)\w* (?:of )?(?:file )?['\"](?P<path>[^'\"]+)['\"]", "xfer", xdir="to_this_device"),
         R(r"(?:Upload|Send)\w* (?:of )?(?:file )?['\"](?P<path>[^'\"]+)['\"]", "xfer", xdir="from_this_device"),
+        # unquoted names ("Received invoice.pdf (2048 bytes)", "Downloading file report.docx"): the name must end in
+        # an extension and be the rest of the line (optional size / finished-word), so "Received a request ..." and
+        # "Download started" never match. Past tense = the log says it happened -> status completed.
+        R(r"\b(?:Received|Downloaded)\s+(?:file\s+)?" + _UNQ, "xfer", xdir="to_this_device", status="completed"),
+        R(r"\b(?:Receiv(?:e|ing)|Download(?:ing)?)\s+(?:of\s+)?(?:file\s+)?" + _UNQ, "xfer", xdir="to_this_device"),
+        R(r"\b(?:Sent|Uploaded)\s+(?:file\s+)?" + _UNQ, "xfer", xdir="from_this_device", status="completed"),
+        R(r"\b(?:Send(?:ing)?|Upload(?:ing)?)\s+(?:of\s+)?(?:file\s+)?" + _UNQ, "xfer", xdir="from_this_device"),
     ])
 
 _PREP_DONE = re.compile(r"Preparation of (\d+) files? completed(?: \((\w+)\))?", re.I)
