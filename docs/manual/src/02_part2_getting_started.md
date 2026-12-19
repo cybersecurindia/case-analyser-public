@@ -351,6 +351,8 @@ by status + not processed + excluded + other, computed independently by count an
 generated file is audited (`report.exceptions`) with its SHA-256; the same case state and generation time give
 byte-identical files.
 
+![Processing exception report: totals, reconciliation by evidence source (source files, extracted items, complete, with exceptions, not processed, result) and exceptions by reason with the suggested action; CSV, Excel and PDF exports.](img/p-exceptions.jpg)
+
 ### Re-processing, retry and resume
 
 * **Re-process** (Evidence & activity › an evidence › *Re-process*) runs the analysis again on the material already in

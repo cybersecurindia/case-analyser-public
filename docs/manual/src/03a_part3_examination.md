@@ -131,6 +131,8 @@ hit and total hits per term, the share of case items hit, and a **keyword × cat
 the matching items in Analyse; *Search term report* computes the formal per-term statistics. Case templates create
 keyword lists automatically (one list per pack and per pattern).
 
+![Keyword lists: a ten-term list (one regular expression) with items hit, total hits and the share of case items; per term, the items with a hit and the hit count.](img/e-keywords.jpg)
+
 ### Search term report
 
 *Tools › Search term report* computes, for a keyword list or ad-hoc terms (one per line; `*` for prefix/suffix,
@@ -144,9 +146,19 @@ Analyse query.
 
 ### Saved searches
 
-The case stores named searches (`/saved-searches` API). In the current interface saved searches are offered as a
-source for **review batches**, **technology-assisted review** scopes and **review progress** on the Tag statistics
-page; the Analyse page itself has no *Save search* button in this version.
+On the Analyse page, **Saved** (in the results header, next to *Tag all*) › *Save current search…* stores the
+current query, filters, sort order and fuzzy settings (including any spelling alternatives switched off) under a
+name, with an optional description. The dialog shows exactly what will be stored. Choosing a saved search from the
+same menu re-opens it: query, filters, sort and the Fuzzy toggle are restored. *Manage saved searches…* lists them
+with their settings and lets the examiner open, rename, re-describe or delete each one. Saving, changing and deleting
+are recorded in the audit log (`search.save`, `search.update`, `search.delete`, with the stored query). In a
+read-only portable case saved searches can be opened but not created or changed.
+
+Saved searches are also offered as a source for **review batches**, **technology-assisted review** scopes and
+**review progress** on the Tag statistics page. A saved search stores the query, not its results: re-opening it
+after more evidence has been processed can return more items.
+
+![Save search dialog: name, optional description and a summary of the query, filters, sort and fuzzy settings that will be stored.](img/e-savedsearch.jpg)
 
 ### Entities
 
@@ -411,6 +423,24 @@ Parsed sources (from `docs/validation/os-artifacts.md` and the existing Windows 
 > Spotlight is not parsed (thumbnail caches are covered by *Media artifacts*). AnyDesk/TeamViewer times are assumed UTC (flagged); ShimCache's Windows 10/11 "executed"
 > flag is shown, not interpreted; Syslog RFC 3164 lines have no year and are never placed on the timeline
 > automatically. See the real-data validation table in Part VI.
+
+### Remote access and file transfers
+
+**Remote access** (*More views* and *Tools*) brings together sessions and files moved through remote-control tools
+(AnyDesk, TeamViewer, Remote Desktop, RustDesk, AirDroid and similar) on computers and phones. Records of one session
+found in several logs are grouped, each transfer is linked to its session, and each transferred file is tied to the
+case by a named rule (same full path, same name and size, USN journal record, shortcut or execution trace …), with a
+confidence. Transfers whose file is not in the case are shown as *not found - possibly deleted, moved or not
+acquired*. The device selector limits the page to one evidence source; the time-line shows one lane per tool and
+device. **Fraud leads** (for example a debit or OTP SMS shortly after an incoming session) are labelled as
+investigative leads, not evidence. Times keep their recorded basis: AnyDesk and TeamViewer log times are assumed to be
+UTC and flagged as assumed (`docs/validation/remote-access.md`).
+
+The page also works on evidence added with **targeted processing** (*Analyse remote access only* in the add-evidence
+wizard): only remote-access tools, their logs and the files needed to corroborate them are read and analysed; every
+other entry is listed with metadata only, and *Process fully* can be run later (`docs/validation/targeted-processing.md`).
+
+![Remote access for one evidence source processed in targeted mode (synthetic disk image): an incoming AnyDesk session with its remote ID and address, one file transfer whose file is not in the case, and fraud leads labelled as investigative leads.](img/e-remote.jpg)
 
 ## Media artifacts
 

@@ -138,7 +138,8 @@ export const api = {
 
   // saved searches
   savedSearches: (cid: string) => get<SavedSearch[]>(`${c(cid)}/saved-searches`),
-  saveSearch: (cid: string, b: { name: string; query: SearchRequest }) => post<SavedSearch>(`${c(cid)}/saved-searches`, b),
+  saveSearch: (cid: string, b: { name: string; query: SearchRequest; description?: string }) => post<SavedSearch>(`${c(cid)}/saved-searches`, b),
+  updateSavedSearch: (cid: string, id: number, b: { name?: string; description?: string; query?: SearchRequest }) => request<SavedSearch>('PATCH', `${c(cid)}/saved-searches/${id}`, b),
   deleteSavedSearch: (cid: string, id: number) => del<{ ok: boolean }>(`${c(cid)}/saved-searches/${id}`),
 
   // verify / export / report / audit

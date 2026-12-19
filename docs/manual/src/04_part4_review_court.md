@@ -359,6 +359,8 @@ What the draft contains:
 * **Blank, highlighted fields** for everything only the signers know: deponent and expert identity, device particulars,
   ownership / control, the statements, signatures, date, time (IST) and place.
 
+![Page 2 of a generated certificate draft (PDF): Part A with blank fields for the deponent, the highlighted placeholder for the statutory statement, and the pre-filled particulars of each evidence source followed by blanks for make, model, serial number and identifiers.](img/r-s63-draft.jpg)
+
 Open points that the software does not decide (for the agency's legal counsel): the exact statutory wording; who signs
 Part A and Part B and whether one certificate per device or per submission is needed; which hash values are to be
 stated; whether the Part B expert must be an examiner notified under Section 79A of the IT Act, 2000; language and

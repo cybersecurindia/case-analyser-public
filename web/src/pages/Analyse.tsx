@@ -24,6 +24,7 @@ import { ReviewShortcuts } from '../features/tagkeys';
 import ExportButton from '../components/ExportButton';
 import { AnalyseExportMenu, CheckedExportTools } from '../features/exports';
 import { AnalyseBulkTagMenu } from '../features/bulktag';
+import { SavedSearchMenu } from '../features/savedsearch';
 import { StarBulkButton } from '../features/keyevidence';
 import { Star } from 'lucide-react';
 import { useContextMenu, SEP } from '../components/Menu';
@@ -272,7 +273,13 @@ export default function Analyse() {
   // fuzzy search: global toggle (persisted) + alternatives the examiner switched off for the current query
   const [fuzzy, setFuzzy] = useLocalStorage<boolean>('ca.fuzzy', false);
   const [excl, setExcl] = useState<string[]>([]);
-  useEffect(() => setExcl([]), [st.q, fuzzy]);
+  // a re-opened saved search restores its excluded alternatives once its query / fuzzy setting is in place
+  const restoreExcl = useRef<{ q: string; fuzzy: boolean; excl: string[] } | null>(null);
+  useEffect(() => {
+    const r = restoreExcl.current;
+    restoreExcl.current = null;
+    setExcl(r && r.q === st.q && r.fuzzy === fuzzy ? r.excl : []);
+  }, [st.q, fuzzy]);
   const searchReq = (p: number, size: number, facets: boolean) => withFuzzy(toSearchRequest(st, p, size, facets), fuzzy, excl);
   const reqKey = `${st.q}|${filtersKey}|${st.sort?.field}:${st.sort?.dir}|${fuzzy ? 'fz' : ''}|${excl.join(',')}`;
 
@@ -479,6 +486,14 @@ export default function Analyse() {
               {total > 0 && <DataExportButton cid={cid} search={searchReq(1, 1000, false)} label={searchLabel(st.q, Object.keys(cleanFilters(st.filters)).length)} />}
               {total > 0 && <AnalyseExportMenu cid={cid} search={searchReq(1, 1000, false)} total={total} q={st.q} filters={cleanFilters(st.filters)} />}
               {total > 0 && <AnalyseBulkTagMenu cid={cid} search={searchReq(1, 1000, false)} total={total} />}
+              <SavedSearchMenu cid={cid} current={searchReq(1, 1000, false)} onOpen={(q) => {
+                const nq = q.q || '';
+                const nf = !!q.fuzzy;
+                const ex = q.exclude_alts || [];
+                if (nq === st.q && nf === fuzzy) setExcl(ex); else restoreExcl.current = { q: nq, fuzzy: nf, excl: ex };
+                setFuzzy(nf);
+                update({ q: nq, filters: cleanFilters(q.filters || {}), sort: q.sort ?? null, item: null });
+              }} />
               {total > 0 && <StarBulkButton cid={cid} variant="ghost" search={searchReq(1, 1000, false)} total={total} />}
             </span>
           </div>

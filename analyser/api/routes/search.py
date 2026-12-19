@@ -85,33 +85,104 @@ def email_aliases(c: str, request: Request, addr: list[str] = Query(default=[]))
         return expand_addresses(case.db, vals) if vals else {}
 
 
+_SAVED_COLS = ("SELECT s.id, s.name, s.query, s.created_at, m.description, m.updated_at "
+               "FROM saved_searches s LEFT JOIN saved_search_meta m ON m.id = s.id")
+
+
+def _saved_row(r) -> dict:
+    return {"id": r[0], "name": r[1], "query": jloads(r[2], {}), "created_at": iso(r[3]),
+            "description": r[4] or "", "updated_at": iso(r[5]) if r[5] else None}
+
+
+def _saved_rows(con, where: str = "", args: tuple = ()) -> list[dict]:
+    try:
+        rows = con.execute(f"{_SAVED_COLS} {where} ORDER BY s.name COLLATE NOCASE, s.id", args).fetchall()
+    except Exception:   # older read-only case without saved_search_meta
+        rows = [tuple(r) + (None, None) for r in con.execute(
+            f"SELECT id, name, query, created_at FROM saved_searches s {where} ORDER BY name COLLATE NOCASE, id", args)]
+    return [_saved_row(r) for r in rows]
+
+
+def _clean_saved_query(query) -> dict:
+    """The stored SearchRequest: query, filters, sort and fuzzy settings - never paging / facet flags."""
+    if not isinstance(query, dict):
+        raise HTTPException(400, "query must be a SearchRequest object")
+    if query.get("filters") is not None and not isinstance(query.get("filters"), dict):
+        raise HTTPException(400, "filters must be an object")
+    return {k: v for k, v in query.items() if k not in ("page", "page_size", "facets")}
+
+
+def _name_of(body: dict) -> str:
+    name = str(body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "name is required")
+    if len(name) > 200:
+        raise HTTPException(400, "name is too long (200 characters at most)")
+    return name
+
+
 @router.get("/cases/{c}/saved-searches")
 def list_saved(c: str, request: Request):
     with state_of(request).ro(c) as case:
-        return [{"id": r[0], "name": r[1], "query": jloads(r[2], {}), "created_at": iso(r[3])}
-                for r in case.db.execute("SELECT id, name, query, created_at FROM saved_searches ORDER BY name")]
+        return _saved_rows(case.db)
 
 
 @router.post("/cases/{c}/saved-searches")
 def create_saved(c: str, request: Request, body: dict = Body(...)):
-    name = str(body.get("name") or "").strip()
-    if not name:
-        raise HTTPException(400, "name is required")
-    query = body.get("query") or {}
-    if not isinstance(query, dict):
-        raise HTTPException(400, "query must be a SearchRequest object")
+    name = _name_of(body)
+    query = _clean_saved_query({} if body.get("query") is None else body.get("query"))
+    desc = str(body.get("description") or "").strip()[:2000]
     now = time.time()
     with state_of(request).rw(c) as case:
         cur = case.db.execute("INSERT INTO saved_searches(name, query, created_at) VALUES (?,?,?)",
                               (name, json.dumps(query), now))
-        case.audit("search.save", actor=actor_of(request), target=name)
-        return {"id": cur.lastrowid, "name": name, "query": query, "created_at": iso(now)}
+        sid = cur.lastrowid
+        if desc:
+            case.db.execute("INSERT OR REPLACE INTO saved_search_meta(id, description, updated_at) VALUES (?,?,NULL)",
+                            (sid, desc))
+        case.audit("search.save", actor=actor_of(request), target=name,
+                   detail={"id": sid, "query": query, **({"description": desc} if desc else {})})
+        return _saved_rows(case.db, "WHERE s.id=?", (sid,))[0]
+
+
+@router.patch("/cases/{c}/saved-searches/{sid}")
+def update_saved(c: str, sid: int, request: Request, body: dict = Body(...)):
+    """Rename / re-describe a saved search, or replace its query (``query``)."""
+    with state_of(request).rw(c) as case:
+        con = case.db
+        r = con.execute("SELECT name, query FROM saved_searches WHERE id=?", (sid,)).fetchone()
+        if r is None:
+            raise HTTPException(404, f"Saved search not found: {sid}")
+        changes: dict = {}
+        if "name" in body:
+            name = _name_of(body)
+            if name != r[0]:
+                con.execute("UPDATE saved_searches SET name=? WHERE id=?", (name, sid))
+                changes["name"] = {"from": r[0], "to": name}
+        if "query" in body:
+            query = _clean_saved_query({} if body.get("query") is None else body.get("query"))
+            con.execute("UPDATE saved_searches SET query=? WHERE id=?", (json.dumps(query), sid))
+            changes["query"] = {"from": jloads(r[1], {}), "to": query}
+        now = time.time()
+        m = con.execute("SELECT description FROM saved_search_meta WHERE id=?", (sid,)).fetchone()
+        old_desc = (m[0] if m else None) or ""
+        desc = str(body.get("description") or "").strip()[:2000] if "description" in body else old_desc
+        if desc != old_desc:
+            changes["description"] = {"from": old_desc, "to": desc}
+        if changes:
+            con.execute("INSERT OR REPLACE INTO saved_search_meta(id, description, updated_at) VALUES (?,?,?)",
+                        (sid, desc or None, now))
+            case.audit("search.update", actor=actor_of(request), target=r[0], detail={"id": sid, **changes})
+        return _saved_rows(con, "WHERE s.id=?", (sid,))[0]
 
 
 @router.delete("/cases/{c}/saved-searches/{sid}")
 def delete_saved(c: str, sid: int, request: Request):
     with state_of(request).rw(c) as case:
-        cur = case.db.execute("DELETE FROM saved_searches WHERE id=?", (sid,))
-        if cur.rowcount == 0:
+        r = case.db.execute("SELECT name, query FROM saved_searches WHERE id=?", (sid,)).fetchone()
+        if r is None:
             raise HTTPException(404, f"Saved search not found: {sid}")
+        case.db.execute("DELETE FROM saved_searches WHERE id=?", (sid,))
+        case.db.execute("DELETE FROM saved_search_meta WHERE id=?", (sid,))
+        case.audit("search.delete", actor=actor_of(request), target=r[0], detail={"id": sid, "query": jloads(r[1], {})})
         return {"ok": True}

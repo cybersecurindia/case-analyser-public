@@ -56,6 +56,48 @@ def _schema_text() -> tuple[str, str]:
     return text, f"{SCHEMA_VERSION}:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]}"
 
 
+def _add_missing_columns(con, schema_text: str) -> list[str]:
+    """Add columns that the current schema defines but an older case's table lacks (ALTER TABLE ADD COLUMN).
+
+    The reference column list comes from building the schema in an in-memory database. Only plain columns are added
+    (SQLite cannot add PRIMARY KEY / UNIQUE columns); a NOT NULL column is added with its default, or as nullable
+    when it has none. Virtual (FTS) tables and tables the case does not have are skipped. Returns 'table.column'."""
+    ref = sqlite3.connect(":memory:")
+    added: list[str] = []
+    try:
+        try:
+            from . import fts_tokenizer  # noqa: F401  - custom tokenizer must be registered for FTS tables
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            ref.executescript(schema_text)
+        except sqlite3.Error:
+            return added   # unparsable in isolation (e.g. needs a custom tokenizer): skip the column check
+        tables = [r[0] for r in ref.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE 'CREATE VIRTUAL%' "
+            "AND name NOT LIKE 'sqlite_%'")]
+        for t in tables:
+            have = {r[1] for r in con.execute(f'PRAGMA table_info("{t}")')}
+            if not have:
+                continue
+            for cid, name, ctype, notnull, dflt, pk in ref.execute(f'PRAGMA table_info("{t}")'):
+                if name in have or pk:
+                    continue
+                col = f'"{name}" {ctype or ""}'.rstrip()
+                if dflt is not None:
+                    col += f" DEFAULT {dflt}"
+                    if notnull:
+                        col += " NOT NULL"
+                try:
+                    con.execute(f'ALTER TABLE "{t}" ADD COLUMN {col}')
+                    added.append(f"{t}.{name}")
+                except sqlite3.Error:
+                    continue
+    finally:
+        ref.close()
+    return added
+
+
 def ensure_schema(db_path: str) -> None:
     """Upgrade an existing case database to the current schema (idempotent, once per process)."""
     key = os.path.normcase(os.path.abspath(db_path))
@@ -68,6 +110,7 @@ def ensure_schema(db_path: str) -> None:
         if r is None or r[0] != stamp:
             ro = con.execute("SELECT value FROM case_info WHERE key='read_only'").fetchone()
             con.executescript(text)
+            _add_missing_columns(con, text)   # CREATE TABLE IF NOT EXISTS does not add columns to older tables
             con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
             con.execute("INSERT OR REPLACE INTO case_info(key, value) VALUES ('schema_stamp', ?)", (stamp,))
             con.commit()

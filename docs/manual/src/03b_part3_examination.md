@@ -107,6 +107,12 @@ against the allocation bitmaps:
 FAT and exFAT content is recovered assuming contiguous clusters (FAT chains are zeroed on delete); the method is
 recorded with the status.
 
+The **File system** tab of an item from a disk image shows the volume, file system, MFT entry and sequence (or inode),
+parent reference, attributes, owner, allocation and state and, for deleted entries, the recovery section with the
+deleted-file status and how it was determined.
+
+![File system tab of a deleted PDF on a synthetic NTFS image: deleted and unallocated flags, MFT entry 76 / sequence 2, and the recovery section (deleted, recoverable; no cluster now allocated to another file).](img/e-filesystem.jpg)
+
 ### Metadata carving
 
 Orphaned file-system records in unallocated space - NTFS FILE records (fix-ups verified), FAT orphan directory clusters
@@ -127,6 +133,16 @@ system records (EVTX files and chunks, registry hives and bins, LNK, Prefetch, `
 Tally XML exports and dBase/FoxPro tables. Bifragmented JPEGs are reassembled; file slack is carved; examiners can
 add their own signatures (global or per case; the digest of the set used is recorded).
 
+On the Evidence page, the disk-image panel of each image has a **File carving** section: *Carve…* (or *Carve
+again…*) opens the carving options - the file types grouped by family, each family and type switchable - and starts
+a carving job; *Signatures…* manages the examiner's own signatures. After a run the section reports the carved files
+(added, found, complete, partial), duplicates of file-system files, dropped invalid candidates, the bytes scanned and,
+per source (unallocated space, file slack), the counts per type.
+
+![Carve files from this image: file types by family (documents, mail, pictures, archives, system records, Tally, other) with per-family counts of the types selected.](img/p-carve.jpg)
+
+![File carving section of a synthetic NTFS image processed with Full + carving: 8 files carved from unallocated space, all complete, 2 marked as duplicates of file-system files, counts per type.](img/p-carve-report.jpg)
+
 * Carved files are **never given an invented name or path**: `[Carved files]/Carved_<sector>[_<byte>].<ext>` and
   `[File slack]/Slack_<sector>_<byte>.<ext>` per volume. Each records offset, sector, method, validation (`valid` /
   `partial`), source (unallocated / slack / volume), fragment runs and, when byte-identical to a file-system file,
@@ -145,6 +161,8 @@ newly identified, unknown signature, unknown, not applicable.
 **Refine** runs processing steps later on an evidence item or a selection: deleted-file status, metadata carving, file
 carving, signature analysis, hashing of listed-only items, known-file (hash-set) matching and Windows artifact parsing.
 Each step is idempotent, audited, run as a job and recorded with its settings in the exception report.
+
+![Refine volume snapshot: the processing steps that can be run later on an evidence item, each with what it does; metadata carving with its scope and the NTFS index-slack option.](img/p-refine.jpg)
 
 > **Limit:** FAT fragmented deleted files are recovered only up to the first fragment boundary (flagged, never
 > guessed). NTFS records continued in attribute-list extensions are listed without content; NTFS-compressed data is

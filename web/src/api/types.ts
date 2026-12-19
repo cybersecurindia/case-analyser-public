@@ -279,7 +279,7 @@ export interface KeywordList { id: number; name: string; created_at: string | nu
 export interface KeywordMatrix { terms: { id: number; term: string }[]; columns: string[]; cells: number[][]; row_totals: number[]; col_totals: number[] }
 
 export interface Tag { id: number; name: string; color: string | null; count: number; group_id?: number | null; records?: number }
-export interface SavedSearch { id: number; name: string; query: SearchRequest; created_at?: string | null }
+export interface SavedSearch { id: number; name: string; query: SearchRequest; created_at?: string | null; description?: string; updated_at?: string | null }
 export interface AuditEntry { id: number; at: string; actor: string | null; action: string; target: string | null; detail: unknown }
 
 export interface SavedFile { path: string; bytes: number; sha256: string; verified?: boolean | null }
